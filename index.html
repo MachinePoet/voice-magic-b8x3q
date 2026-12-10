@@ -1417,14 +1417,22 @@ async function exportScene(asZip){
 $('#bExport').onclick=()=>exportScene(false);$('#bZip').onclick=()=>exportScene(true);$('#lead').onchange=renderExport;
 
 /* cast */
-$('#voiceList').innerHTML=DATA.voices.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.role+' · '+v.project)+'</option>').join('');
+function acctVoices(){try{return JSON.parse(localStorage.getItem('mpbooth.acctVoices')||'[]')||[]}catch(e){return[]}}
+function allVoices(){const out=[],seen=new Set();const add=v=>{if(!v||!v.name)return;const k=(v.id||v.name).toLowerCase();if(seen.has(k))return;seen.add(k);out.push(v)};
+  DATA.voices.forEach(add);
+  for(const sid in (S.stories||{})){const c=(S.stories[sid]||{}).cast||{};for(const ch in c){const x=c[ch];if(x&&x.voiceName&&x.voiceId)add({name:x.voiceName,id:x.voiceId,role:ch,project:(storyDef(sid)||{}).title||''})}}
+  acctVoices().forEach(add);return out}
+function renderVoiceList(){const el=$('#voiceList');if(el)el.innerHTML=allVoices().map(v=>'<option value="'+esc(v.name)+'">'+esc(v.role?(v.role+' · '+v.project):(v.project||'Your ElevenLabs voices'))+'</option>').join('')}
+async function loadAcctVoices(){if(!xiKey())return;try{const j=await(await xi('/v1/voices')).json();const list=(j.voices||[]).map(v=>({name:v.name,id:v.voice_id,role:'',project:'Your ElevenLabs voices'}));try{localStorage.setItem('mpbooth.acctVoices',JSON.stringify(list))}catch(e){}renderVoiceList()}catch(e){}}
+renderVoiceList();setTimeout(loadAcctVoices,1500);
 function renderCast(){
+  renderVoiceList();
   const names_=[];for(const p of scenes())for(const n of sceneChars(p))if(!names_.includes(n))names_.push(n);for(const n of Object.keys(st().cast))if(!names_.includes(n))names_.push(n);
   $('#castTable').innerHTML='<thead><tr><th>Character</th><th>Voice</th><th>Voice ID</th><th></th><th>Stability</th><th>Similarity</th><th>Style</th><th>Noise</th><th>Convert</th><th>Notes</th></tr></thead><tbody>'+names_.map(n=>{const c=castOf(n);return'<tr data-n="'+esc(n)+'"><td style="white-space:nowrap"><span class="dot" style="--c:'+PALETTE[c.color%PALETTE.length]+'"></span><b>'+esc(n)+'</b></td><td><input type="text" data-k="voiceName" list="voiceList" value="'+esc(c.voiceName)+'" placeholder="pick or type"></td><td><input type="text" data-k="voiceId" value="'+esc(c.voiceId)+'" placeholder="found when you convert"></td><td><button data-hear title="Hear a sample of this voice">▶</button></td><td><input type="number" data-k="stability" min="0" max="1" step="0.01" value="'+c.stability+'"></td><td><input type="number" data-k="similarity" min="0" max="1" step="0.01" value="'+c.similarity+'"></td><td><input type="number" data-k="style" min="0" max="1" step="0.01" value="'+c.style+'"></td><td><input type="checkbox" data-k="denoise"'+(c.denoise?' checked':'')+' aria-label="Remove background noise"></td><td><input type="checkbox" data-k="convert"'+(c.convert?' checked':'')+' aria-label="Convert with ElevenLabs"></td><td><input type="text" data-k="notes" value="'+esc(c.notes)+'"></td></tr>'}).join('')+'</tbody>';
 }
 $('#castTable').addEventListener('change',e=>{const tr=e.target.closest('tr');if(!tr||!e.target.dataset.k)return;const c=castOf(tr.dataset.n),k=e.target.dataset.k;
   if(e.target.type==='checkbox')c[k]=e.target.checked;else if(e.target.type==='number'){const v=parseFloat(e.target.value);c[k]=isFinite(v)?Math.max(0,Math.min(1,v)):c[k];e.target.value=c[k]}else c[k]=e.target.value.trim();
-  if(k==='voiceName'){const v=DATA.voices.find(x=>x.name.toLowerCase()===c.voiceName.toLowerCase());if(v){c.voiceId=v.id;tr.querySelector('[data-k=voiceId]').value=v.id;const cb=tr.querySelector('[data-k=convert]');c.convert=!v.live;if(cb)cb.checked=c.convert}}
+  if(k==='voiceName'){const v=allVoices().find(x=>x.name.toLowerCase()===c.voiceName.toLowerCase());if(v){c.voiceId=v.id;tr.querySelector('[data-k=voiceId]').value=v.id;const cb=tr.querySelector('[data-k=convert]');c.convert=!v.live;if(cb)cb.checked=c.convert}}
   markDirty();
 });
 
@@ -1767,7 +1775,7 @@ async function xi(path,opt){
   return r;
 }
 async function xiCredits(){XI.credErr='';try{const j=await(await xi('/v1/user/subscription')).json();XI.credits=j.character_limit-j.character_count;return XI.credits}catch(e){XI.credits=null;if(e.code!=='nokey')XI.credErr=e.message;return null}}
-function troupeFind(name){const n=(name||'').trim().toLowerCase();if(!n)return null;const first=x=>x.split(/ - |,/)[0].trim();return DATA.voices.find(v=>v.name.toLowerCase()===n)||DATA.voices.find(v=>first(v.name.toLowerCase())===first(n))||null}
+function troupeFind(name){const n=(name||'').trim().toLowerCase();if(!n)return null;const first=x=>x.split(/ - |,/)[0].trim();const L=allVoices();return L.find(v=>v.name.toLowerCase()===n)||L.find(v=>first(v.name.toLowerCase())===first(n))||null}
 function voiceCache(){try{return JSON.parse(localStorage.getItem('mpbooth.voices')||'{}')||{}}catch(e){return{}}}
 function voiceCacheSet(o){try{localStorage.setItem('mpbooth.voices',JSON.stringify(o))}catch(e){}}
 async function resolveVoice(name,id){
@@ -2277,7 +2285,7 @@ function v7Init(){
     if(b.dataset.a==='x'){st().pickups=pickups().filter(p=>!(p.si===si&&p.i===i));markDirty();renderListen();renderLines();return}
     if(si!==S.scene)await openScene(si);const l=scenes()[S.scene].lines[i];S.cue=i;if(l&&l.speakers.length){const t=sc().tracks.find(x=>x.name===l.speakers[0]);if(t)sc().tracks.forEach(x=>x.armed=x===t)}ui();renderLines();scrollCue()};
   $('#xiSave').onclick=async()=>{const v=$('#xiKeyIn').value.trim();if(!v)return toast('Paste the key into the box first.');xiSetKey(v);$('#xiKeyIn').value='';
-    try{await xi('/v1/voices');toast('ElevenLabs accepted the key. It\'s saved in this Chrome only.',5000)}catch(e){if(e.code==='invalid_api_key'||(e.status===401&&!/permission/i.test(e.message))){xiSetKey('');toast('ElevenLabs didn\'t accept that key. Copy it again from ElevenLabs and paste it.',8000)}else toast('Key saved. ElevenLabs said: '+e.message,9000)}
+    try{await xi('/v1/voices');loadAcctVoices();toast('ElevenLabs accepted the key. It\'s saved in this Chrome only.',5000)}catch(e){if(e.code==='invalid_api_key'||(e.status===401&&!/permission/i.test(e.message))){xiSetKey('');toast('ElevenLabs didn\'t accept that key. Copy it again from ElevenLabs and paste it.',8000)}else toast('Key saved. ElevenLabs said: '+e.message,9000)}
     renderXi(true)};
   $('#xiKeyIn').onkeydown=e=>{if(e.key==='Enter')$('#xiSave').click()};
   $('#xiForget').onclick=async()=>{if(!await ask('Forget the ElevenLabs key?','The booth removes it from this Chrome. Converted takes stay. You can paste a key again any time.','Forget it'))return;xiSetKey('');renderXi()};
