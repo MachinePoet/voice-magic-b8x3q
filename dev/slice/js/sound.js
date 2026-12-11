@@ -60,3 +60,22 @@ async function openVid(path,v){try{const it=ART.byPath.get(path)||(SND&&null);le
 async function vidExact(path,t){const v=VID.get(path);if(!v||v.state!=='ready')return;const M=await mediabunny();
   if(!v.sink){const inp=new M.Input({source:new M.BlobSource(v.blob),formats:M.ALL_FORMATS}),tr=await inp.getPrimaryVideoTrack();v.sink=new M.CanvasSink(tr,{poolSize:2})}
   const r=await v.sink.getCanvas(clamp(t,0,Math.max(0,v.dur-0.001)));if(r){v.frame=r.canvas;v.ft=t}}
+
+/* ---------- the beat: from a beats file (Suno's analysis, written by the Hub) or found in the sound ---------- */
+function detectBeats(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),d2=buf.numberOfChannels>1?buf.getChannelData(1):d,hop=Math.round(sr/100),n=Math.floor(d.length/hop),en=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=i*hop,z=Math.min(d.length,j+hop);j<z;j++){const x=(d[j]+d2[j])*0.5;s+=x*x}en[i]=Math.log(1e-9+s)}
+  const fl=new Float32Array(n);for(let i=1;i<n;i++)fl[i]=Math.max(0,en[i]-en[i-1]);
+  // tempo: the lag (70 to 180 BPM) where the onset curve best repeats
+  let best=0,bl=0;for(let bpm=70;bpm<=180;bpm+=0.5){const lag=6000/bpm;let s=0;for(let i=Math.ceil(lag);i<n;i++)s+=fl[i]*interp(fl,i-lag);s*=1+0.15*Math.exp(-Math.pow((bpm-118)/40,2));if(s>best){best=s;bl=bpm}}
+  {const c=bl;let bF=-Infinity;for(let bpm=c-0.6;bpm<=c+0.6;bpm+=0.02){const lag=6000/bpm;let sc=0;for(const m of [1,2,4,8]){const L=lag*m;for(let i=Math.ceil(L);i<n;i++)sc+=(m===1?1:0.5)*fl[i]*interp(fl,i-L)}if(sc>bF){bF=sc;bl=bpm}}} // finer, over several bars, so the grid doesn't drift
+  const per=6000/bl;let ph=0,bs=-1;for(let p=0;p<per;p+=0.5){let s=0;for(let x=p;x<n;x+=per)s+=interp(fl,x);if(s>bs){bs=s;ph=p}}
+  const beats=[];for(let x=ph;x<n;x+=per)beats.push(r3(x/100));
+  // the bar: which of every four carries the most weight
+  let down=0,dsc=-1;for(let k=0;k<4;k++){let s=0;for(let i=k;i<beats.length;i+=4)s+=interp(fl,beats[i]*100);if(s>dsc){dsc=s;down=k}}
+  return{src:'found',bpm:Math.round(bl*10)/10,beats,down,sections:[]}}
+const interp=(a,x)=>{const i=Math.floor(x),f=x-i;return i<0||i+1>=a.length?0:a[i]*(1-f)+a[i+1]*f};
+async function beatsFile(){const td=await titleDir(SH.def);if(!td)return null;const tries=[SH.def.titleId+'_beats.json','sound/'+SH.def.titleId+'_beats.json'];for(const p of tries){try{const o=JSON.parse(await(await fileAt(td,p)).text());return normBeats(o,'file')}catch(e){}}return null}
+function normBeats(o,src){if(!o)return null;const raw=Array.isArray(o.beats)?o.beats:[];const beats=raw.map(b=>typeof b==='number'?b:+(b.t!=null?b.t:b.time!=null?b.time:b.start)).filter(isFinite).map(r3).sort((a,b)=>a-b);if(!beats.length)return null;
+  let down=0;const i1=raw.findIndex(b=>b&&typeof b==='object'&&(+b.bar_position===1||+b.bar===1||b.downbeat===true));if(i1>=0)down=i1%4;
+  return{src:o.src||src,bpm:+o.bpm||Math.round(6000/((beats[beats.length-1]-beats[0])/(beats.length-1))/100*10)/10||null,beats,down,sections:Array.isArray(o.sections)?o.sections.filter(s=>s&&isFinite(+s.start)).map(s=>({label:String(s.label||s.name||''),start:+s.start,end:+s.end})):[]}}
+const beatsOf=()=>CUT.doc&&CUT.doc.beats&&CUT.doc.beats.beats.length?CUT.doc.beats:null;

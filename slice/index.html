@@ -256,6 +256,11 @@ body.rendering .pv canvas{opacity:.4}
 #modal,#tmodal,#keys{z-index:220}
 @media(max-width:1100px){.cutg{grid-template-columns:minmax(0,1fr)}.pv{height:auto;width:min(100%,420px);margin:0 auto}.insp{max-height:none}}
 @media(max-width:600px){.tl-g{grid-template-columns:70px minmax(0,1fr)}.g2,.g3{grid-template-columns:1fr}}
+.tl-labs .b{height:24px}
+.tl-beats{position:relative;height:24px;border-bottom:1px solid var(--line);flex:none}
+.tl-beats i{position:absolute;top:12px;height:10px;width:0;border-left:1px solid var(--faint)}
+.tl-beats i.bar{top:4px;height:18px;border-left:2px solid var(--slice)}
+.tl-beats b{position:absolute;top:0;height:10px;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);border-top:2px solid color-mix(in srgb,var(--slice) 50%,transparent);overflow:hidden;white-space:nowrap;line-height:12px}
 
 </style>
 </head>
@@ -323,8 +328,8 @@ body.rendering .pv canvas{opacity:.4}
     <div class="tl" id="tl">
       <div class="tl-bar"><b>Timeline</b><span class="hint">Shots start on words. Drag an edge: it snaps to a word. Alt places it freely. Ctrl + wheel zooms.</span><span class="grow"></span><button id="tlZout" title="Zoom out (−)">−</button><button id="tlZfit" title="Fit (0)">Fit</button><button id="tlZin" title="Zoom in (+)">+</button></div>
       <div class="tl-g">
-        <div class="tl-labs"><i class="r"></i><i class="s">Shots</i><i class="w">Read</i><i class="x">Words on screen</i><i class="f">Effects</i><i class="a">Sound</i></div>
-        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-notes" id="tlNotes"></div><div class="tl-shots" id="tlShots"></div><div class="tl-words" id="tlWords"></div><div class="tl-lane" id="tlTexts"></div><div class="tl-lane" id="tlFx"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-head" id="tlHead"></div></div></div>
+        <div class="tl-labs"><i class="r"></i><i class="s">Shots</i><i class="b" id="labBeat" hidden>Beat</i><i class="w">Read</i><i class="x">Words on screen</i><i class="f">Effects</i><i class="a">Sound</i></div>
+        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-notes" id="tlNotes"></div><div class="tl-shots" id="tlShots"></div><div class="tl-beats" id="tlBeats" hidden></div><div class="tl-words" id="tlWords"></div><div class="tl-lane" id="tlTexts"></div><div class="tl-lane" id="tlFx"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-head" id="tlHead"></div></div></div>
       </div>
     </div>
   </div>
@@ -906,7 +911,7 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
   const d={format:'lazarus-cut/1',help:o.help||'',short:o.short||(SH.def&&SH.def.title)||'',shortId:o.shortId||(SH.def&&SH.def.id)||'',titleId:o.titleId||(SH.def&&SH.def.titleId)||'',version:num(o.version,1),status:['draft','for-author','approved'].includes(o.status)?o.status:'draft',approved:o.approved||null,
     size:{w:OUT.w,h:OUT.h,fps:OUT.fps},from:o.from||{},sound:o.sound&&typeof o.sound==='object'&&o.sound.file?{file:String(o.sound.file),startsAt:num(o.sound.startsAt,0),gain:num(o.sound.gain,0)}:null,length:num(o.length,null)>0?num(o.length):null,
     shots:[],fx:[],texts:[],captions:{on:true,style:'bold',y:0.70,words:3,size:68,upper:false,skip:[]},finish:{exposure:0,contrast:0,saturation:0,warmth:0,grain:0.22,vignette:0.25},notes:Array.isArray(o.notes)?o.notes.filter(n=>n&&typeof n==='object'):[],
-    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
+    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},beats:o.beats&&Array.isArray(o.beats.beats)?normBeats(o.beats,o.beats.src||'file'):null,updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
   (Array.isArray(o.shots)?o.shots:[]).forEach((s,i)=>{const p='shots['+i+']';if(!s||typeof s!=='object')return;const st=fr(s.start,p+'.start');if(!st)return;const en=s.end?fr(s.end,p+'.end')||st:st;
     if(s.painting&&ART.items.length&&!ART.byPath.has(String(s.painting).replace(/\\/g,'/')))errs.push({path:p+'.painting',code:'no_file',msg:'no picture at '+s.painting+' in the short\'s folder'});
     d.shots.push({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:EASE[s.ease]?s.ease:'smooth',cue:cue(s.cue||{line:1,word:1},p+'.cue')||{line:1,word:1,offset:0},
@@ -948,8 +953,9 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **reveal**: cut, fade, type (letters appear), or read (each word appears as it's said; write the words as they're spoken).
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
+- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB.
-- **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1).
+- **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
 - **notes**: the author's notes, pinned to a moment (**at**). Answer one by putting the same note (same id) with **reply** and **done** in a proposal.
 
 Add **why** (one line) to any shot, effect or text you add or change: the author reads it beside the change.
@@ -1198,6 +1204,25 @@ async function vidExact(path,t){const v=VID.get(path);if(!v||v.state!=='ready')r
   if(!v.sink){const inp=new M.Input({source:new M.BlobSource(v.blob),formats:M.ALL_FORMATS}),tr=await inp.getPrimaryVideoTrack();v.sink=new M.CanvasSink(tr,{poolSize:2})}
   const r=await v.sink.getCanvas(clamp(t,0,Math.max(0,v.dur-0.001)));if(r){v.frame=r.canvas;v.ft=t}}
 
+/* ---------- the beat: from a beats file (Suno's analysis, written by the Hub) or found in the sound ---------- */
+function detectBeats(buf){const sr=buf.sampleRate,d=buf.getChannelData(0),d2=buf.numberOfChannels>1?buf.getChannelData(1):d,hop=Math.round(sr/100),n=Math.floor(d.length/hop),en=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=i*hop,z=Math.min(d.length,j+hop);j<z;j++){const x=(d[j]+d2[j])*0.5;s+=x*x}en[i]=Math.log(1e-9+s)}
+  const fl=new Float32Array(n);for(let i=1;i<n;i++)fl[i]=Math.max(0,en[i]-en[i-1]);
+  // tempo: the lag (70 to 180 BPM) where the onset curve best repeats
+  let best=0,bl=0;for(let bpm=70;bpm<=180;bpm+=0.5){const lag=6000/bpm;let s=0;for(let i=Math.ceil(lag);i<n;i++)s+=fl[i]*interp(fl,i-lag);s*=1+0.15*Math.exp(-Math.pow((bpm-118)/40,2));if(s>best){best=s;bl=bpm}}
+  {const c=bl;let bF=-Infinity;for(let bpm=c-0.6;bpm<=c+0.6;bpm+=0.02){const lag=6000/bpm;let sc=0;for(const m of [1,2,4,8]){const L=lag*m;for(let i=Math.ceil(L);i<n;i++)sc+=(m===1?1:0.5)*fl[i]*interp(fl,i-L)}if(sc>bF){bF=sc;bl=bpm}}} // finer, over several bars, so the grid doesn't drift
+  const per=6000/bl;let ph=0,bs=-1;for(let p=0;p<per;p+=0.5){let s=0;for(let x=p;x<n;x+=per)s+=interp(fl,x);if(s>bs){bs=s;ph=p}}
+  const beats=[];for(let x=ph;x<n;x+=per)beats.push(r3(x/100));
+  // the bar: which of every four carries the most weight
+  let down=0,dsc=-1;for(let k=0;k<4;k++){let s=0;for(let i=k;i<beats.length;i+=4)s+=interp(fl,beats[i]*100);if(s>dsc){dsc=s;down=k}}
+  return{src:'found',bpm:Math.round(bl*10)/10,beats,down,sections:[]}}
+const interp=(a,x)=>{const i=Math.floor(x),f=x-i;return i<0||i+1>=a.length?0:a[i]*(1-f)+a[i+1]*f};
+async function beatsFile(){const td=await titleDir(SH.def);if(!td)return null;const tries=[SH.def.titleId+'_beats.json','sound/'+SH.def.titleId+'_beats.json'];for(const p of tries){try{const o=JSON.parse(await(await fileAt(td,p)).text());return normBeats(o,'file')}catch(e){}}return null}
+function normBeats(o,src){if(!o)return null;const raw=Array.isArray(o.beats)?o.beats:[];const beats=raw.map(b=>typeof b==='number'?b:+(b.t!=null?b.t:b.time!=null?b.time:b.start)).filter(isFinite).map(r3).sort((a,b)=>a-b);if(!beats.length)return null;
+  let down=0;const i1=raw.findIndex(b=>b&&typeof b==='object'&&(+b.bar_position===1||+b.bar===1||b.downbeat===true));if(i1>=0)down=i1%4;
+  return{src:o.src||src,bpm:+o.bpm||Math.round(6000/((beats[beats.length-1]-beats[0])/(beats.length-1))/100*10)/10||null,beats,down,sections:Array.isArray(o.sections)?o.sections.filter(s=>s&&isFinite(+s.start)).map(s=>({label:String(s.label||s.name||''),start:+s.start,end:+s.end})):[]}}
+const beatsOf=()=>CUT.doc&&CUT.doc.beats&&CUT.doc.beats.beats.length?CUT.doc.beats:null;
+
 /* ---------- the house check: runs after every change and before every render ----------
    fix: it would go out wrong. look: worth a look before it goes out. */
 const QC={last:null,t:null};
@@ -1245,6 +1270,8 @@ async function allPictures(){const need=new Set();for(const s of CUT.doc.shots){
   for(const f of CUT.doc.fx)if(f.file)need.add(f.file);ART.hold=true;const miss=[];
   for(const p of need){if(p[0]==='/'){extPic(p,()=>{});for(let i=0;i<100&&!EXT.get(p).b&&!EXT.get(p).bad;i++)await new Promise(r=>setTimeout(r,50));if(!EXT.get(p).b)miss.push(p);continue}if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function fontsReady(){const fams=new Set(['Archivo']);for(const x of CUT.doc.texts)fams.add(x.font||'Archivo');try{await Promise.all([...fams].map(f=>document.fonts.load((f==='Archivo'?'800 ':'')+'40px "'+f+'"')));await document.fonts.ready}catch(e){}}
+function fastAt(t,W,fps){const T=T_(),i=shotIndexAt(t),x=T[i];if(!x)return 1;const a=camAt(x,t,W),b=camAt(x,Math.min(x.end-0.0001,t+1/fps),W);if(!a||!b)return 1;
+  const mv=Math.hypot((b.x+b.w/2-a.x-a.w/2)*W/a.w,(b.y+b.h/2-a.y-a.h/2)*W/a.w)+Math.abs(Math.log(b.w/a.w))*W+Math.abs(b.rot-a.rot)*W;return mv>6?4:1}
 async function sha256(blob){const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 function today(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
 async function renderFilm(kind,progress){
@@ -1256,14 +1283,16 @@ async function renderFilm(kind,progress){
     progress('Getting ready…');M=await mediabunny();
     const miss=await allPictures();if(miss.length)progress('Missing: '+miss.map(p=>p.split('/').pop()).join(', ')+'. Rendering without them.');
     await fontsReady();
-    const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d',{alpha:false});
+    const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d',{alpha:false}),mb=new OffscreenCanvas(W,H);
     const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
     const vs=new M.CanvasSource(cv,{codec:'avc',bitrate:pub?18e6:3e6,keyFrameInterval:2,latencyMode:'quality'});output.addVideoTrack(vs,{frameRate:fps});
     let as=null,ab=null,acodec=null;if(SND.buf){ab=await soundForRender(len);for(const c of ['aac','opus']){try{if(await M.canEncodeAudio(c,{numberOfChannels:2,sampleRate:48000,bitrate:192000})){acodec=c;break}}catch(e){}}
       if(acodec){as=new M.AudioBufferSource({codec:acodec,bitrate:192000});output.addAudioTrack(as)}}
     await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now();
     for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=i/fps;
-      for(let tries=0;tries<6;tries++){const want=new Set();drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
+      // motion blur: when the picture moves fast (a shake, a whip, a punch), four looks inside a half-frame shutter, averaged
+      const sub=d.finish.mblur!==false?fastAt(t,W,fps):1;
+      for(let tries=0;tries<6;tries++){const want=new Set();if(sub>1){const tg=mb.getContext('2d');for(let k=0;k<sub;k++){drawFrame(tg,W,H,t+k*0.5/fps/sub,p=>want.add(p));g.globalAlpha=1/(k+1);g.drawImage(mb,0,0)}g.globalAlpha=1}else drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
         for(const p of want){if(p.startsWith('ext:')){await new Promise(r=>setTimeout(r,60))}else if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
       lg.drawImage(cv,0,0,16,28);const px=lg.getImageData(0,0,16,28).data;let y=0;for(let k=0;k<px.length;k+=4)y+=0.2126*px[k]+0.7152*px[k+1]+0.0722*px[k+2];y/=px.length/4;
       if(y<10){darkRun++}else{if(darkRun>3)dark.push({at:(i-darkRun)/fps,frames:darkRun});darkRun=0}
@@ -1385,6 +1414,7 @@ function renderTl(){const el=$('#tlIn2');if(!el||!CUT.doc)return;const pps=TLV.p
   const sel=CUT.sel,pal=['#c98a2b','#4b7bd1','#3a9a64','#b8555e','#7d63c8','#2e98a8','#a3843a'],pIdx=new Map();
   $('#tlShots').innerHTML=T.map(x=>{if(!pIdx.has(x.s.painting))pIdx.set(x.s.painting,pIdx.size);const c=pal[pIdx.get(x.s.painting)%pal.length];
     return'<div class="blk shot'+(sel.k==='shot'&&sel.id===x.s.id?' on':'')+(flagsOf(x).length?' flag':'')+'" data-k="shot" data-id="'+x.s.id+'" style="left:'+(x.at*pps)+'px;width:'+Math.max(4,x.len*pps-2)+'px;--c:'+c+'" title="'+esc('Shot '+x.n+' · '+shotName(x.s)+' · '+cueLabel(x.s.cue)+' · '+fmtLen(x.len))+'"><b>'+x.n+'</b><span>'+esc(shotName(x.s))+'</span>'+(x.s.trans!=='cut'?'<em>'+x.s.trans+'</em>':'')+(x.n>1?'<s class="edge" data-edge="start"></s>':'')+'</div>'}).join('');
+  {const B=beatsOf(),bl=$('#tlBeats');bl.hidden=!B;$('#labBeat').hidden=!B;if(B)bl.innerHTML=B.beats.map((t,i)=>'<i class="'+((i-B.down)%4===0?'bar':'')+'" style="left:'+(t*pps)+'px"></i>').join('')+(B.sections||[]).map(s=>'<b style="left:'+(s.start*pps)+'px;width:'+Math.max(4,(s.end-s.start)*pps)+'px">'+esc(s.label)+'</b>').join('')}
   {let free=-1;$('#tlWords').innerHTML=TM.words.map(w=>{const x=w.at*pps,room=x>=free;if(room)free=x+w.word.length*7+6;return'<i class="'+(w.est?'est':'')+(room?'':' tick')+'" style="left:'+x+'px" title="'+esc(w.word)+' · line '+w.line+', word '+w.idx+'">'+(room?esc(w.word):'')+'</i>'}).join('')}
   const lane=(arr,k,lab)=>arr.map(x=>{const r=fxTime(x),rows=lab(x);return'<div class="blk '+k+(sel.k===k&&sel.id===x.id?' on':'')+'" data-k="'+k+'" data-id="'+x.id+'" style="left:'+(r.at*pps)+'px;width:'+Math.max(6,r.dur*pps-2)+'px;top:'+(rows.row*24+3)+'px" title="'+esc(rows.t)+'"><span>'+esc(rows.t)+'</span><s class="edge r" data-edge="end"></s></div>'}).join('');
   const rowOf=arr=>{const ends=[];return x=>{const r=fxTime(x);let i=0;while(ends[i]!=null&&ends[i]>r.at+0.01)i++;ends[i]=r.end;return i}};
@@ -1408,13 +1438,16 @@ function tlInit(){const sc=$('#tlSc'),inn=$('#tlIn2');
     if(k==='shot'&&edge!=='start'){seek(Math.max(tAt(e),T_().find(x=>x.s.id===id).at+0.001));return}
     const r=k==='shot'?null:fxTime(item);TLV.drag={k,item,edge,undo:cutSnap(),t0:tAt(e),at0:r?r.at:0,dur0:r?r.dur:0,moved:false};inn.setPointerCapture(e.pointerId)};
   inn.onpointermove=e=>{const d=TLV.drag;if(!d)return;const t=tAt(e);if(Math.abs(t-d.t0)*TLV.pps<3&&!d.moved)return;d.moved=true;const free=e.altKey;
-    if(d.k==='shot'){d.item.cue=anchorAt(t,free)}
+    const bt=snapBeat(t,free);
+    if(d.k==='shot'){d.item.cue=bt!=null?anchorAt(bt,true):anchorAt(t,free)}
     else if(d.edge==='end'){let e2=t;if(!free){const w=TM.words.reduce((b,w)=>Math.abs(w.at-t)<Math.abs(b.at-t)?w:b,TM.words[0]||{at:t});if(w&&Math.abs(w.at-t)*TLV.pps<14)e2=w.at}d.item.dur=r3(Math.max(0.1,e2-d.at0));delete d.item.until}
-    else{const at=d.at0+(t-d.t0);d.item.cue=anchorAt(Math.max(0,at),free);if(d.item.dur==null&&d.item.shot)d.item.dur=r3(d.dur0)}
+    else{const at=d.at0+(t-d.t0),ba=snapBeat(at,free);d.item.cue=ba!=null?anchorAt(ba,true):anchorAt(Math.max(0,at),free);if(d.item.dur==null&&d.item.shot)d.item.dur=r3(d.dur0)}
     CUT.rev++;renderTl();pvDraw()};
   inn.onpointerup=inn.onpointercancel=e=>{const d=TLV.drag;if(!d)return;TLV.drag=null;if(!d.moved)return;CUT.undo.push(d.undo);CUT.redo=[];cutBumpIfApproved();cutTouched()};
   sc.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTl(e.deltaY<0?1.25:0.8)},{passive:false});
   $('#tlZin').onclick=()=>zoomTl(1.4);$('#tlZout').onclick=()=>zoomTl(1/1.4);$('#tlZfit').onclick=tlFit}
+/* a beat wins over a word when it's closer, within a few pixels */
+function snapBeat(t,free){const B=beatsOf();if(!B||free)return null;let bb=null;for(const x of B.beats)if(bb==null||Math.abs(x-t)<Math.abs(bb-t))bb=x;if(bb==null||Math.abs(bb-t)*TLV.pps>10)return null;const w=TM.words.reduce((a,w)=>a&&Math.abs(a.at-t)<Math.abs(w.at-t)?a:w,null);return w&&Math.abs(w.at-t)<Math.abs(bb-t)?null:bb}
 function zoomTl(k){const sc=$('#tlSc'),mid=(sc.scrollLeft+sc.clientWidth/2)/TLV.pps;TLV.pps=clamp(TLV.pps*k,8,900);renderTl();sc.scrollLeft=mid*TLV.pps-sc.clientWidth/2}
 
 /* ---------- selection and the inspector ---------- */
@@ -1486,7 +1519,8 @@ function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound|
    '<label class="cb"><input type="checkbox" id="cUp"'+(c.upper?' checked':'')+'> Capitals</label>'+
    fld('Leave out lines','<input type="text" id="cSkip" placeholder="e.g. 5" value="'+esc(c.skip.join(', '))+'">','lines already lettered on the painting')+
    '<h3>Finish</h3>'+[['exposure','Exposure'],['contrast','Contrast'],['saturation','Colour'],['warmth','Warmth']].map(([k,t])=>fld(t,'<input type="range" min="-1" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+
-   [['grain','Grain'],['vignette','Vignette']].map(([k,t])=>fld(t,'<input type="range" min="0" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+
+   [['grain','Grain'],['vignette','Vignette']].map(([k,t])=>fld(t,'<input type="range" min="0" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+'<label class="cb"><input type="checkbox" id="fMb"'+(f.mblur!==false?' checked':'')+'> Motion blur on fast moves, in the render</label>'+
+   '<h3>Beat</h3><p class="hint">'+(beatsOf()?'From '+(beatsOf().src==='found'?'the sound':'the beats file')+' · '+(beatsOf().bpm||'?')+' BPM · '+beatsOf().beats.length+' beats. Shots and effects snap to beats as well as words.':'For music videos: find the beat in the sound, or the Hub writes '+esc(SH.def.titleId)+'_beats.json from Suno.')+'</p><div class="row"><button id="bBeat">'+(beatsOf()?'Find it again':'Find the beat')+'</button>'+(beatsOf()?'<button id="bBeatX">Clear</button>':'')+'</div>'+
    '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
    (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
    '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at -14 LUFS with peaks under -1 dB">Level it for the phone apps</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
@@ -1498,7 +1532,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
     on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
     on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
-    on('sNorm','onclick',()=>{const g=Math.round(Math.min(-14-SND.lufs,-1-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(-14-SND.lufs>g+0.05?' The peaks hold it under -14; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sNorm','onclick',()=>{const g=Math.round(Math.min(-14-SND.lufs,-1-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(-14-SND.lufs>g+0.05?' The peaks hold it under -14; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
   if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
     on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
     on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));

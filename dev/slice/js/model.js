@@ -98,7 +98,7 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
   const d={format:'lazarus-cut/1',help:o.help||'',short:o.short||(SH.def&&SH.def.title)||'',shortId:o.shortId||(SH.def&&SH.def.id)||'',titleId:o.titleId||(SH.def&&SH.def.titleId)||'',version:num(o.version,1),status:['draft','for-author','approved'].includes(o.status)?o.status:'draft',approved:o.approved||null,
     size:{w:OUT.w,h:OUT.h,fps:OUT.fps},from:o.from||{},sound:o.sound&&typeof o.sound==='object'&&o.sound.file?{file:String(o.sound.file),startsAt:num(o.sound.startsAt,0),gain:num(o.sound.gain,0)}:null,length:num(o.length,null)>0?num(o.length):null,
     shots:[],fx:[],texts:[],captions:{on:true,style:'bold',y:0.70,words:3,size:68,upper:false,skip:[]},finish:{exposure:0,contrast:0,saturation:0,warmth:0,grain:0.22,vignette:0.25},notes:Array.isArray(o.notes)?o.notes.filter(n=>n&&typeof n==='object'):[],
-    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
+    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},beats:o.beats&&Array.isArray(o.beats.beats)?normBeats(o.beats,o.beats.src||'file'):null,updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
   (Array.isArray(o.shots)?o.shots:[]).forEach((s,i)=>{const p='shots['+i+']';if(!s||typeof s!=='object')return;const st=fr(s.start,p+'.start');if(!st)return;const en=s.end?fr(s.end,p+'.end')||st:st;
     if(s.painting&&ART.items.length&&!ART.byPath.has(String(s.painting).replace(/\\/g,'/')))errs.push({path:p+'.painting',code:'no_file',msg:'no picture at '+s.painting+' in the short\'s folder'});
     d.shots.push({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:EASE[s.ease]?s.ease:'smooth',cue:cue(s.cue||{line:1,word:1},p+'.cue')||{line:1,word:1,offset:0},
@@ -140,8 +140,9 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **reveal**: cut, fade, type (letters appear), or read (each word appears as it's said; write the words as they're spoken).
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
+- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB.
-- **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1).
+- **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
 - **notes**: the author's notes, pinned to a moment (**at**). Answer one by putting the same note (same id) with **reply** and **done** in a proposal.
 
 Add **why** (one line) to any shot, effect or text you add or change: the author reads it beside the change.
