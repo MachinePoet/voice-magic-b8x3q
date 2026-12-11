@@ -1599,7 +1599,7 @@ function ui(){
   const r=$('#bRec');r.classList.toggle('on',A.recording);r.textContent=A.recording?'■ Stop':(L.recLab||'● Record');
   $('#bPlay').disabled=A.recording;
   if(!A.playing){$('#tc').textContent=fmt(S.playhead);$('#tc').classList.remove('count')}
-  $('#tlTitle').textContent=scenes()[S.scene].title;
+  $('#tlTitle').textContent=(scenes()[S.scene]||{}).title||'';
   renderHeads();renderPickers();bgDirty=true;draw();renderExport();renderTakes();updateBanner();
 }
 async function openScene(i){
@@ -1608,7 +1608,7 @@ async function openScene(i){
   migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
   await loadTakes(s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
-async function openStory(id){if(A.recording)return toast('Stop recording first.');stopPlay();S.story=id;initStory(id);await openScene(0)}
+async function openStory(id){if(A.recording)return toast('Stop recording first.');stopPlay();S.story=id;S.scene=0;initStory(id);await openScene(0)}
 $('#storySel').onchange=e=>openStory(e.target.value);
 $('#sceneSel').onchange=e=>openScene(+e.target.value);
 $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene(S.scene+1);
