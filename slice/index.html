@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Slice Magic</title>
 <meta name="theme-color" content="#16171a">
+<script>if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Bangers&family=Caveat:wght@500;700&family=Patrick+Hand&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
@@ -111,6 +112,9 @@ td input[type=number]{width:76px}
 .warns li{margin:4px 0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
 main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width:1480px}
+/* inside Eye Magic */
+html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
+html.embed .app{grid-template-columns:minmax(0,1fr)!important}
 
 /* ---------- Slice Magic ----------
    SLICE work: cutting the film on the read, lettering it, bringing it alive, rendering it
@@ -280,8 +284,7 @@ body.rendering .pv canvas{opacity:.4}
     <div class="lz-menu" id="lzMenu" hidden role="menu">
       <div class="lz-lab">Lazarus</div>
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
-      <a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
-      <a href="#" data-app="slice" class="on" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+      <a href="#" data-app="eye" role="menuitem">Eye Magic<span>The art, the board, the finish, the film</span></a>
       <a href="#" data-app="progress" role="menuitem">Progress<span>Every short, where it stands</span></a>
     </div>
   </div>
@@ -721,7 +724,9 @@ async function setPainting(s,path){
 }
 function cycleEase(){const x=selShot();if(!x)return;const i=EASES.findIndex(e=>e[0]===(x.s.ease||'smooth'));change(()=>{x.s.ease=EASES[(i+1)%EASES.length][0]},true);toast('Ease: '+EASES[(i+1)%EASES.length][1],1400)}
 
-const BOARD_GUIDE=`# Board Room Magic: guide for Claude, GPT and the Editor
+const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
+
+Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
 This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
 
@@ -979,7 +984,9 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
 
 /* the guide agents read before they write a proposal */
 async function writeCutGuide(){if(!CUT.dir||CUT.guided===CUT.dir)return;try{const fh=await CUT.dir.getFileHandle('CUT-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(CUT_GUIDE);await w.close();CUT.guided=CUT.dir}catch(e){}}
-const CUT_GUIDE=`# Slice Magic: guide for Claude, GPT and anyone writing a cut
+const CUT_GUIDE=`# The finish (Eye Magic): guide for Claude, GPT and anyone writing a cut
+
+Eye Magic is one app with two halves: the Board pages and the Finish pages. The Finish pages write this cut. When the board changes, the Finish brings it in by itself: the board owns each shot's painting, frames, ease, timing, plate and layers; the cut keeps everything it adds (camera keys, transitions, life, poses, pins, effects, lettering, captions, sound).
 
 This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Slice Magic writes it and renders the film from it.
 
@@ -1871,20 +1878,23 @@ async function openShort(id,si){
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
   await loadTiming();await loadLyrics();
   const had=await loadCut();
-  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
+  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast((EMBED?'The finish starts from the board (v':'The cut starts from the board (v')+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
 async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}
 /* the board moved on since the cut was made from it: bring its shots in, keep everything the cut added */
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
-  const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;
+  const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;if(newer&&EMBED){el.hidden=true;syncBoard();return}
   if(newer)el.innerHTML='<span class="grow">The board has moved on: <b>v'+CUT.boardVer+'</b>'+(b.status==='approved'?' (approved)':'')+'. The cut was made from v'+(from?from.version:'?')+'.</span><button id="bbIn" class="primary">Bring it in</button><button id="bbNo">Not now</button>',$('#bbIn').onclick=syncBoard,$('#bbNo').onclick=()=>{el.hidden=true}}
 function syncBoard(){const b=CUT.board;if(!b)return;cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));if(Array.isArray(b.place))d.place=JSON.parse(JSON.stringify(b.place));
-  d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const n=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete n[k];const o=old.get(s.id);n.trans=o?o.trans:'cut';
-    n.layers=(n.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){l.life=ol.life;l.blink=ol.blink;l.talk=ol.talk}return lifeParts(l)});return n});
+  // the board owns the picture (painting, frames, ease, timing, plate, which layers); the cut keeps what it added on top
+  const BOARD_OWNS=['id','scene','painting','start','end','ease','cue','plate','hold','name','autoName','note'];
+  d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const bs=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete bs[k];const o=old.get(s.id);
+    const n=o?JSON.parse(JSON.stringify(o)):{trans:'cut'};for(const k of BOARD_OWNS)if(k in bs)n[k]=bs[k];else delete n[k];if(!n.trans)n.trans='cut';
+    n.layers=(bs.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){const m=JSON.parse(JSON.stringify(ol));for(const k of ['file','depth','move'])if(k in l)m[k]=l[k];if(!('life' in ol)&&'life' in l)m.life=l.life;return lifeParts(m)}return lifeParts(l)});return n});
   const ids=new Set(d.shots.map(s=>s.id));d.texts=d.texts.filter(x=>x.place!=='painting'||ids.has(x.shot));d.fx.forEach(f=>{if(f.shot&&!ids.has(f.shot))f.shot=null});
-  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast('Brought in board v'+CUT.boardVer+'. Effects, lettering and captions stayed.',5000)}
+  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast(EMBED?'The board\'s latest is in. Everything added here stayed.':'Brought in board v'+CUT.boardVer+'. Effects, lettering, keys and life stayed.',EMBED?2500:5000)}
 
 /* review: approve, render, notes, versions */
 const RV={msg:'',bad:false};
@@ -1927,7 +1937,7 @@ function full(){const b=$('#pvBox');if(document.fullscreenElement){document.exit
 document.addEventListener('fullscreenchange',()=>{const cv=pvCanvas(),fs=!!document.fullscreenElement;cv.width=fs?1080:PVW||540;cv.height=fs?1920:(PVW||540)*16/9;pvDraw()});
 
 /* the Lazarus switcher */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+(SH.si?'&scene='+(SH.si+1):''):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+(SH.si?'&scene='+(SH.si+1):''):'';return app==='voice'?'../'+q+'#mix':app==='eye'?'../eye/'+q+'#finish':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='slice'){m.hidden=true;return}if(CUT.dirty)await saveCut();location.href=appUrl(a.dataset.app)})}
@@ -1960,6 +1970,25 @@ async function boot2(){await loadShorts();await moreTitles();shortsSelect();cons
   cutSavedUi()}
 window.LZS={CUT,SND,PL,QC,PROP,T_,drawFrame,renderFilm,runQC,fxTime,cutEnd,openShort,select,addFx,addText,seek,play,stopPlay,cutChange,keepProposal,checkProposals,normCut,syncBoard,saveCut,TM,ART};
 boot();
+
+const EMBED_APP='slice';
+/* Eye Magic: Board Room and Slice run as pages of one app, Eye Magic, each in its own frame.
+   In a frame (?embed=1) the app hides its own sidebar and takes its short, scene and page from Eye Magic. */
+const EMBED=/[?&]embed=1/.test(location.search)&&window.parent!==window;
+if(EMBED){document.documentElement.classList.add('embed');
+  const tell=m=>{try{parent.postMessage(Object.assign({lz:EMBED_APP},m),location.origin)}catch(e){}};
+  const brief=()=>({type:'short',id:SH.def?SH.def.id:null,scene:(SH.si||0)+1,scenes:(SH.scenes||[]).map((p,i)=>p.title||('Scene '+(i+1))),list:(SH.list||[]).map(d=>({id:d.id,title:d.title}))});
+  const _open=openShort;openShort=async function(){const r=await _open.apply(this,arguments);tell(brief());return r};
+  const _go=go;go=function(p){_go(p);const pg=document.body.dataset.page;if(EMBED_APP==='slice'){const t={cut:'Finish',review:'Film',settings:'Film settings'}[pg];if(t)$('#pgTitle').textContent=t}tell({type:'page',page:pg})};
+  addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data||{};
+    if(d.type==='go'&&d.page){if(document.body.dataset.page!==d.page||d.force)go(d.page)}
+    else if(d.type==='short'&&d.id){const sc=Math.max(1,+d.scene||1);if(!SH.def||d.id!==SH.def.id||sc-1!==(SH.si||0))openShort(d.id,EMBED_APP==='slice'?sc-1:sc)}
+    else if(d.type==='hello')tell(brief())
+    else if(d.type==='theme'){try{applyTheme();if(EMBED_APP==='board')renderAll(true);else{renderCut();pvDraw()}}catch(_){}}
+    else if(d.type==='wake'){if(typeof F!=='undefined'&&(!F.titlesOk||!F.recOk))foldersLoad().then(()=>{if(F.titlesOk&&!SH.def)boot2()}).catch(()=>{})}});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.ovl:not([hidden]),dialog[open]'))tell({type:'esc'})});
+  setTimeout(()=>tell(brief()),0);
+}
 
 </script>
 </body>

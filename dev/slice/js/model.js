@@ -127,7 +127,9 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
 
 /* the guide agents read before they write a proposal */
 async function writeCutGuide(){if(!CUT.dir||CUT.guided===CUT.dir)return;try{const fh=await CUT.dir.getFileHandle('CUT-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(CUT_GUIDE);await w.close();CUT.guided=CUT.dir}catch(e){}}
-const CUT_GUIDE=`# Slice Magic: guide for Claude, GPT and anyone writing a cut
+const CUT_GUIDE=`# The finish (Eye Magic): guide for Claude, GPT and anyone writing a cut
+
+Eye Magic is one app with two halves: the Board pages and the Finish pages. The Finish pages write this cut. When the board changes, the Finish brings it in by itself: the board owns each shot's painting, frames, ease, timing, plate and layers; the cut keeps everything it adds (camera keys, transitions, life, poses, pins, effects, lettering, captions, sound).
 
 This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Slice Magic writes it and renders the film from it.
 

@@ -167,8 +167,7 @@ main{max-width:none}
     <div class="lz-menu" id="lzMenu" hidden role="menu">
       <div class="lz-lab">Lazarus</div>
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
-      <a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
-      <a href="#" data-app="slice" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+      <a href="#" data-app="eye" role="menuitem">Eye Magic<span>The art, the board, the finish, the film</span></a>
       <a href="#" data-app="progress" class="on" role="menuitem">Progress<span>Every short, where it stands</span></a>
     </div>
   </div>
@@ -419,10 +418,10 @@ const STAGES=[
   ['script','Script','The Note as a script in Voice Magic'],
   ['order','Order','The order to GPT'],
   ['art','Art','GPT\'s paintings, plates and layers'],
-  ['board','Board','Board Room Magic: the camera on the read'],
+  ['board','Board','Eye Magic, Board: the camera on the picture'],
   ['read','Read','The author\'s read, recorded in Voice Magic'],
   ['mix','Mix','The sound, handed off from Voice Magic'],
-  ['cut','Cut','Slice Magic: effects, lettering, life'],
+  ['cut','Cut','Eye Magic, Finish: life, effects, lettering, sound'],
   ['film','Film','Rendered, approved, ready for the Screening Room']];
 const PG={rows:[],busy:false,filter:LS.get('pgFilter','active'),open:null,at:0};
 const ago=ms=>{if(!ms)return'';const s=(Date.now()-ms)/1000;if(s<90)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';const d=Math.round(s/86400);return d===1?'yesterday':d+' days ago'};
@@ -455,7 +454,7 @@ async function scanTitle(id,script){
     if(cv){const o=await readJson(cv.f.h)||{},done=o.proposals||{},pend=cprop.filter(f=>!Object.keys(done).some(k=>k.startsWith(f.n+'@'))),open=(o.notes||[]).filter(n=>!n.done).length,ren=(o.renders||[]).filter(x=>x.kind==='publish'),qc=o.qc||null;
       S('cut',o.status==='approved'?'done':'work','v'+cv.v+' · '+({draft:'draft','for-author':'for the author',approved:'approved'})[o.status||'draft']+' · '+(o.fx||[]).length+' effects · '+(o.texts||[]).length+' lettering'+(qc&&qc.problems?' · '+qc.problems+' to fix':'')+(open?' · '+open+' open note'+(open>1?'s':''):'')+(pend.length?' · '+pend.length+' proposal'+(pend.length>1?'s':'')+' waiting':''),{mod:cv.f.mod,status:o.status,pending:pend.length,open});
       S('film',o.status==='approved'&&ren.length?'done':ren.length?'work':'none',ren.length?ren.length+' render'+(ren.length>1?'s':'')+' · last '+ren[ren.length-1].file:'Not rendered')}
-    else{S('cut','none','No cut yet');S('film',script&&script.status==='done'?'done':'none',script&&script.status==='done'?'Finished (before Slice Magic)':'Not rendered')}}
+    else{S('cut','none','No cut yet');S('film',script&&script.status==='done'?'done':'none',script&&script.status==='done'?'Finished (before Eye Magic)':'Not rendered')}}
   else{for(const k of ['order','art','board','mix','cut','film'])S(k,'none','No folder in 20 Titles');if(script&&script.status==='done')S('film','done','Finished')}
   // made before the Lazarus apps: GPT's or the Editor's videos, but no board or cut here
   r.legacy=r.hasTitle&&r.st.board.state==='none'&&r.st.cut.state==='none'&&(vidsOf(r)>0||!script);
@@ -475,7 +474,7 @@ function waitingOn(r){const s=k=>r.st[k]&&r.st[k].state,d=k=>s(k)==='done';
   if(s('art')!=='done')return{who:'GPT',what:'Plates and layers for the approved paintings'};
   if(!d('read'))return{who:'Author',what:'Record the read'};
   if(!d('mix'))return{who:'Author',what:'Mix and hand off from Voice Magic'};
-  if(s('cut')==='none')return{who:'Hub',what:'Build the cut in Slice Magic'};
+  if(s('cut')==='none')return{who:'Hub',what:'Finish it in Eye Magic'};
   if(r.st.cut.pending)return{who:'Author',what:'Look at '+r.st.cut.pending+' cut proposal'+(r.st.cut.pending>1?'s':'')};
   if(!d('cut'))return{who:'Author',what:r.st.cut.status==='for-author'?'Approve the cut':'Work the cut'+(r.st.cut.open?' ('+r.st.cut.open+' open notes)':'')};
   return{who:'Hub',what:'Render the film and send it to the Screening Room'}}
@@ -495,9 +494,9 @@ function render(){const el=$('#pgGrid');if(!el)return;const rows=PG.rows.filter(
       STAGES.map(([k])=>{const s=r.st[k]||{state:'none',text:''};return'<span class="pg-c '+s.state+'" title="'+esc(s.text)+'"><i></i></span>'}).join('')+
       '<span class="pg-w">'+(r.wait.who?'<b class="who '+esc(r.wait.who.toLowerCase())+'">'+esc(r.wait.who)+'</b> ':'')+esc(r.wait.what)+'</span>'+
       (PG.open===r.id?'<div class="pg-d">'+STAGES.map(([k,t])=>{const s=r.st[k];return'<div><b>'+t+'</b><span class="'+(s?s.state:'none')+'">'+esc(s?s.text:'')+(s&&s.mod?' · '+ago(s.mod):'')+'</span></div>'}).join('')+
-        '<div class="row" style="margin-top:12px"><a class="btn" href="'+appUrl('voice',r)+'">Voice Magic</a><a class="btn" href="'+appUrl('board',r)+'">Board Room</a><a class="btn" href="'+appUrl('slice',r)+'">Slice Magic</a></div></div>':'')+'</div>').join('');
+        '<div class="row" style="margin-top:12px"><a class="btn" href="'+appUrl('voice',r)+'">Voice Magic</a><a class="btn" href="'+appUrl('board',r)+'">Board</a><a class="btn" href="'+appUrl('slice',r)+'">Finish</a></div></div>':'')+'</div>').join('');
   el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{PG.open=PG.open===b.dataset.open?null:b.dataset.open;render()})}
-function appUrl(app,r){const id=r.script&&r.script.id||r.id,q='?short='+encodeURIComponent(id);return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:'../slice/'+q}
+function appUrl(app,r){const id=r.script&&r.script.id||r.id,q='?short='+encodeURIComponent(id);return app==='voice'?'../'+q+'#mix':app==='board'?'../eye/'+q+'#board':'../eye/'+q+'#finish'}
 /* PROGRESS.md: the board as text, for the Hub's sweep and for GPT */
 function progressMd(){const L=['# Progress','','Written '+new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' by Lazarus Progress. It reads the Recordings and Titles folders; it changes nothing.','','| Title | '+STAGES.map(s=>s[1]).join(' | ')+' | Waiting on |','|---|'+STAGES.map(()=>'---').join('|')+'|---|'];
   const mark={done:'✓',work:'…',none:'·',na:'—'};for(const r of PG.rows)L.push('| '+r.title+' | '+STAGES.map(([k])=>mark[(r.st[k]||{}).state||'none']).join(' | ')+' | '+(r.wait.who?r.wait.who+': ':'')+r.wait.what+' |');
@@ -505,7 +504,7 @@ function progressMd(){const L=['# Progress','','Written '+new Date().toLocaleStr
 async function saveMd(){if(!F.titlesOk)return toast('Choose the Titles folder first.');try{await writeAt(F.titles,'PROGRESS.md',progressMd());toast('Saved PROGRESS.md in the Titles folder.',4000)}catch(e){toast('Couldn\'t save: '+(e.message||e),6000)}}
 function go(p){if(p==='settings'){$('#pgSet').hidden=false;$('#pgSet').scrollIntoView()}}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden};document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand'))m.hidden=true});
-  m.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();const app=a.dataset.app;if(app==='progress'){m.hidden=true;return}location.href=app==='voice'?'../':app==='board'?'../board/':'../slice/'})}
+  m.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();const app=a.dataset.app;if(app==='progress'){m.hidden=true;return}location.href=app==='voice'?'../':'../eye/'})}
 async function boot(){applyTheme();await idbOpen();$('#bTheme').onclick=()=>{cycleTheme()};switcherInit();
   $$('#pgFilter button').forEach(b=>b.onclick=()=>{PG.filter=b.dataset.f;LS.set('pgFilter',PG.filter);render()});$('#pgAgain').onclick=scanAll;$('#pgMd').onclick=saveMd;
   await foldersLoad();await boot2();setInterval(()=>{if(!document.hidden)scanAll()},60000)}

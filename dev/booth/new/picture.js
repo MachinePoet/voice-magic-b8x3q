@@ -32,7 +32,7 @@ async function boardAnim(ask){const def=storyDef(S.story);if(!def||!def.titleId)
     let best=null;for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)_animatic\.mp4$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}if(best)return best}
   return null}
 async function boardAnimScan(ask){const k=S.story+':'+S.scene,r=await boardAnim(ask);const sig=r?(r.name||'')+(r.noAccess?'!':''):'';if(PIC.boardKey===k&&PIC.boardSig===sig)return r;PIC.board=r;PIC.boardKey=k;PIC.boardSig=sig;picRender();return r}
-async function useBoardAnim(){let r=PIC.board;if(!r||r.noAccess)r=await boardAnimScan(true);if(!r||r.noAccess||!r.fh)return toast(r&&r.noAccess?'Voice Magic needs the 20 Titles folder. Open Board Room Magic once, or allow it when Chrome asks.':'No animatic on the board yet. Board Room Magic makes one on its Review page.',7000);
+async function useBoardAnim(){let r=PIC.board;if(!r||r.noAccess)r=await boardAnimScan(true);if(!r||r.noAccess||!r.fh)return toast(r&&r.noAccess?'Voice Magic needs the 20 Titles folder. Open Eye Magic once, or allow it when Chrome asks.':'No animatic on the board yet. Board Room Magic makes one on its Review page.',7000);
   try{const f=await r.fh.getFile();await picAdd(new File([f],r.name,{type:'video/mp4'}))}catch(e){toast("Couldn't read the animatic: "+(e&&e.message||e),6000)}}
 function boardAnimRow(p){const r=PIC.board;if(!r)return'';
   if(r.noAccess)return'<p class="hint" style="margin-top:12px"><button class="linkish" id="mxBoardAnim">Look for the board\'s animatic</button> in the 20 Titles folder.</p>';

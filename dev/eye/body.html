@@ -1,0 +1,37 @@
+<body>
+<div class="app">
+<aside class="side" id="side" aria-label="Eye Magic">
+  <div class="brand" id="brand">
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark eye" aria-hidden="true"></span><div class="bn">Eye Magic<span>Lazarus</span></div><span class="caret" aria-hidden="true">▾</span></button>
+    <div class="lz-menu" id="lzMenu" hidden role="menu">
+      <div class="lz-lab">Lazarus</div>
+      <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
+      <a href="#" data-app="eye" class="on" role="menuitem">Eye Magic<span>The art, the board, the finish, the film</span></a>
+      <a href="#" data-app="progress" role="menuitem">Progress<span>Every short, where it stands</span></a>
+    </div>
+  </div>
+  <div class="side-story"><span class="side-lab">Short</span><select id="shortSel" aria-label="Short"><option>Loading…</option></select></div>
+  <div class="side-story" id="sceneBox" hidden><span class="side-lab">Scene</span><select id="sceneSel" aria-label="Scene"></select></div>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <span class="side-lab">Board</span>
+    <button data-page="art" title="Every painting, plate and layer GPT has delivered for this short"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>Art</button>
+    <button data-page="board" title="Frame the camera on the paintings, place the lines on the picture"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="7" width="7" height="10" rx="1"/></svg>Board</button>
+    <button data-page="shots" title="The shot list: every shot, its move, where it starts, its length"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><rect x="3" y="4.5" width="3" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="3" y="16.5" width="3" height="3" rx=".6"/></svg>Shots</button>
+    <button data-page="review" title="The animatic big, the notes, approval, the frames sheet"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg>Board review</button>
+    <span class="side-lab">Finish</span>
+    <button data-page="finish" title="Bring it alive: mouths, poses, effects, lettering, the sound"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8 7.5 20 17M8 16.5 20 7"/></svg>Finish</button>
+    <button data-page="film" title="Render the film, the versions, the hand-off"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Film</button>
+    <span class="side-lab">Setup</span>
+    <button data-page="settings" title="Folders, the read, captions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
+    <button data-page="filmset" title="The preview size and where the hand-off points"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21"/></svg>Film settings</button>
+  </nav>
+  <div class="side-foot">
+    <div class="mrow"><span class="saved grow" id="eyeNote">The board and the finish share one short.</span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button></span></div>
+  </div>
+</aside>
+<div class="stage eye-stage">
+  <div class="eye-top"><button class="ic" id="bEyeMenu" aria-label="Pages">☰</button><b id="eyeTitle">Board</b></div>
+  <div class="eye-frames" id="frames"><div class="eye-wait" id="eyeWait">Opening…</div></div>
+</div>
+</div>
+</body>

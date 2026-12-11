@@ -82,7 +82,7 @@ function tpRender(force){
   else if(pl)info='Its place on the picture: <b>'+fmt(pl.start)+'</b> to <b>'+fmt(pl.end)+'</b> ('+(pl.end-pl.start).toFixed(1)+' s). The bar fills as the place runs; it turns red if you run past it.';
   else if(TP.noAccess)info='Voice Magic needs the 20 Titles folder to see the board\'s places. <button class="linkish" id="tpFind">Find the board</button>';
   else if(!TP.file)info='No board for this short yet, so the line records at the playhead ('+fmt(S.playhead)+'), like an overdub.';
-  else info='The board (v'+TP.ver+') has no place for this line yet, so it records at the playhead ('+fmt(S.playhead)+'). Place it on the board\'s timeline in Board Room Magic.';
+  else info='The board (v'+TP.ver+') has no place for this line yet, so it records at the playhead ('+fmt(S.playhead)+'). Place it on the board\'s timeline in Eye Magic.';
   if(TP.file)info+='<div class="hint">Places from '+esc(TP.file)+'.</div>';
   $('#tpInfo').innerHTML=info;
   const none=$('#tpNone');

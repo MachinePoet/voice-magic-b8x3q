@@ -101,3 +101,6 @@ td input[type=number]{width:76px}
 .warns li{margin:4px 0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
 main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width:1480px}
+/* inside Eye Magic */
+html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
+html.embed .app{grid-template-columns:minmax(0,1fr)!important}

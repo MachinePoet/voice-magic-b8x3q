@@ -15,20 +15,23 @@ async function openShort(id,si){
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
   await loadTiming();await loadLyrics();
   const had=await loadCut();
-  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
+  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast((EMBED?'The finish starts from the board (v':'The cut starts from the board (v')+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
 async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}
 /* the board moved on since the cut was made from it: bring its shots in, keep everything the cut added */
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
-  const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;
+  const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;if(newer&&EMBED){el.hidden=true;syncBoard();return}
   if(newer)el.innerHTML='<span class="grow">The board has moved on: <b>v'+CUT.boardVer+'</b>'+(b.status==='approved'?' (approved)':'')+'. The cut was made from v'+(from?from.version:'?')+'.</span><button id="bbIn" class="primary">Bring it in</button><button id="bbNo">Not now</button>',$('#bbIn').onclick=syncBoard,$('#bbNo').onclick=()=>{el.hidden=true}}
 function syncBoard(){const b=CUT.board;if(!b)return;cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));if(Array.isArray(b.place))d.place=JSON.parse(JSON.stringify(b.place));
-  d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const n=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete n[k];const o=old.get(s.id);n.trans=o?o.trans:'cut';
-    n.layers=(n.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){l.life=ol.life;l.blink=ol.blink;l.talk=ol.talk}return lifeParts(l)});return n});
+  // the board owns the picture (painting, frames, ease, timing, plate, which layers); the cut keeps what it added on top
+  const BOARD_OWNS=['id','scene','painting','start','end','ease','cue','plate','hold','name','autoName','note'];
+  d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const bs=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete bs[k];const o=old.get(s.id);
+    const n=o?JSON.parse(JSON.stringify(o)):{trans:'cut'};for(const k of BOARD_OWNS)if(k in bs)n[k]=bs[k];else delete n[k];if(!n.trans)n.trans='cut';
+    n.layers=(bs.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){const m=JSON.parse(JSON.stringify(ol));for(const k of ['file','depth','move'])if(k in l)m[k]=l[k];if(!('life' in ol)&&'life' in l)m.life=l.life;return lifeParts(m)}return lifeParts(l)});return n});
   const ids=new Set(d.shots.map(s=>s.id));d.texts=d.texts.filter(x=>x.place!=='painting'||ids.has(x.shot));d.fx.forEach(f=>{if(f.shot&&!ids.has(f.shot))f.shot=null});
-  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast('Brought in board v'+CUT.boardVer+'. Effects, lettering and captions stayed.',5000)}
+  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast(EMBED?'The board\'s latest is in. Everything added here stayed.':'Brought in board v'+CUT.boardVer+'. Effects, lettering, keys and life stayed.',EMBED?2500:5000)}
 
 /* review: approve, render, notes, versions */
 const RV={msg:'',bad:false};
@@ -71,7 +74,7 @@ function full(){const b=$('#pvBox');if(document.fullscreenElement){document.exit
 document.addEventListener('fullscreenchange',()=>{const cv=pvCanvas(),fs=!!document.fullscreenElement;cv.width=fs?1080:PVW||540;cv.height=fs?1920:(PVW||540)*16/9;pvDraw()});
 
 /* the Lazarus switcher */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+(SH.si?'&scene='+(SH.si+1):''):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+(SH.si?'&scene='+(SH.si+1):''):'';return app==='voice'?'../'+q+'#mix':app==='eye'?'../eye/'+q+'#finish':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='slice'){m.hidden=true;return}if(CUT.dirty)await saveCut();location.href=appUrl(a.dataset.app)})}

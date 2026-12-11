@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Eye Magic</title>
+<meta name="theme-color" content="#16171a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a studio tool used for hours, headphones on
+   IDEA a radio-drama control room: a quiet rack of rooms down the side, one desk in front of you
+   PICTURE the page itself: the line you're reading, or the multitrack, or the mix lanes, given the whole desk
+   COLOUR warm paper or deep graphite; ink; signal red only for record and live; one hue per character
+   TYPE Archivo wide 800 for titles and timecode + Archivo text
+   LAYOUT laptop: 248px sidebar, a slim bar on top, the page below with wide margins; phone: bar on top, sidebar slides in */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f4ef,#0f1012);--side:light-dark(#efece5,#0b0c0d);--panel:light-dark(#ffffff,#16171a);--panel2:light-dark(#f1eee8,#1d1e22);
+--line:light-dark(#e2ddd3,#26282d);--line2:light-dark(#d2ccc0,#33363c);--ink:light-dark(#191813,#eeece6);--mute:light-dark(#6d6a62,#9a9890);--faint:light-dark(#9a968c,#6c6b66);
+--red:#e4002b;--ok:light-dark(#17803d,#4cc27a);--warn:light-dark(#b45f00,#f0a030);--blue:light-dark(#2f6fde,#5b93f5);--gold:#d4a017;
+--lane:light-dark(#fbfaf7,#121316);--lane2:light-dark(#f4f2ec,#17181b);--sel:light-dark(#fff7e3,#2a2416);
+--r:12px;--r2:16px;--sw:248px;--gap:28px;--shadow:0 1px 0 light-dark(rgba(0,0,0,.03),rgba(0,0,0,.4)),0 8px 28px light-dark(rgba(40,30,10,.06),rgba(0,0,0,.35))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:15px/1.5 "Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.2;transition:border-color .12s,background-color .12s}
+button:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.rec{border-color:var(--red);color:var(--red);font-weight:800}
+button.rec.on{background:var(--red);color:#fff}
+button[disabled]{opacity:.42;cursor:not-allowed}
+select,input[type=text],input[type=number],input[type=search],input[type=password]{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:8px 11px;min-height:40px}
+input[type=range]{accent-color:var(--ink)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink);vertical-align:-3px}
+kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:var(--panel);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grow{flex:1 1 auto}
+.hint{font-size:13.5px;color:var(--mute)}
+.ok{color:var(--ok)}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:var(--sw) minmax(0,1fr);min-height:100svh}
+.side{position:sticky;top:0;height:100svh;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 16px 16px;gap:18px;overflow:auto;z-index:30}
+.brand{display:flex;align-items:center;gap:11px;padding:0 6px}
+.brand .mark{width:30px;height:30px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 7px var(--side),0 0 0 1.5px var(--red);flex:none}
+.brand .bn{font-weight:800;font-stretch:115%;font-size:15px;line-height:1.05;letter-spacing:-.01em}
+.brand .bn span{display:block;color:var(--mute);font-weight:600;font-stretch:100%;font-size:12px;letter-spacing:.02em;margin-top:2px}
+.side-story{display:flex;flex-direction:column;gap:6px;padding:0 4px}
+.side-story select{width:100%;font-weight:700;background:var(--panel)}
+.side-lab{font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:0 6px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav .side-lab{margin:14px 0 6px}
+.nav .side-lab:first-child{margin-top:4px}
+.nav button{justify-content:flex-start;border:0;background:none;border-radius:10px;padding:9px 12px;min-height:42px;font-weight:600;color:var(--mute);gap:12px;width:100%}
+.nav button svg{width:19px;height:19px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav button:hover{background:var(--panel2);color:var(--ink)}
+.nav button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.nav button.on svg{stroke:var(--red)}
+.nav .badge{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--faint)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:14px 4px 0;border-top:1px solid var(--line)}
+.side-foot .mrow{display:flex;align-items:center;gap:8px}
+.side-foot .mini{display:flex;align-items:center;gap:8px;flex:1}
+.side-foot .meter.mm{flex:1;height:8px;border-radius:9px;border:0;min-width:0}
+.side-foot .clip{min-width:0;min-height:28px;padding:2px 8px;font-size:10.5px}
+.side-foot .saved{font-size:12.5px;color:var(--faint)}
+.side-foot .saved.bad{color:var(--warn);font-weight:700}
+.side-foot .icons{display:flex;gap:6px}
+.side-foot .icons button,.ic{min-width:40px;padding:0 10px;font-size:15px}
+.stchip{font-weight:800;font-size:11.5px;letter-spacing:.08em;border-radius:999px;padding:0 13px;min-height:32px;white-space:nowrap}
+.stchip.on{background:color-mix(in srgb,var(--ok) 14%,transparent);border-color:var(--ok);color:var(--ok)}
+.stchip.rec{background:var(--red);border-color:var(--red);color:#fff}
+.stchip.count{background:#e08a00;border-color:#e08a00;color:#111}
+.stchip.play,.stchip.busy{background:var(--blue);border-color:var(--blue);color:#fff}
+.pill{font-size:12.5px;border-radius:999px;min-height:32px;padding:0 13px;white-space:nowrap;justify-content:flex-start}
+.pill.ok{border-color:var(--ok);color:var(--ok)}.pill.warn{border-color:#e08a00;color:#e08a00}.pill.bad{border-color:var(--red);color:var(--red)}
+.fold{font-size:12.5px;min-height:32px;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;justify-content:flex-start;border-radius:999px}
+.fold.need,.fold.err{border-color:var(--warn);color:var(--warn);font-weight:700}
+.fold.ok{color:var(--ok);font-weight:700}
+.stage{min-width:0;display:flex;flex-direction:column}
+.topbox{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px)}
+.toast{position:fixed;left:calc(50% + var(--sw)/2);bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;width:max-content;max-width:min(560px,calc(100vw - 32px));overflow-wrap:anywhere;z-index:210;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.modal{position:fixed;inset:0;background:rgba(10,8,4,.5);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px;backdrop-filter:blur(3px)}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:24px 26px;max-width:460px;width:100%;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+.modal h3{margin:0 0 10px;font-size:19px}
+.modal .row{justify-content:flex-end;margin-top:18px}
+.topbox{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px)}
+header.top{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;padding:16px clamp(20px,3vw,44px);border-bottom:1px solid var(--line)}
+.crumb{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.crumb h1{margin:0;font-size:24px;line-height:1;font-weight:800;font-stretch:115%;letter-spacing:-.02em;white-space:nowrap}
+.menu{display:none}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);transform:translateX(-102%);transition:transform .18s ease;box-shadow:14px 0 44px rgba(0,0,0,.3)}body.navopen .side{transform:none}.menu{display:inline-flex}.toast{left:50%}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:26px 28px;box-shadow:var(--shadow)}
+.panel+.panel{margin-top:var(--gap)}
+.panel h2,.ph{font-size:19px;margin:0 0 6px;letter-spacing:-.01em;font-weight:800}
+.lede{color:var(--mute);margin:0 0 20px;max-width:68ch}
+h3.sub{margin:26px 0 8px;font-size:15.5px;font-weight:800}
+h3.sub:first-child{margin-top:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--mute);font-weight:700;letter-spacing:.02em}
+td input[type=text]{width:100%;min-width:120px}
+td input[type=number]{width:76px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:-1px}
+.warns{margin:14px 0 0;padding-left:20px;color:var(--warn);font-size:14px}
+.warns li{margin:4px 0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width:1480px}
+/* inside Eye Magic */
+html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
+html.embed .app{grid-template-columns:minmax(0,1fr)!important}
+
+/* ---------- Eye Magic ---------- */
+/* Board Room and Slice as one app: each runs in its own frame, Eye Magic keeps the short, the scene and the page */
+.brand{position:relative}
+.lz-sw{display:flex;align-items:center;gap:11px;border:0;background:none;min-height:0;text-align:left;width:100%;justify-content:flex-start;border-radius:12px;padding:6px}
+.lz-sw:hover{background:var(--panel2)}
+.lz-sw .caret{margin-left:auto;color:var(--mute);font-size:13px}
+.lz-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.3);padding:6px;z-index:60}
+.lz-menu a{position:relative;display:flex;flex-direction:column;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px}
+.lz-menu a span{font-weight:500;font-size:12px;color:var(--mute)}
+.lz-menu a:hover,.lz-menu a.on{background:var(--panel2)}
+.lz-menu a.on::after{content:"✓";position:absolute;right:18px;color:var(--ok)}
+.lz-menu .lz-lab{font-size:11px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px 4px}
+.brand .mark.eye{background:var(--gold);box-shadow:inset 0 0 0 7px var(--side),0 0 0 1.5px var(--gold);border-radius:50% 50% 50% 50%/62% 62% 38% 38%}
+.nav button.on svg{stroke:var(--gold)}
+.eye-stage{height:100svh;min-height:0}
+.eye-top{display:none}
+.eye-frames{position:relative;flex:1;min-height:0}
+.eye-frame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:var(--bg);visibility:hidden}
+.eye-frame.on{visibility:visible}
+.eye-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:14px}
+@media(max-width:900px){.eye-top{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}.eye-top b{font-size:16px}}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side" id="side" aria-label="Eye Magic">
+  <div class="brand" id="brand">
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark eye" aria-hidden="true"></span><div class="bn">Eye Magic<span>Lazarus</span></div><span class="caret" aria-hidden="true">▾</span></button>
+    <div class="lz-menu" id="lzMenu" hidden role="menu">
+      <div class="lz-lab">Lazarus</div>
+      <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
+      <a href="#" data-app="eye" class="on" role="menuitem">Eye Magic<span>The art, the board, the finish, the film</span></a>
+      <a href="#" data-app="progress" role="menuitem">Progress<span>Every short, where it stands</span></a>
+    </div>
+  </div>
+  <div class="side-story"><span class="side-lab">Short</span><select id="shortSel" aria-label="Short"><option>Loading…</option></select></div>
+  <div class="side-story" id="sceneBox" hidden><span class="side-lab">Scene</span><select id="sceneSel" aria-label="Scene"></select></div>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <span class="side-lab">Board</span>
+    <button data-page="art" title="Every painting, plate and layer GPT has delivered for this short"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>Art</button>
+    <button data-page="board" title="Frame the camera on the paintings, place the lines on the picture"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="7" width="7" height="10" rx="1"/></svg>Board</button>
+    <button data-page="shots" title="The shot list: every shot, its move, where it starts, its length"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><rect x="3" y="4.5" width="3" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="3" y="16.5" width="3" height="3" rx=".6"/></svg>Shots</button>
+    <button data-page="review" title="The animatic big, the notes, approval, the frames sheet"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg>Board review</button>
+    <span class="side-lab">Finish</span>
+    <button data-page="finish" title="Bring it alive: mouths, poses, effects, lettering, the sound"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8 7.5 20 17M8 16.5 20 7"/></svg>Finish</button>
+    <button data-page="film" title="Render the film, the versions, the hand-off"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Film</button>
+    <span class="side-lab">Setup</span>
+    <button data-page="settings" title="Folders, the read, captions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
+    <button data-page="filmset" title="The preview size and where the hand-off points"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21"/></svg>Film settings</button>
+  </nav>
+  <div class="side-foot">
+    <div class="mrow"><span class="saved grow" id="eyeNote">The board and the finish share one short.</span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button></span></div>
+  </div>
+</aside>
+<div class="stage eye-stage">
+  <div class="eye-top"><button class="ic" id="bEyeMenu" aria-label="Pages">☰</button><b id="eyeTitle">Board</b></div>
+  <div class="eye-frames" id="frames"><div class="eye-wait" id="eyeWait">Opening…</div></div>
+</div>
+</div>
+<script>
+/* Eye Magic: one app for the picture. Board Room Magic (art, board, shots, board review) and Slice Magic
+   (finish, film) run as its pages, each in its own frame on the same site, sharing the folders and the short. */
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const LSE={get(k,d){try{const v=localStorage.getItem('lze.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('lze.'+k,JSON.stringify(v))}catch(e){}}};
+// each Eye Magic page lives in one of the two apps, as one of its pages
+const PAGES={art:['board','art','Art'],board:['board','board','Board'],shots:['board','shots','Shots'],review:['board','review','Board review'],
+  finish:['slice','cut','Finish'],film:['slice','review','Film'],settings:['board','settings','Settings'],filmset:['slice','settings','Film settings']};
+const BACK={board:{art:'art',board:'board',shots:'shots',review:'review',settings:'settings'},slice:{cut:'finish',review:'film',settings:'filmset'}};
+const EYE={page:'board',short:null,scene:1,list:[],scenes:[],frames:{},ready:{},shortOf:{}};
+{const q=new URLSearchParams(location.search),h=location.hash.slice(1);EYE.short=q.get('short')||LSE.get('short',null);EYE.scene=Math.max(1,+q.get('scene')||1);EYE.page=PAGES[h]?h:LSE.get('page','board');if(!PAGES[EYE.page])EYE.page='board'}
+
+function frameSrc(app){const p=new URLSearchParams({embed:'1'});if(EYE.short){p.set('short',EYE.short);p.set('scene',String(EYE.scene))}
+  const [a,sub]=PAGES[EYE.page];return'../'+app+'/?'+p.toString()+'#'+(a===app?sub:(app==='board'?'board':'cut'))}
+function frame(app){if(EYE.frames[app])return EYE.frames[app];
+  const f=document.createElement('iframe');f.className='eye-frame';f.dataset.app=app;f.title=app==='board'?'Board':'Finish';f.allow='fullscreen; clipboard-read; clipboard-write; microphone; autoplay';f.src=frameSrc(app);
+  $('#frames').append(f);EYE.frames[app]=f;return f}
+function send(app,m){const f=EYE.frames[app];if(f&&EYE.ready[app])try{f.contentWindow.postMessage(m,location.origin)}catch(e){}}
+function show(page,quiet){if(!PAGES[page])page='board';const [app,sub,title]=PAGES[page];EYE.page=page;LSE.set('page',page);
+  const f=frame(app);$$('.eye-frame').forEach(x=>x.classList.toggle('on',x===f));$('#eyeWait').hidden=!!EYE.ready[app];
+  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===page));$('#eyeTitle').textContent=title;document.title=title+' · Eye Magic';
+  document.body.classList.remove('navopen');
+  if(EYE.ready[app]){send(app,{type:'wake'});send(app,{type:'go',page:sub});if(EYE.short&&EYE.shortOf[app]&&(EYE.shortOf[app].id!==EYE.short||EYE.shortOf[app].scene!==EYE.scene))send(app,{type:'short',id:EYE.short,scene:EYE.scene})}
+  url();if(!quiet)setTimeout(()=>{try{f.contentWindow.focus()}catch(e){}},50)}
+function url(){try{const p=new URLSearchParams();if(EYE.short){p.set('short',EYE.short);p.set('scene',String(EYE.scene))}history.replaceState(null,'',location.pathname+(p.toString()?'?'+p:'')+'#'+EYE.page)}catch(e){}}
+function pickers(){const s=$('#shortSel');if(EYE.list.length)s.innerHTML=EYE.list.map(d=>'<option value="'+esc(d.id)+'"'+(d.id===EYE.short?' selected':'')+'>'+esc(d.title)+'</option>').join('');
+  const n=EYE.scenes.length,sb=$('#sceneBox');sb.hidden=n<2;$('#sceneSel').innerHTML=EYE.scenes.map((t,i)=>'<option value="'+(i+1)+'"'+(i+1===EYE.scene?' selected':'')+'>'+esc(t)+'</option>').join('')}
+function setShort(id,scene){EYE.short=id;EYE.scene=Math.max(1,+scene||1);LSE.set('short',id);pickers();url();
+  for(const app of ['board','slice'])send(app,{type:'short',id,scene:EYE.scene})}
+addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data||{},app=d.lz;if(app!=='board'&&app!=='slice')return;
+  const f=EYE.frames[app];if(!f||e.source!==f.contentWindow)return;
+  const first=!EYE.ready[app];EYE.ready[app]=true;if(PAGES[EYE.page][0]===app)$('#eyeWait').hidden=true;
+  if(d.type==='short'){if(d.list&&d.list.length&&(app==='board'||!EYE.list.length))EYE.list=d.list;
+    if(d.id){EYE.shortOf[app]={id:d.id,scene:d.scene||1};
+      if(!EYE.short||(app===PAGES[EYE.page][0]&&!first)){EYE.short=d.id;EYE.scene=d.scene||1;LSE.set('short',d.id);if(d.scenes)EYE.scenes=d.scenes;url();
+        const other=app==='board'?'slice':'board';if(EYE.shortOf[other]&&(EYE.shortOf[other].id!==d.id||EYE.shortOf[other].scene!==EYE.scene))send(other,{type:'short',id:d.id,scene:EYE.scene})}
+      else if(d.id!==EYE.short||(d.scene||1)!==EYE.scene)send(app,{type:'short',id:EYE.short,scene:EYE.scene});
+      else if(d.scenes)EYE.scenes=d.scenes}
+    pickers();
+    if(first&&PAGES[EYE.page][0]===app)send(app,{type:'go',page:PAGES[EYE.page][1]});
+    if(first&&app==='board'&&!EYE.frames.slice)setTimeout(()=>frame('slice'),2500)}
+  else if(d.type==='page'){const p=BACK[app][d.page];if(p&&PAGES[EYE.page][0]===app&&p!==EYE.page)show(p,true)}
+});
+function switcher(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
+  document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
+  m.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();const id=EYE.short,q=id?'?short='+encodeURIComponent(id)+'&scene='+EYE.scene:'';
+    if(a.dataset.app==='eye'){m.hidden=true;return}location.href=a.dataset.app==='voice'?'../'+q+'#mix':'../progress/'})}
+function prefs(){try{return JSON.parse(localStorage.getItem('mpbooth.view')||'{}')||{}}catch(e){return{}}}
+function applyTheme(){const t=prefs().theme||'dark';if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;const b=$('#bTheme');b.textContent=t==='dark'?'☀':t==='light'?'☾':'A';b.title=t==='dark'?'Dark (click for light)':t==='light'?'Light (click for automatic)':'Automatic (click for dark)'}
+function cycleTheme(){const p=prefs();p.theme=(p.theme||'dark')==='dark'?'light':p.theme==='light'?'auto':'dark';try{localStorage.setItem('mpbooth.view',JSON.stringify(p))}catch(e){}applyTheme();for(const a of ['board','slice'])send(a,{type:'theme'})}
+function boot(){applyTheme();switcher();
+  $('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)show(b.dataset.page)});
+  $('#shortSel').onchange=e=>setShort(e.target.value,1);$('#sceneSel').onchange=e=>setShort(EYE.short,+e.target.value);
+  $('#bTheme').onclick=cycleTheme;$('#bEyeMenu').onclick=()=>document.body.classList.toggle('navopen');
+  addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(PAGES[h]&&h!==EYE.page)show(h)});
+  frame('board');if(PAGES[EYE.page][0]==='slice')frame('slice');show(EYE.page,true);
+  window.EYEM={EYE,show,setShort};
+}
+boot();
+
+</script>
+</body>
+</html>

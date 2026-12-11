@@ -126,7 +126,9 @@ async function setPainting(s,path){
 }
 function cycleEase(){const x=selShot();if(!x)return;const i=EASES.findIndex(e=>e[0]===(x.s.ease||'smooth'));change(()=>{x.s.ease=EASES[(i+1)%EASES.length][0]},true);toast('Ease: '+EASES[(i+1)%EASES.length][1],1400)}
 
-const BOARD_GUIDE=`# Board Room Magic: guide for Claude, GPT and the Editor
+const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
+
+Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
 This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
 

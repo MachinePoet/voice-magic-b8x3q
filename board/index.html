@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Board Room Magic</title>
 <meta name="theme-color" content="#16171a">
+<script>if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -111,6 +112,9 @@ td input[type=number]{width:76px}
 .warns li{margin:4px 0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
 main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width:1480px}
+/* inside Eye Magic */
+html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
+html.embed .app{grid-template-columns:minmax(0,1fr)!important}
 
 /* ---------- Board Room Magic ---------- */
 /* BOARD work: framing the camera on still paintings, timed to the read
@@ -326,8 +330,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
     <div class="lz-menu" id="lzMenu" hidden role="menu">
       <div class="lz-lab">Lazarus</div>
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
-      <a href="#" data-app="board" class="on" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
-      <a href="#" data-app="slice" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+      <a href="#" data-app="eye" role="menuitem">Eye Magic<span>The art, the board, the finish, the film</span></a>
       <a href="#" data-app="progress" role="menuitem">Progress<span>Every short, where it stands</span></a>
     </div>
   </div>
@@ -780,7 +783,9 @@ async function setPainting(s,path){
 }
 function cycleEase(){const x=selShot();if(!x)return;const i=EASES.findIndex(e=>e[0]===(x.s.ease||'smooth'));change(()=>{x.s.ease=EASES[(i+1)%EASES.length][0]},true);toast('Ease: '+EASES[(i+1)%EASES.length][1],1400)}
 
-const BOARD_GUIDE=`# Board Room Magic: guide for Claude, GPT and the Editor
+const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
+
+Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
 This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
 
@@ -1048,7 +1053,7 @@ async function handOff(){
   L.push('# '+SH.def.title+': board v'+v+' for the Editor','',new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', from Board Room Magic.','');
   L.push('The author approved this board'+(ap.at?' on '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'')+(ap.note?': “'+ap.note+'”':'')+'. Build the cut from it.','');
   L.push('## Files','','- **'+base+'.board.json**: the board as data. Every shot\'s painting, plate and layers, its start and end frame in the painting\'s pixels, ease, depth and the word it starts on. BOARD-GUIDE.md explains every field and the camera maths.','- **'+base+'_animatic.mp4**: the approved camera, 1080 × 1920 at 24 fps, with the read. Match it.','- **'+base+'_frames.pdf**: one row per shot, start and end frames.','');
-  L.push('## Timing','',TM.src==='booth'?'Timed to the Voice Magic read: '+readPath(SH.si)+' in Recordings\\raw. When the read changes, open the board in Board Room Magic and every shot follows its word; re-export, or compute the times from each shot\'s cue against the new word timing.':TM.src==='file'?'Timed to '+TM.readName+' in the short\'s folder.':'Timed by estimate from the script: there was no read yet. Re-time to the read when it arrives.','',T.length+' shots, '+fmtLen(TM.end)+'.','');
+  L.push('## Timing','',TM.picture?'Picture leads: every shot starts at its time on the picture (cue.t), and each line has its place (place). A new read never moves a shot; a line whose read misses its place is listed under lines with misses.':TM.src==='booth'?'Timed to the Voice Magic read: '+readPath(SH.si)+' in Recordings\\raw. When the read changes, open the board in Board Room Magic and every shot follows its word; re-export, or compute the times from each shot\'s cue against the new word timing.':TM.src==='file'?'Timed to '+TM.readName+' in the short\'s folder.':'Timed by estimate from the script: there was no read yet. Re-time to the read when it arrives.','',T.length+' shots, '+fmtLen(TM.end)+'.','');
   L.push('## Shots','');for(const x of T)L.push('- **'+x.n+'** · '+fmt(x.at)+' · '+fmtLen(x.len)+' · '+shotName(x.s)+' · starts on '+cueLabel(x.s.cue)+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):'')+(x.s.note?' · note: '+x.s.note:''));
   L.push('');if(open.length){L.push('## Open notes','');for(const n of open){const x=T.find(y=>y.s.id===n.shot);L.push('- Shot '+(x?x.n:'?')+' at '+fmt(n.at)+': '+(n.text||'spoken note '+(n.audio||'')))}L.push('')}
   L.push('The board is the camera guide. Build the real moves from it and improve on them where the picture asks for it; send anything that changes the board back through the Hub.');
@@ -1426,7 +1431,7 @@ function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=B
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':app==='progress'?'../progress/':app==='slice'?'../slice/'+(id?'?short='+encodeURIComponent(id):''):'./'+q+'#board'}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':app==='progress'?'../progress/':app==='eye'?'../eye/'+q+'#board':app==='slice'?'../slice/'+(id?'?short='+encodeURIComponent(id):''):'./'+q+'#board'}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='board'){m.hidden=true;return}if(BD.dirty)await saveBoard();location.href=appUrl(a.dataset.app)})}
@@ -1487,6 +1492,25 @@ async function boot(){
   window.LZB={PROP,checkProposals,keepProposal,SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
 }
 boot();
+
+const EMBED_APP='board';
+/* Eye Magic: Board Room and Slice run as pages of one app, Eye Magic, each in its own frame.
+   In a frame (?embed=1) the app hides its own sidebar and takes its short, scene and page from Eye Magic. */
+const EMBED=/[?&]embed=1/.test(location.search)&&window.parent!==window;
+if(EMBED){document.documentElement.classList.add('embed');
+  const tell=m=>{try{parent.postMessage(Object.assign({lz:EMBED_APP},m),location.origin)}catch(e){}};
+  const brief=()=>({type:'short',id:SH.def?SH.def.id:null,scene:(SH.si||0)+1,scenes:(SH.scenes||[]).map((p,i)=>p.title||('Scene '+(i+1))),list:(SH.list||[]).map(d=>({id:d.id,title:d.title}))});
+  const _open=openShort;openShort=async function(){const r=await _open.apply(this,arguments);tell(brief());return r};
+  const _go=go;go=function(p){_go(p);const pg=document.body.dataset.page;if(EMBED_APP==='slice'){const t={cut:'Finish',review:'Film',settings:'Film settings'}[pg];if(t)$('#pgTitle').textContent=t}tell({type:'page',page:pg})};
+  addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data||{};
+    if(d.type==='go'&&d.page){if(document.body.dataset.page!==d.page||d.force)go(d.page)}
+    else if(d.type==='short'&&d.id){const sc=Math.max(1,+d.scene||1);if(!SH.def||d.id!==SH.def.id||sc-1!==(SH.si||0))openShort(d.id,EMBED_APP==='slice'?sc-1:sc)}
+    else if(d.type==='hello')tell(brief())
+    else if(d.type==='theme'){try{applyTheme();if(EMBED_APP==='board')renderAll(true);else{renderCut();pvDraw()}}catch(_){}}
+    else if(d.type==='wake'){if(typeof F!=='undefined'&&(!F.titlesOk||!F.recOk))foldersLoad().then(()=>{if(F.titlesOk&&!SH.def)boot2()}).catch(()=>{})}});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.ovl:not([hidden]),dialog[open]'))tell({type:'esc'})});
+  setTimeout(()=>tell(brief()),0);
+}
 
 </script>
 </body>
