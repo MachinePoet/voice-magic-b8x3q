@@ -3056,6 +3056,7 @@ This folder is the booth's recordings folder. The booth (index.html in Chrome) r
 | BOOTH-GUIDE.md | This guide. The booth rewrites it. | read |
 | booth-state.json | Everything in the booth: stories, scenes, clips, cast, mixes. | read only |
 | booth-sounds.json | Every sound in Shared Sound Effects, by id, with its category and the lane it suits. | read only |
+| scripts/ | One script file per story or short. The booth lists each one in its story picker. | add and edit |
 | <titleId>/takes/ | One WAV per take, the moment it's recorded. | read only |
 | <titleId>/exports/ | Stems for ElevenLabs and Sound & Music, and listening copies. | read only |
 | <titleId>/mix/scene-NN.mix.json | The mix plan for scene NN. | read and edit |
@@ -3065,6 +3066,28 @@ This folder is the booth's recordings folder. The booth (index.html in Chrome) r
 | <titleId>/casting/ | Casting sheets to share (HTML with voice samples). | read only |
 
 Never delete or rename anything here. Never change booth-state.json; the booth overwrites it.
+
+## Scripts: scripts/<id>.md
+
+Every .md or .txt file in scripts/ becomes a story in the booth's picker, under its group. Scripts live only here in Drive; they never go into the public page.
+
+\`\`\`
+---
+title: Two Birds
+id: two-birds
+note: 422
+group: Shorts
+---
+## Two Birds
+MACHINE POET: Someone told me to kill two birds with one stone.
+MACHINE POET: Went to the park.
+SFX: Pigeons coo.
+\`\`\`
+
+- **id** names the folder its takes, exports and mix go in. Never change it once recording has started.
+- One line per take: NAME: text. ## starts a scene. SFX: is a cue, not recorded. A & B: is both speaking.
+- Editing a file changes the booth's copy only while nothing is recorded for it. After that, the author edits the script in the booth.
+- Machine Poet shorts: the speaker is MACHINE POET, one line per beat of the Note.
 
 ## The mix plan: <titleId>/mix/scene-NN.mix.json
 
@@ -3263,9 +3286,56 @@ async function writeCastingJson(){
   try{FS.busy++;await fsWrite(def.titleId+'/casting/casting.json',JSON.stringify(o,null,2))}catch(e){}finally{FS.busy--}
 }
 
+/* ====================================================================
+   v22: scripts from the folder. Any .md or .txt in the recordings
+   folder's scripts\ folder becomes a story in the picker. Scripts stay
+   private in Drive and never go into the public page. The Hub (or GPT)
+   drops a file there and the booth picks it up.
+   ==================================================================== */
+const XS={defs:[],busy:false,at:0};
+function xsParse(name,text){
+  text=String(text||'').replace(/\r\n?/g,'\n');const meta={};
+  const fm=text.match(/^---\n([\s\S]*?)\n---\n?/);if(fm){for(const l of fm[1].split('\n')){const m=l.match(/^\s*([A-Za-z]+)\s*:\s*(.*)$/);if(m)meta[m[1].toLowerCase()]=m[2].trim()}text=text.slice(fm[0].length)}
+  const base=name.replace(/\.(md|txt)$/i,'');const id=slug(meta.id||base);if(!id)return null;
+  const title=meta.title||base.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+  return{id:'x-'+id,title,titleId:id,script:text.trim()+'\n',group:meta.group||meta.kind||'Shorts',note:meta.note||'',order:isFinite(+meta.order)&&meta.order!==''?+meta.order:999,file:'scripts/'+name,ext:1};
+}
+function xsAdd(def){const i=DATA.stories.findIndex(s=>s.id===def.id);if(i>=0)DATA.stories[i]=def;else{const b=DATA.stories.findIndex(s=>s.id==='blank');if(b>=0)DATA.stories.splice(b,0,def);else DATA.stories.push(def)}}
+async function xsBoot(){const r=await idbGet('meta','xstories');if(r&&Array.isArray(r.defs)){XS.defs=r.defs;XS.at=r.at||0;for(const d of r.defs)xsAdd(d)}}
+async function xsScan(quiet){
+  if(FS.state!=='ok'||XS.busy)return;XS.busy=true;const found=[];
+  try{let dir;try{dir=await FS.dir.getDirectoryHandle('scripts')}catch(e){dir=null}
+    if(dir)for await(const [name,h] of dir.entries()){if(h.kind!=='file'||!/\.(md|txt)$/i.test(name)||/^(readme|_)/i.test(name))continue;try{const d=xsParse(name,await(await h.getFile()).text());if(d&&d.script.trim())found.push(d)}catch(e){}}
+    found.sort((a,b)=>a.order-b.order||a.title.localeCompare(b.title));for(const d of found){const i=DATA.stories.findIndex(x=>x.id===d.id);if(i>=0)DATA.stories.splice(i,1)}
+    const was=new Map(XS.defs.map(d=>[d.id,d])),added=[],changed=[];
+    for(const d of found){const o=was.get(d.id);if(!o)added.push(d.title);else if(o.script!==d.script||o.title!==d.title)changed.push(d);xsAdd(d)}
+    // a script edited in the folder replaces the booth's copy only while nothing is recorded for it
+    for(const d of changed){const s=S.stories[d.id];if(!s)continue;const rec=s.scenes.some(x=>x.clips.length);if(!rec&&s.script!==d.script){s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1))}}
+    for(const d of found)if(!S.stories[d.id])initStory(d.id);
+    XS.defs=found.concat(XS.defs.filter(d=>!found.some(f=>f.id===d.id)&&S.stories[d.id]&&S.stories[d.id].scenes.some(x=>x.clips.length)));XS.at=Date.now();
+    await idbPut('meta','xstories',{at:XS.at,defs:XS.defs});
+    if(S.story&&!storyDef(S.story))await openStory(DATA.stories[0].id);
+    renderPickers();if(added.length&&!quiet)toast('New in the story list: '+added.slice(0,4).join(', ')+(added.length>4?' and '+(added.length-4)+' more':'')+'.',6000);
+    if(added.length||changed.length)markDirty();
+  }catch(e){if(!quiet)toast("Couldn't read the scripts folder: "+(e&&e.message||e),6000)}
+  finally{XS.busy=false}
+}
+function storyOptions(){
+  const groups=[];const add=(g,s)=>{let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,list:[]});x.list.push(s)};
+  for(const s of DATA.stories)add(s.ext?(s.group||'Shorts'):s.id==='blank'?'Other':'Stories',s);
+  groups.sort((a,b)=>(a.g==='Other')-(b.g==='Other'));
+  return groups.map(x=>'<optgroup label="'+esc(x.g)+'">'+x.list.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===S.story?' selected':'')+'>'+esc(s.title)+(s.note?' · Note '+esc(s.note):'')+'</option>').join('')+'</optgroup>').join('');
+}
+function shortsInit(){
+  const _rp=renderPickers;renderPickers=function(){_rp();$('#storySel').innerHTML=storyOptions()};renderPickers();
+  const _fu=fsUi;let scanned=false;fsUi=function(){_fu();if(FS.state==='ok'&&!scanned){scanned=true;xsScan(true)}};
+  if(FS.state==='ok'){scanned=true;xsScan(true)}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FS.state==='ok'&&Date.now()-XS.at>20000)xsScan()});
+}
+
 /* ---------- boot ---------- */
 (async()=>{
-  const ok=await idbOpen();
+  const ok=await idbOpen();if(ok)await xsBoot();
   let saved=ok?await idbGet('meta','state'):null;
   if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}
   if(ok&&fsSupported){const h=await idbGet('meta','dir');if(h){FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}FS.state=p==='granted'?'ok':'need'}}
@@ -3275,7 +3345,7 @@ async function writeCastingJson(){
   S.story=sid;for(const s of DATA.stories)initStory(s.id);S.story=sid;
   await openScene(saved&&saved.story===sid?Math.min(saved.scene||0,scenes().length-1):0);
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
-  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();
+  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
