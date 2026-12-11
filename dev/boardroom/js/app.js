@@ -126,7 +126,7 @@ function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=B
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':'./'+q+'#board'}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':app==='slice'?'../slice/'+(id?'?short='+encodeURIComponent(id):''):'./'+q+'#board'}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='board'){m.hidden=true;return}if(BD.dirty)await saveBoard();location.href=appUrl(a.dataset.app)})}

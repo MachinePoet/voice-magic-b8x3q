@@ -6,19 +6,19 @@ const LZ={sig:{},busy:false};
 // one booth at a time: a second tab would save its older copy over the first one's work
 try{if(navigator.locks)navigator.locks.request('lazarus-voice-magic',{ifAvailable:true},lock=>{if(!lock){window.__lvmSecond=true;const show=()=>{const o=document.createElement('div');o.className='modal';o.innerHTML='<div class="box"><h3 style="margin:0 0 10px">Voice Magic is open in another tab</h3><p class="hint" style="margin:0">Use that one. This tab won\'t save anything, so it can\'t overwrite your work. Close this tab, or close the other one and reload here.</p><div class="row" style="margin-top:16px;justify-content:flex-end"><button class="primary" onclick="location.reload()">Reload here</button></div></div>';document.body.appendChild(o)};if(document.body)show();else addEventListener('DOMContentLoaded',show);return}return new Promise(()=>{})})}catch(e){}
 function lzShortId(){const d=S.story&&storyDef(S.story);return d&&d.ext?d.titleId:''}
-function lzUrl(){const id=lzShortId();return 'board/'+(id?'?short='+encodeURIComponent(id)+'&scene='+(S.scene+1):'')+'#board'}
+function lzUrl(app){const id=lzShortId(),q=id?'?short='+encodeURIComponent(id)+'&scene='+(S.scene+1):'';return app==='slice'?'slice/'+q:'board/'+q+'#board'}
 function lazarusInit(){
   const br=$('.brand');if(br&&!$('#lzSw')){
     const mark=br.querySelector('.mark'),bn=br.querySelector('.bn');
     const b=document.createElement('button');b.className='lz-sw';b.id='lzSw';b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.title='Switch between the Lazarus apps';
     b.appendChild(mark);b.appendChild(bn);b.insertAdjacentHTML('beforeend','<span class="caret">▾</span>');br.appendChild(b);
     const m=document.createElement('div');m.className='lz-menu';m.id='lzMenu';m.hidden=true;m.setAttribute('role','menu');
-    m.innerHTML='<div class="lz-lab">Lazarus</div><a href="#" data-app="voice" class="on" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a><a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>';
+    m.innerHTML='<div class="lz-lab">Lazarus</div><a href="#" data-app="voice" class="on" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a><a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a><a href="#" data-app="slice" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>';
     br.appendChild(m);
     b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
     document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('.brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
     m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='voice'){m.hidden=true;return}
-      if(A.recording)return toast('Stop recording first.');try{await lzWriteRead(S.scene,true)}catch(_){}try{clearTimeout(saveT);await saveState()}catch(_){}S.dirty=false;location.href=lzUrl()});
+      if(A.recording)return toast('Stop recording first.');try{await lzWriteRead(S.scene,true)}catch(_){}try{clearTimeout(saveT);await saveState()}catch(_){}S.dirty=false;location.href=lzUrl(a.dataset.app)});
   }
   // a short sent over from the board: ?short=<id>&scene=<n>
   const q=new URLSearchParams(location.search),want=q.get('short');

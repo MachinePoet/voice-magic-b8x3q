@@ -1,0 +1,211 @@
+/* ---------- the cut page: preview, transport, timeline, inspector ---------- */
+const PL={t:0,on:false,raf:0,end:null,res:null,safe:false};
+const TLV={pps:60,drag:null};
+const ED={draw(){}},CAM={draw(){}}; // Board Room names the shared code calls
+function renderArt(){} function renderAll(){renderCut()}
+
+/* the preview */
+function pvCanvas(){return $('#pv')}
+let PVW=0;
+function pvDraw(){const cv=pvCanvas();if(!cv)return;const g=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const ok=drawFrame(g,W,H,PL.t,p=>{if(p.startsWith('vid:'))return;if(isVid(p))return void setTimeout(pvSoon,120);picBitmap(p).then(b=>{if(b){ART.ready.set(p,b);pvSoon()}})});
+  if(!PL.on)pvOverlay(g,W,H);tcUi()}
+let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;pvDraw()})}
+function pvOverlay(g,W,H){const s=W/1080;g.save();
+  if(PL.safe){g.strokeStyle='rgba(255,210,63,.9)';g.setLineDash([8*s,6*s]);g.lineWidth=2*s;g.strokeRect(W*0.06,H*0.14,W*0.88,H*0.60);g.setLineDash([]);g.fillStyle='rgba(255,210,63,.9)';g.font='600 '+(22*s)+'px Archivo';g.fillText('safe area',W*0.06+6*s,H*0.14+26*s)}
+  const sel=CUT.sel;if(sel.k==='text'){const x=CUT.doc&&CUT.doc.texts.find(y=>y.id===sel.id);if(x){const r=pvTextRect(x);if(r){g.strokeStyle='#5b93f5';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(r.x,r.y,r.w,r.h);g.setLineDash([]);g.fillStyle='#5b93f5';g.fillRect(r.x+r.w-7,r.y+r.h-7,14,14)}}}
+  g.restore()}
+/* where a text's box sits on the preview (painting lettering goes through its shot's camera) */
+function pvTextRect(x){const cv=pvCanvas(),W=cv.width,H=cv.height;
+  if(x.place==='screen'){const k=W/1080;return{x:x.box.x*k,y:x.box.y*k,w:x.box.w*k,h:x.box.h*k}}
+  const T=T_(),sh=T.find(y=>y.s.id===x.shot);if(!sh)return null;const t=clamp(PL.t,sh.at,sh.end-0.001),c=camAt(sh,t,W);if(!c)return null;const f0=sh.s.start,cam0=frameAt(sh,t),fd=depthFrame(cam0,f0,x.depth||0),k=W/fd.w;
+  return{x:(x.box.x-fd.x)*k,y:(x.box.y-fd.y)*k,w:x.box.w*k,h:x.box.h*k,k,fd}}
+function pvInit(){const cv=pvCanvas();let drag=null;
+  cv.onpointerdown=e=>{if(PL.on||CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height;
+    const corner=px>r.x+r.w-14&&px<r.x+r.w+10&&py>r.y+r.h-14&&py<r.y+r.h+10,inside=px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;if(!corner&&!inside)return;
+    cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,undo:cutSnap()}};
+  cv.onpointermove=e=>{if(!drag)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height,dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
+    if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}CUT.rev++;pvDraw()};
+  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];drag=null;cutTouched(true)}}
+function tcUi(){const a=$('#tc'),b=$('#tc2'),s=fmtTc(PL.t);if(a)a.textContent=s;if(b)b.textContent=s+' / '+fmtTc(cutEnd());const h=$('#tlHead');if(h)h.style.left=(PL.t*TLV.pps)+'px'}
+function fmtTc(t){const f=Math.round(t*24),s=Math.floor(f/24),m=Math.floor(s/60);return m+':'+pad2(s%60)+':'+pad2(f%24)}
+
+/* playing: the sound is the clock */
+async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
+async function play(from){if(PL.on)return stopPlay();if(!CUT.doc)return;const end=cutEnd();if(from==null)from=PL.t>=end-0.05?0:PL.t;await warm();PL.on=true;PL.end=null;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';sndPlay(from);loop()}
+function loop(){if(!PL.on)return;const t=sndNow();PL.t=t==null?PL.t:t;const end=PL.end!=null?PL.end:cutEnd();if(PL.t>=end){PL.t=end;stopPlay();return}pvDraw();PL.raf=requestAnimationFrame(loop)}
+function stopPlay(){if(!PL.on)return;PL.on=false;cancelAnimationFrame(PL.raf);sndStop();const b=$('#bPlay');if(b){b.classList.remove('on');b.textContent='▶ Play'}if(PL.res){const r=PL.res;PL.res=null;r()}pvDraw();renderInspTime()}
+function playRange(a,b){return new Promise(async res=>{if(PL.on)stopPlay();PL.t=a;await warm();PL.on=true;PL.end=b;PL.res=res;sndPlay(a);loop()})}
+function seek(t){PL.t=clamp(t,0,cutEnd());if(PL.on){sndPlay(PL.t)}else{pvDraw();renderInspTime()}}
+function step(n){seek(Math.round(PL.t*24+n)/24)}
+
+/* ---------- the timeline: a lane each for shots, the read's words, lettering, effects and the sound ---------- */
+function tlFit(){const w=$('#tlSc').clientWidth-30;TLV.pps=clamp(w/Math.max(4,cutEnd()),12,600);renderTl()}
+function renderTl(){const el=$('#tlIn2');if(!el||!CUT.doc)return;const pps=TLV.pps,end=cutEnd(),W=Math.ceil(end*pps)+40,T=T_();el.style.width=W+'px';
+  const step=pps>160?0.5:pps>60?1:pps>25?2:5;let ru='';for(let s=0;s<=end;s+=step)ru+='<i style="left:'+(s*pps)+'px">'+(s%1?'':fmt(s).replace(/\.0$/,''))+'</i>';$('#tlRuler').innerHTML=ru;
+  const sel=CUT.sel,pal=['#c98a2b','#4b7bd1','#3a9a64','#b8555e','#7d63c8','#2e98a8','#a3843a'],pIdx=new Map();
+  $('#tlShots').innerHTML=T.map(x=>{if(!pIdx.has(x.s.painting))pIdx.set(x.s.painting,pIdx.size);const c=pal[pIdx.get(x.s.painting)%pal.length];
+    return'<div class="blk shot'+(sel.k==='shot'&&sel.id===x.s.id?' on':'')+(flagsOf(x).length?' flag':'')+'" data-k="shot" data-id="'+x.s.id+'" style="left:'+(x.at*pps)+'px;width:'+Math.max(4,x.len*pps-2)+'px;--c:'+c+'" title="'+esc('Shot '+x.n+' · '+shotName(x.s)+' · '+cueLabel(x.s.cue)+' · '+fmtLen(x.len))+'"><b>'+x.n+'</b><span>'+esc(shotName(x.s))+'</span>'+(x.s.trans!=='cut'?'<em>'+x.s.trans+'</em>':'')+(x.n>1?'<s class="edge" data-edge="start"></s>':'')+'</div>'}).join('');
+  {let free=-1;$('#tlWords').innerHTML=TM.words.map(w=>{const x=w.at*pps,room=x>=free;if(room)free=x+w.word.length*7+6;return'<i class="'+(w.est?'est':'')+(room?'':' tick')+'" style="left:'+x+'px" title="'+esc(w.word)+' · line '+w.line+', word '+w.idx+'">'+(room?esc(w.word):'')+'</i>'}).join('')}
+  const lane=(arr,k,lab)=>arr.map(x=>{const r=fxTime(x),rows=lab(x);return'<div class="blk '+k+(sel.k===k&&sel.id===x.id?' on':'')+'" data-k="'+k+'" data-id="'+x.id+'" style="left:'+(r.at*pps)+'px;width:'+Math.max(6,r.dur*pps-2)+'px;top:'+(rows.row*24+3)+'px" title="'+esc(rows.t)+'"><span>'+esc(rows.t)+'</span><s class="edge r" data-edge="end"></s></div>'}).join('');
+  const rowOf=arr=>{const ends=[];return x=>{const r=fxTime(x);let i=0;while(ends[i]!=null&&ends[i]>r.at+0.01)i++;ends[i]=r.end;return i}};
+  const rt=rowOf(CUT.doc.texts),rf=rowOf(CUT.doc.fx);
+  const texts=CUT.doc.texts.slice().sort((a,b)=>fxTime(a).at-fxTime(b).at),fxs=CUT.doc.fx.slice().sort((a,b)=>fxTime(a).at-fxTime(b).at);
+  $('#tlTexts').innerHTML=lane(texts,'text',x=>({row:rt(x),t:(x.place==='painting'?'✎ ':'')+x.text}));
+  $('#tlFx').innerHTML=lane(fxs,'fx',x=>({row:rf(x),t:(CUT_FX.find(z=>z[0]===x.type)||[0,x.type])[1]}));
+  const nRows=(arr,f)=>{const g=rowOf(arr);let m=0;for(const x of arr.slice().sort((a,b)=>fxTime(a).at-fxTime(b).at))m=Math.max(m,g(x));return m+1};
+  $('#tlTexts').style.height=(nRows(CUT.doc.texts)*24+8)+'px';$('#tlFx').style.height=(nRows(CUT.doc.fx)*24+8)+'px';
+  $('#tlNotes').innerHTML=(CUT.doc.notes||[]).map(n=>'<b class="'+(n.done?'done':'')+'" style="left:'+(n.at*pps)+'px" title="'+esc(fmt(n.at)+' · '+(n.text||'note'))+'"></b>').join('')+(QC.last?QC.last.items.filter(i=>i.at!=null).map(i=>'<u class="'+i.level+'" style="left:'+(i.at*pps)+'px" title="'+esc(i.text)+'"></u>').join(''):'');
+  drawWave();tcUi()}
+function drawWave(){const cv=$('#tlWave');if(!cv)return;const pps=TLV.pps,end=cutEnd(),W=Math.ceil(end*pps)+40,H=56,dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,W,H);const P=soundPeaks();if(!P)return;g.fillStyle=SND.scratch?css('--faint'):css('--blue');
+  for(let x=0;x<W;x++){const t0=x/pps-SND.startsAt,t1=(x+1)/pps-SND.startsAt;if(t1<0)continue;const a=Math.floor(t0*P.rate),b=Math.ceil(t1*P.rate);let m=0;for(let i=Math.max(0,a);i<Math.min(P.p.length,b);i++)if(P.p[i]>m)m=P.p[i];const h=Math.max(1,m*(H-6));g.fillRect(x,(H-h)/2,1,h)}}
+function tlInit(){const sc=$('#tlSc'),inn=$('#tlIn2');
+  const tAt=e=>{const r=inn.getBoundingClientRect();return clamp((e.clientX-r.left)/TLV.pps,0,cutEnd())};
+  inn.onpointerdown=e=>{const blk=e.target.closest('.blk'),edge=e.target.dataset.edge;
+    if(!blk){seek(tAt(e));const mv=ev=>seek(tAt(ev)),up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};addEventListener('pointermove',mv);addEventListener('pointerup',up);return}
+    const k=blk.dataset.k,id=blk.dataset.id;select(k,id);
+    const item=k==='shot'?CUT.doc.shots.find(s=>s.id===id):(k==='fx'?CUT.doc.fx:CUT.doc.texts).find(x=>x.id===id);if(!item)return;
+    if(k==='shot'&&edge!=='start'){seek(Math.max(tAt(e),T_().find(x=>x.s.id===id).at+0.001));return}
+    const r=k==='shot'?null:fxTime(item);TLV.drag={k,item,edge,undo:cutSnap(),t0:tAt(e),at0:r?r.at:0,dur0:r?r.dur:0,moved:false};inn.setPointerCapture(e.pointerId)};
+  inn.onpointermove=e=>{const d=TLV.drag;if(!d)return;const t=tAt(e);if(Math.abs(t-d.t0)*TLV.pps<3&&!d.moved)return;d.moved=true;const free=e.altKey;
+    if(d.k==='shot'){d.item.cue=anchorAt(t,free)}
+    else if(d.edge==='end'){let e2=t;if(!free){const w=TM.words.reduce((b,w)=>Math.abs(w.at-t)<Math.abs(b.at-t)?w:b,TM.words[0]||{at:t});if(w&&Math.abs(w.at-t)*TLV.pps<14)e2=w.at}d.item.dur=r3(Math.max(0.1,e2-d.at0));delete d.item.until}
+    else{const at=d.at0+(t-d.t0);d.item.cue=anchorAt(Math.max(0,at),free);if(d.item.dur==null&&d.item.shot)d.item.dur=r3(d.dur0)}
+    CUT.rev++;renderTl();pvDraw()};
+  inn.onpointerup=inn.onpointercancel=e=>{const d=TLV.drag;if(!d)return;TLV.drag=null;if(!d.moved)return;CUT.undo.push(d.undo);CUT.redo=[];cutBumpIfApproved();cutTouched()};
+  sc.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTl(e.deltaY<0?1.25:0.8)},{passive:false});
+  $('#tlZin').onclick=()=>zoomTl(1.4);$('#tlZout').onclick=()=>zoomTl(1/1.4);$('#tlZfit').onclick=tlFit}
+function zoomTl(k){const sc=$('#tlSc'),mid=(sc.scrollLeft+sc.clientWidth/2)/TLV.pps;TLV.pps=clamp(TLV.pps*k,8,900);renderTl();sc.scrollLeft=mid*TLV.pps-sc.clientWidth/2}
+
+/* ---------- selection and the inspector ---------- */
+function select(k,id){CUT.sel={k,id};renderInsp();renderTl();pvDraw()}
+const wordOpts=(c,blank)=>(blank?'<option value="">'+blank+'</option>':'')+TM.lines.filter(l=>!l.sfx&&!l.note).map(L=>'<optgroup label="'+esc('Line '+L.line+': '+L.text.slice(0,50))+'">'+L.words.map((w,i)=>'<option value="'+L.line+'.'+(i+1)+'"'+(c&&c.line===L.line&&c.word===i+1?' selected':'')+'>'+esc(L.line+' · '+w.word)+'</option>').join('')+'</optgroup>').join('');
+const cueOf=v=>{if(!v)return null;const [l,w]=v.split('.').map(Number);return{line:l,word:w,offset:0}};
+const sel_=(id,opts,v)=>'<select id="'+id+'">'+opts.map(([k,t])=>'<option value="'+esc(k)+'"'+(String(v)===String(k)?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select>';
+const fld=(lab,inner,hint)=>'<label class="fld"><span>'+lab+'</span>'+inner+(hint?'<small>'+hint+'</small>':'')+'</label>';
+function renderInsp(){const el=$('#insp');if(!el||!CUT.doc)return;const s=CUT.sel,tab=CUT.tab||'sel';
+  const tabs='<div class="seg2 itabs"><button data-tab="sel" class="'+(tab==='sel'?'on':'')+'">Selected</button><button data-tab="add" class="'+(tab==='add'?'on':'')+'">Add</button><button data-tab="look" class="'+(tab==='look'?'on':'')+'">Look &amp; sound</button><button data-tab="check" class="'+(tab==='check'?'on':'')+'">Check<span class="badge" id="qcBadge"></span></button></div>';
+  let body='';
+  if(tab==='add')body=addPanel();else if(tab==='look')body=lookPanel();else if(tab==='check')body='<div id="qcList"></div>';
+  else if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id)||T_()[shotIndexAt(PL.t)];if(x){CUT.sel={k:'shot',id:x.s.id};body=shotPanel(x)}}
+  else if(s.k==='fx'){const f=CUT.doc.fx.find(y=>y.id===s.id);body=f?fxPanel(f):''}
+  else if(s.k==='text'){const x=CUT.doc.texts.find(y=>y.id===s.id);body=x?textPanel(x):''}
+  if(!body&&tab==='sel'){const x=T_()[shotIndexAt(PL.t)];if(x){CUT.sel={k:'shot',id:x.s.id};body=shotPanel(x)}}
+  el.innerHTML=tabs+'<div class="ibody">'+body+'</div>';
+  el.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{CUT.tab=b.dataset.tab;renderInsp()});
+  wireInsp();if(tab==='check')renderQC();else qcBadge()}
+function renderInspTime(){if(CUT.tab&&CUT.tab!=='sel')return;if(CUT.sel.k==='shot'){const x=T_()[shotIndexAt(PL.t)];if(x&&x.s.id!==CUT.sel.id){CUT.sel={k:'shot',id:x.s.id};renderInsp();renderTl()}}}
+function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||isVid(i.path)),f=flagsOf(x);
+  return'<h3>Shot '+x.n+' <small>'+esc(shotName(s))+' · '+fmtLen(x.len)+'</small></h3>'+(f.length?'<p class="lbad">'+esc(f.join(' · '))+'</p>':'')+
+   '<div class="g2">'+fld('Starts on','<select id="iCue">'+wordOpts(s.cue)+'</select>')+fld('Comes in with',sel_('iTrans',[['cut','A cut'],['flash','A flash'],['dip','Through black'],['whip','A whip pan']],s.trans||'cut'))+
+   fld('Painting','<select id="iPaint">'+arts.map(i=>'<option value="'+esc(i.path)+'"'+(i.path===s.painting?' selected':'')+'>'+esc(i.name)+'</option>').join('')+(s.painting&&!ART.byPath.has(s.painting)?'<option selected>'+esc(s.painting)+' (missing)</option>':'')+'</select>')+
+   fld('Ease',sel_('iEase',EASES,s.ease||'smooth'))+'</div>'+
+   '<div class="g2">'+fld('Start size','<input type="number" id="iZs" step="1" value="'+Math.round(zoomOf(s,s.start))+'">','% of the painting\'s width')+fld('End size','<input type="number" id="iZe" step="1" value="'+Math.round(zoomOf(s,s.end))+'">','smaller = closer')+'</div>'+
+   '<label class="cb"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose (the check lets it hold)</label>'+
+   '<p class="hint">Frame the camera itself in <a href="../board/?short='+encodeURIComponent(SH.def.id)+'" id="iBoard">Board Room Magic</a>; bring the new board in from Review.</p>'+
+   ((s.layers||[]).length?'<h4>Layers</h4>'+s.layers.map((l,i)=>'<div class="lyr"><b>'+esc(lname(l.file))+'</b>'+sel_('iLife'+i,[['none','Still'],['breath','Breathes'],['sway','Sways'],['idle','Alive (both, never repeats)']],l.life||'none')+
+     '<label>Depth <input type="number" min="0" max="10" step="0.5" id="iDep'+i+'" value="'+(l.depth||0)+'"></label>'+
+     '<label class="cb" title="'+(l.blink?esc(l.blink):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-blink.png')+'"><input type="checkbox" id="iBl'+i+'"'+(l.blink?' checked':'')+(!l.blink&&!blinkFile(l)?' disabled':'')+'> Blinks</label>'+
+     '<label class="cb" title="'+(l.talk?esc(l.talk.file):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-mouth.png')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks with the read</label></div>').join(''):
+     '<p class="hint">Flat painting: no plate or layers yet. When GPT paints them (<b>'+esc(parts(s.painting||'x.png').stem)+'_plate.png</b>, <b>_layer-name.png</b>, and <b>_layer-name-blink.png</b> for blinks) they come in on the board.</p>')+
+   fld('Note','<input type="text" id="iNote" value="'+esc(s.note||'')+'">')+(s.why?'<p class="hint">Why: '+esc(s.why)+'</p>':'')+
+   '<div class="row"><button id="iSplit" title="Split this shot at the word under the playhead (S)">Split here</button><button id="iDel" title="Remove this shot (Delete)">Remove</button></div>'}
+function zoomOf(s,f){const b=ART.ready.get(s.painting)||(ART.byPath.get(s.painting)||{});const pw=b.width||b.w||1024;return f?100*f.w/pw:100}
+function blinkFile(l){const st=l.file.replace(/\.(png|webp)$/i,'');const it=ART.items.find(i=>i.path.startsWith(st)&&/[-_]blink\.(png|webp)$/i.test(i.path));return it?it.path:null}
+function fxPanel(f){const r=fxTime(f),T=T_(),inShot=T.find(x=>r.at>=x.at&&r.at<x.end);
+  return'<h3>'+esc((CUT_FX.find(z=>z[0]===f.type)||[0,f.type])[1])+' <small>'+fmt(r.at)+' · '+fmtLen(r.dur)+'</small></h3>'+
+   '<div class="g2">'+fld('Starts on','<select id="fCue">'+wordOpts(f.cue,f.cue?null:'At '+fmt(r.at)+(f.shot?' (into its shot)':''))+'</select>')+fld('Offset','<input type="number" id="fOff" step="0.04" value="'+((f.cue&&f.cue.offset)||0)+'">','seconds after the word')+
+   fld('Ends','<select id="fUntil">'+wordOpts(f.until,f.dur==null&&f.shot?'With its shot':'After its length')+'</select>')+fld('Length','<input type="number" id="fDur" step="0.04" min="0.04" value="'+r3(r.dur)+'"'+(f.until?' disabled':'')+'>','seconds')+'</div>'+
+   fld('Amount','<input type="range" id="fAmt" min="0" max="1" step="0.01" value="'+f.amount+'">')+
+   (['flash','dip'].includes(f.type)?fld('Colour','<input type="color" id="fCol" value="'+(f.color||(f.type==='flash'?'#ffffff':'#000000'))+'">'):'')+
+   (f.type==='overlay'?fld('Picture or video','<select id="fFile"><option value="">Pick one…</option>'+ART.items.concat(VIDS()).map(i=>'<option value="'+esc(i.path)+'"'+(i.path===f.file?' selected':'')+'>'+esc(i.path)+'</option>').join('')+'</select>')+fld('Blend',sel_('fBlend',[['screen','Light on dark (screen)'],['multiply','Dark on light (multiply)'],['normal','As it is']],f.blend||'screen'))+
+     '<div class="g3">'+fld('Left','<input type="number" id="fBx" value="'+((f.box&&f.box.x)||0)+'">')+fld('Top','<input type="number" id="fBy" value="'+((f.box&&f.box.y)||0)+'">')+fld('Width','<input type="number" id="fBw" value="'+((f.box&&f.box.w)||1080)+'">')+'</div>':'')+
+   (f.why?'<p class="hint">Why: '+esc(f.why)+'</p>':'')+'<div class="row"><button id="fDel">Remove</button></div>'}
+function VIDS(){return(VIDLIST||[])}let VIDLIST=[];
+function textPanel(x){const r=textTime(x),T=T_();
+  return'<h3>'+(x.place==='painting'?'Lettering on the painting':'Words on the screen')+' <small>'+fmt(r.at)+' · '+fmtLen(r.dur)+'</small></h3>'+
+   fld('Words','<textarea id="xText" rows="3">'+esc(x.text)+'</textarea>')+
+   '<div class="g2">'+fld('Starts on','<select id="xCue">'+wordOpts(x.cue,x.cue?null:'At '+fmt(r.at))+'</select>')+fld('Ends','<select id="xUntil">'+wordOpts(x.until,x.dur==null&&x.shot?'With its shot':'After its length')+'</select>')+
+   fld('Length','<input type="number" id="xDur" step="0.04" min="0.1" value="'+r3(r.dur)+'"'+(x.until?' disabled':'')+'>','seconds')+
+   fld('Shows',sel_('xRev',[['cut','All at once'],['fade','Fades in'],['type','Letter by letter'],['read','Word by word, as it\'s said']],x.reveal))+
+   fld('Font',sel_('xFont',FONTS,x.font))+fld('Size','<input type="number" id="xSize" step="2" placeholder="fits the box" value="'+(x.size||'')+'">','blank: fills the box')+
+   fld('Colour','<input type="color" id="xCol" value="'+(x.color||'#ffffff')+'">')+fld('Align',sel_('xAlign',[['left','Left'],['center','Centre'],['right','Right']],x.align))+'</div>'+
+   '<label class="cb"><input type="checkbox" id="xEdge"'+(x.edge?' checked':'')+'> Dark edge</label>'+
+   (x.place==='painting'?'<div class="g2">'+fld('On shot',sel_('xShot',T.map(y=>[y.s.id,'Shot '+y.n+' · '+shotName(y.s)]),x.shot))+fld('Depth','<input type="number" id="xDep" min="0" max="10" step="0.5" value="'+(x.depth||0)+'">','0: on the plate')+'</div>':'')+
+   '<div class="g3">'+fld('Turn','<input type="number" id="xRot" step="1" value="'+(x.box.rot||0)+'">','degrees')+'</div>'+
+   '<p class="hint">Drag the box on the picture to move it; drag its corner to size it.</p>'+(x.why?'<p class="hint">Why: '+esc(x.why)+'</p>':'')+'<div class="row"><button id="xDel">Remove</button></div>'}
+function addPanel(){const x=T_()[shotIndexAt(PL.t)],w=anchorAt(PL.t,false),L=lineOf(w.line),ww=L&&L.words[w.word-1];
+  return'<h3>Add at '+fmt(PL.t)+(ww?' <small>on "'+esc(ww.word)+'"</small>':'')+'</h3>'+
+   '<h4>Words</h4><div class="row"><button id="aLetter">✎ Lettering on the painting</button><button id="aScreen">Words on the screen</button></div><p class="hint">Lettering moves with the camera: notes, signs, receipts. GPT paints no words, so they all go on here.</p>'+
+   '<h4>Effects</h4><div class="fxg">'+CUT_FX.map(([k,t,h])=>'<button data-fx="'+k+'" title="'+esc(h)+'">'+esc(t)+'</button>').join('')+'</div><p class="hint">An effect starts on the word under the playhead. Rain, snow, dust, embers, fog and glow run to the end of the shot.</p>'+
+   '<h4>A note</h4><div class="row"><button id="aNote">Note at '+fmt(PL.t)+'</button></div>'}
+function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound||{};
+  return'<h3>Captions</h3><label class="cb"><input type="checkbox" id="cOn"'+(c.on?' checked':'')+'> Caption the read</label>'+
+   '<div class="g2">'+fld('Style',sel_('cStyle',CAP_STYLES.map(s=>[s[0],s[1]]),c.style))+fld('Words at once','<input type="number" id="cWords" min="1" max="8" value="'+c.words+'">')+
+   fld('Size','<input type="number" id="cSize" min="24" max="160" step="2" value="'+c.size+'">')+fld('Height','<input type="range" id="cY" min="0.5" max="0.85" step="0.01" value="'+c.y+'">','keep within the safe area')+'</div>'+
+   '<label class="cb"><input type="checkbox" id="cUp"'+(c.upper?' checked':'')+'> Capitals</label>'+
+   fld('Leave out lines','<input type="text" id="cSkip" placeholder="e.g. 5" value="'+esc(c.skip.join(', '))+'">','lines already lettered on the painting')+
+   '<h3>Finish</h3>'+[['exposure','Exposure'],['contrast','Contrast'],['saturation','Colour'],['warmth','Warmth']].map(([k,t])=>fld(t,'<input type="range" min="-1" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+
+   [['grain','Grain'],['vignette','Vignette']].map(([k,t])=>fld(t,'<input type="range" min="0" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+
+   '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
+   (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
+   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'}
+function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
+  if(CUT.tab==='add'){on('aLetter','onclick',()=>addText('painting'));on('aScreen','onclick',()=>addText('screen'));on('aNote','onclick',()=>typeNote());$$('#insp [data-fx]').forEach(b=>b.onclick=()=>addFx(b.dataset.fx));return}
+  if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(+e.target.value||3,1,8)},true));
+    on('cSize','onchange',e=>cutChange(()=>{c.size=clamp(+e.target.value||68,24,160)},true));on('cY','onchange',e=>cutChange(()=>{c.y=+e.target.value},true));on('cY','oninput',e=>{c.y=+e.target.value;pvDraw()});on('cUp','onchange',e=>cutChange(()=>{c.upper=e.target.checked},true));
+    on('cSkip','onchange',e=>cutChange(()=>{c.skip=e.target.value.split(/[^\d]+/).map(Number).filter(n=>n>0)},true));
+    $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
+    on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
+    on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
+    on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+  if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
+    on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
+    on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));
+    const rez=(which,v)=>{const b=ART.ready.get(sh.painting);const pw=b?b.width:1024,ph=b?b.height:1536;cutChange(()=>{const f=sh[which],k=clamp(v,6,100)*pw/100/f.w;sh[which]=scaled(f,k,pw,ph)},true)};
+    on('iZs','onchange',e=>rez('start',+e.target.value));on('iZe','onchange',e=>rez('end',+e.target.value));
+    (sh.layers||[]).forEach((l,i)=>{on('iLife'+i,'onchange',e=>cutChange(()=>{l.life=e.target.value},true));on('iDep'+i,'onchange',e=>cutChange(()=>{l.depth=clamp(+e.target.value||0,0,10)},true));
+      on('iBl'+i,'onchange',e=>cutChange(()=>{l.blink=e.target.checked?blinkFile(l):null},true));on('iTk'+i,'onchange',e=>cutChange(()=>{if(l.talk)l.talk.on=e.target.checked},true))});
+    on('iSplit','onclick',()=>splitCut(PL.t));on('iDel','onclick',()=>removeSel());return}
+  if(s.k==='fx'){const f=d.fx.find(y=>y.id===s.id);if(!f)return;
+    on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
+    on('fUntil','onchange',e=>cutChange(()=>{f.until=cueOf(e.target.value)}));on('fDur','onchange',e=>cutChange(()=>{f.dur=Math.max(0.04,+e.target.value||0.5)}));
+    on('fAmt','oninput',e=>{f.amount=+e.target.value;CUT.rev++;pvDraw()});on('fAmt','onchange',e=>cutChange(()=>{f.amount=+e.target.value},true));on('fCol','onchange',e=>cutChange(()=>{f.color=e.target.value},true));
+    on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));
+    for(const [id,k] of [['fBx','x'],['fBy','y'],['fBw','w']])on(id,'onchange',e=>cutChange(()=>{f.box=f.box||{x:0,y:0,w:1080};f.box[k]=+e.target.value||0},true));
+    on('fDel','onclick',()=>removeSel());return}
+  if(s.k==='text'){const x=d.texts.find(y=>y.id===s.id);if(!x)return;
+    on('xText','onchange',e=>cutChange(()=>{x.text=e.target.value.slice(0,400)},true));on('xCue','onchange',e=>cutChange(()=>{x.cue=cueOf(e.target.value)}));on('xUntil','onchange',e=>cutChange(()=>{x.until=cueOf(e.target.value)}));
+    on('xDur','onchange',e=>cutChange(()=>{x.dur=Math.max(0.1,+e.target.value||2)}));on('xRev','onchange',e=>cutChange(()=>{x.reveal=e.target.value},true));on('xFont','onchange',e=>cutChange(()=>{x.font=e.target.value},true));
+    on('xSize','onchange',e=>cutChange(()=>{x.size=+e.target.value||null},true));on('xCol','onchange',e=>cutChange(()=>{x.color=e.target.value},true));on('xAlign','onchange',e=>cutChange(()=>{x.align=e.target.value},true));
+    on('xEdge','onchange',e=>cutChange(()=>{x.edge=e.target.checked},true));on('xShot','onchange',e=>cutChange(()=>{x.shot=e.target.value}));on('xDep','onchange',e=>cutChange(()=>{x.depth=clamp(+e.target.value||0,0,10)},true));
+    on('xRot','onchange',e=>cutChange(()=>{x.box.rot=+e.target.value||0},true));on('xDel','onclick',()=>removeSel())}}
+
+/* editing */
+async function setPaintingCut(s,path){const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;cutChange(()=>{s.painting=path;const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph);s.layers=[];s.plate=null;applyParts(s,true);s.layers=(s.layers||[]).filter(l=>!isLifePart(l.file)).map(lifeParts)})}
+function splitCut(t){const T=T_(),x=T.find(y=>t>=y.at&&t<y.end);if(!x)return;const s=x.s,cue=anchorAt(t,false),ct=cueTime(cue).t;if(ct<=x.at+0.05||ct>=x.end-0.05)return toast('Put the playhead on a word inside the shot to split it there.');
+  const k=(ct-x.at)/Math.max(0.01,x.len),e=EASE[s.ease||'smooth'](k),mid=lerpFrame(s.start,s.end,e);
+  cutChange(()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();n.cue=cue;n.note='';delete n.why;n.trans='cut';n.start={x:r3(mid.x),y:r3(mid.y),w:r3(mid.w),h:r3(mid.h)};s.end={...n.start};CUT.doc.shots.splice(CUT.doc.shots.indexOf(s)+1,0,n);CUT.sel={k:'shot',id:n.id}});toast('Split on "'+((lineOf(cue.line)||{words:[]}).words[cue.word-1]||{}).word+'".',1800)}
+function removeSel(){const s=CUT.sel,d=CUT.doc;if(s.k==='shot'){if(d.shots.length<2)return toast('A cut needs at least one shot.');cutChange(()=>{d.shots=d.shots.filter(x=>x.id!==s.id);d.texts=d.texts.filter(x=>x.shot!==s.id);d.fx.forEach(f=>{if(f.shot===s.id)f.shot=null})});toast('Shot removed. The one before it runs on. Ctrl+Z brings it back.',3500)}
+  else if(s.k==='fx'){cutChange(()=>{d.fx=d.fx.filter(x=>x.id!==s.id)});CUT.sel={k:'shot',id:null}}
+  else if(s.k==='text'){cutChange(()=>{d.texts=d.texts.filter(x=>x.id!==s.id)});CUT.sel={k:'shot',id:null}}renderCut()}
+function addFx(type){const T=T_(),x=T[shotIndexAt(PL.t)],def=FX_DEF[type],cue=anchorAt(PL.t,false),f={id:uid(),type,cue,until:null,shot:x?x.s.id:null,at:0,dur:def.dur,amount:def.amount};
+  if(def.color)f.color=def.color;if(type==='overlay'){f.blend='screen';f.box={x:0,y:0,w:1080}}
+  cutChange(()=>{CUT.doc.fx.push(f);CUT.sel={k:'fx',id:f.id};CUT.tab='sel'});toast('Added '+(CUT_FX.find(z=>z[0]===type)||[0,type])[1].toLowerCase()+'. Drag it on the Effects lane; drag its right edge to make it longer.',3500)}
+function addText(place){const T=T_(),x=T[shotIndexAt(PL.t)],cue=anchorAt(PL.t,false);let tx;
+  if(place==='painting'){if(!x)return;const c=frameAt(x,clamp(PL.t,x.at,x.end-0.001));tx={id:uid(),text:'Words go here',place,shot:x.s.id,cue,until:null,at:0,dur:null,box:{x:r3(c.x+c.w*0.2),y:r3(c.y+c.h*0.3),w:r3(c.w*0.6),h:r3(c.w*0.3),rot:0},font:'Caveat',size:null,color:'#1d1a16',align:'center',reveal:'read',depth:0,edge:false}}
+  else tx={id:uid(),text:'Words go here',place,shot:null,cue,until:null,at:0,dur:2,box:{x:90,y:420,w:900,h:240,rot:0},font:'Archivo',size:null,color:'#ffffff',align:'center',reveal:'fade',depth:0,edge:true};
+  cutChange(()=>{CUT.doc.texts.push(tx);CUT.sel={k:'text',id:tx.id};CUT.tab='sel'});setTimeout(()=>{const a=$('#xText');if(a){a.focus();a.select()}},50)}
+
+/* the check, listed */
+function qcBadge(){const b=$('#qcBadge');if(!b||!QC.last)return;const n=QC.last.items.filter(i=>i.level==='fix').length,m=QC.last.items.length-n;b.textContent=n?n:m?m:'✓';b.className='badge '+(n?'bad':m?'warn':'ok')}
+function renderQC(){qcBadge();const el=$('#qcList');if(!el)return;const q=QC.last;if(!q){el.innerHTML='';return}
+  el.innerHTML=q.items.length?'<ul class="qc">'+q.items.map((i,k)=>'<li class="'+i.level+'"><button class="linkish" data-q="'+k+'">'+(i.at!=null?fmt(i.at):'—')+'</button> '+esc(i.text)+'</li>').join('')+'</ul>':'<p class="ok">Everything passes the house check.</p>';
+  el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const i=q.items[+b.dataset.q];if(i.at!=null)seek(i.at+0.001);if(i.sel){if(i.sel.k==='look'){CUT.tab='look';renderInsp()}else{CUT.tab='sel';select(i.sel.k,i.sel.id)}}})}
+
+/* the whole page */
+function renderCut(soft){if(!CUT.doc){$('#cutEmpty').hidden=false;$('#cutMain').hidden=true;return}$('#cutEmpty').hidden=true;$('#cutMain').hidden=false;
+  if(!soft||!document.activeElement||!document.activeElement.closest('#insp'))renderInsp();renderTl();pvDraw();topUi();if(document.body.dataset.page==='review')renderReview()}
+function topUi(){const v=$('#verChip'),d=CUT.doc;if(!d){v.hidden=true;return}v.hidden=false;v.className='chip'+(d.status==='approved'?' ok':'');v.textContent='v'+CUT.ver+' · '+({draft:'Draft','for-author':'For the author',approved:'Approved'})[d.status];
+  const s=$('#sndChip');s.hidden=false;s.className='chip'+(!SND.buf?' warn':SND.scratch?' est':' ok');s.textContent=!SND.buf?'No sound':SND.scratch?'Scratch: the read':'Mix from Voice Magic'}

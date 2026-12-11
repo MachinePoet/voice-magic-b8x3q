@@ -1,0 +1,92 @@
+<body data-page="cut">
+<div class="app">
+<aside class="side" id="side" aria-label="Slice Magic">
+  <div class="brand" id="brand">
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark slice" aria-hidden="true"></span><div class="bn">Slice Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
+    <div class="lz-menu" id="lzMenu" hidden role="menu">
+      <div class="lz-lab">Lazarus</div>
+      <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
+      <a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
+      <a href="#" data-app="slice" class="on" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+    </div>
+  </div>
+  <div class="side-story"><span class="side-lab">Short</span><select id="shortSel" aria-label="Short"></select></div>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <span class="side-lab">Make</span>
+    <button data-page="cut" title="The cut: the picture, the timeline and everything on it"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8 7.5 20 17M8 16.5 20 7"/></svg>Cut</button>
+    <span class="side-lab">Deliver</span>
+    <button data-page="review" title="Render the film, the notes, approval"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Review</button>
+    <span class="side-lab">Setup</span>
+    <button data-page="settings" title="Folders, the preview"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
+    <button class="side-keys" id="bKeys" title="Every key, on one sheet (?)"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>Shortcuts<span class="badge"><kbd>?</kbd></span></button>
+    <span id="artCount" hidden></span>
+  </nav>
+  <div class="side-foot">
+    <button id="bFolders" class="fold" hidden></button>
+    <div class="mrow"><span id="saved" class="saved grow">Loading…</span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button></span></div>
+  </div>
+</aside>
+
+<div class="stage">
+<div class="topbox">
+<header class="top">
+  <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
+  <div class="crumb"><h1 id="pgTitle">Cut</h1><small id="pgSub"></small></div>
+  <div class="top-acts">
+    <span id="verChip" class="chip" hidden></span><span id="readChip" class="chip" hidden></span><span id="sndChip" class="chip" hidden></span>
+    <span class="tc" id="tc">0:00:00</span>
+    <button id="bPlay" title="Play from the playhead (Space)">▶ Play</button>
+    <button id="bFull" title="The picture full screen (F)">Full screen</button>
+  </div>
+</header>
+</div>
+
+<main>
+<section class="page" data-page="cut">
+  <div id="cutEmpty" class="panel" hidden>
+    <h2>No board for this short yet</h2>
+    <p class="lede">A cut starts from the board: Board Room Magic frames each shot on its painting and times it to the read. Board it there, or start a rough cut here with one shot per line on the newest painting.</p>
+    <div class="row"><button id="bFromPaint">Start from the paintings</button></div>
+  </div>
+  <div id="cutMain">
+    <div class="prop" id="prop" hidden></div>
+    <div class="prop bb" id="boardBar" hidden></div>
+    <div class="cutg">
+      <div class="pvw">
+        <div class="pv" id="pvBox"><canvas id="pv" width="540" height="960"></canvas></div>
+        <div class="tp"><button id="bStart" class="ic" title="To the start (Home)">⏮</button><button id="bBack" class="ic" title="A frame back (←)">◂</button><button id="bFwd" class="ic" title="A frame on (→)">▸</button><span class="tc2" id="tc2"></span><span class="grow"></span><button id="bSafe" title="The phone apps' safe area (G)">Safe area</button><button id="bStill" title="A full-size still of this frame">Still</button></div>
+      </div>
+      <div class="insp" id="insp"></div>
+    </div>
+    <div class="tl" id="tl">
+      <div class="tl-bar"><b>Timeline</b><span class="hint">Shots start on words. Drag an edge: it snaps to a word. Alt places it freely. Ctrl + wheel zooms.</span><span class="grow"></span><button id="tlZout" title="Zoom out (−)">−</button><button id="tlZfit" title="Fit (0)">Fit</button><button id="tlZin" title="Zoom in (+)">+</button></div>
+      <div class="tl-g">
+        <div class="tl-labs"><i class="r"></i><i class="s">Shots</i><i class="w">Read</i><i class="x">Words on screen</i><i class="f">Effects</i><i class="a">Sound</i></div>
+        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-notes" id="tlNotes"></div><div class="tl-shots" id="tlShots"></div><div class="tl-words" id="tlWords"></div><div class="tl-lane" id="tlTexts"></div><div class="tl-lane" id="tlFx"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-head" id="tlHead"></div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-page="review"><div id="rvBox"></div></section>
+
+<section class="page" data-page="settings">
+  <div class="panel">
+    <h2>Folders</h2>
+    <p class="lede">Slice Magic shares these with Voice Magic and Board Room Magic. It reads the board, the art and the mix, and writes only into each short's <b>cut</b> folder.</p>
+    <div id="fsRows"></div>
+  </div>
+  <div class="panel">
+    <h2>The preview</h2>
+    <p class="lede">The render is always full size. The preview can be smaller so it plays smoothly.</p>
+    <label class="fld" style="max-width:280px"><span>Preview size</span><select id="pvSize"><option value="360">Small (360 wide)</option><option value="540">Half (540 wide)</option><option value="720">Large (720 wide)</option><option value="1080">Full (1080 wide)</option></select></label>
+  </div>
+</section>
+</main>
+</div>
+</div>
+
+<div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
+<div class="modal" id="tmodal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="tT"></h3><p class="hint" id="tB" style="margin:0 0 12px"></p><textarea id="tIn" rows="3" style="width:100%"></textarea><div class="row"><button id="tNo">Cancel</button><button id="tOk" class="primary">OK</button></div></div></div>
+<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Slice Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
+<div class="toast" id="toast" hidden></div>
