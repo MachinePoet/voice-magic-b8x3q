@@ -57,8 +57,8 @@ async function seedShots(){
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
-function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];fn();touched(soft)}
-function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
+function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
 function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
 function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
 function fileObj(){
@@ -132,6 +132,8 @@ This folder holds the board for one short: every shot, where the camera starts a
 - **plate** (optional): the painting's clean plate, drawn behind the layers instead of the painting.
 - **layers** (optional): cutouts stacked on the plate, back to front by depth. Each: **file** (path, registered to the painting at the same size), **depth** (0 the plate, 10 at the lens), **life** (none, breath or sway), **move** (null, or dx and dy in painting pixels and scale, reached by the end of the shot with the shot's ease).
 - **note**: a note on the shot.
+
+**status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
 **lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
 

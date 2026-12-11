@@ -117,7 +117,7 @@ async function picBitmap(path){
   if(!path)return null;if(ART.bmp.has(path))return ART.bmp.get(path);
   const it=ART.byPath.get(path);if(!it)return null;
   const p=(async()=>{try{return await createImageBitmap(await artBlob(it))}catch(e){return null}})();
-  ART.bmp.set(path,p);if(ART.bmp.size>12){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
+  ART.bmp.set(path,p);if(ART.bmp.size>12&&!ART.hold){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
   const b=await p;if(b){it.w=b.width;it.h=b.height;if(ART.bmp.has(path))ART.ready.set(path,b)}return b;
 }
 async function thumbUrl(it){

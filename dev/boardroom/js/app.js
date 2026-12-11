@@ -66,10 +66,10 @@ async function aiRow(model,file,secs,used){
 const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['Enter','Play from the start of the selected shot'],['O','Loop the selected shot, on or off'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
   ['Shots',[['S','Split the shot on the word at the playhead'],['M','Merge with the next shot'],['Delete','Remove the shot'],['E','Next ease: smooth, hard start, hard land, even']]],
   ['Frames',[['1  2','Edit the start frame, edit the end frame'],['W','Frame the whole painting (wide)'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
-  ['Everywhere',[['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
+  ['Everywhere',[['N','Speak a note on the shot on screen (again to pin it)'],['Shift+N','Type a note on the shot'],['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
 function keysSheet(){if(!$('#keys').hidden){$('#keys').hidden=true;return}$('#ksCols').innerHTML=KEYS.map(([g,ks])=>'<div class="ks-g"><h4>'+g+'</h4>'+ks.map(([k,d])=>'<div><span>'+esc(d)+'</span><span>'+k.split('  ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</span></div>').join('')+'</div>').join('');$('#keys').hidden=false}
 function onKey(e){
-  if(!$('#modal').hidden)return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
+  if(!$('#modal').hidden||document.querySelector('.modal:not(#modal):not(#keys)'))return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
   const ae=document.activeElement,tag=ae&&ae.tagName;if((tag==='INPUT'&&!/^(checkbox|range)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
   const k=e.key,ctrl=e.ctrlKey||e.metaKey;
   if(k==='?'){e.preventDefault();return keysSheet()}
@@ -84,6 +84,7 @@ function onKey(e){
   if(k==='c'||k==='C'){change(()=>{BD.doc.captions=!BD.doc.captions},true);toast('Captions '+(BD.doc.captions?'on':'off')+'.',1300);return}
   if(k==='Home'){e.preventDefault();PL.seek(0);return}
   if(k==='o'||k==='O'){toggleLoop();return}
+  if(k==='n'||k==='N'){e.preventDefault();if(e.shiftKey)typeNote();else voiceNote();return}
   if(k==='Enter'){e.preventDefault();playFromShot();return}
   if((k==='k'||k==='K')&&PROP.cur){keepProposal();return}
   if(k==='j'||k==='J'){selectShot(BD.sel-1);return}
@@ -120,7 +121,8 @@ function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
-function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);
+    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -167,7 +169,7 @@ async function boot(){
   $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
   $('#bTheme').onclick=cycleTheme;$('#bPlay').onclick=()=>PL.play();$('#bFull').onclick=()=>FSV.open();$('#bPrint').onclick=()=>print();
   $('#shortSel').onchange=e=>openShort(e.target.value,1);$('#sceneSel').onchange=e=>openShort(SH.def.id,+e.target.value);
-  $('#bLoop').onclick=toggleLoop;$('#bFromShot').onclick=playFromShot;
+  $('#bLoop').onclick=toggleLoop;$('#bNote').onclick=e=>e.shiftKey?typeNote():voiceNote();$('#bFromShot').onclick=playFromShot;
   $('#optCap').onchange=e=>{if(BD.doc)change(()=>{BD.doc.captions=e.target.checked},true)};
   $('#artQ').oninput=e=>{AV.q=e.target.value;AV.n=60;renderArt()};
   $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};

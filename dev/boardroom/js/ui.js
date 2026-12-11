@@ -81,7 +81,7 @@ const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
     if(this.loopShot){const x=timed()[BD.sel];if(x&&(this.t>=x.end||this.t<x.at-0.05)){this.stop();this.t=x.at;this.play();return}}
     if(this.t>=TM.end){this.t=TM.end;this.stop();return}
     const T=timed(),i=this.loopShot?BD.sel:T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
-    CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));tick();requestAnimationFrame(()=>this.loop())},
+    CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));if(curPage()==='review')drawReview();tick();requestAnimationFrame(()=>this.loop())},
   seek(t){const was=this.on;if(was)this.stop();this.t=clamp(t,0,TM.end);const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0)BD.sel=i;renderAll(true);if(was)this.play()}
 };
 function tick(){$('#tc').textContent=fmt(PL.t);const h=$('#tlHead');if(h)h.style.left=(PL.t*TL.pps)+'px';if(PL.on){const sc=$('#tlSc'),x=PL.t*TL.pps;if(x<sc.scrollLeft+40||x>sc.scrollLeft+sc.clientWidth-60)sc.scrollLeft=x-80}}
@@ -156,7 +156,7 @@ function renderInsp(soft){
     '<span class="hint">Starts on '+esc(cueLabel(s.cue))+' · '+fmt(x.at)+' · '+fmtLen(x.len)+'</span>'+
     '<span class="grow"></span><button id="iSplit" title="Split this shot on the word at the playhead (S)">Split</button><button id="iMerge" title="Merge with the next shot (M)">Merge</button><button id="iDel" title="Remove this shot (Delete)">Remove</button>'+
     '<div class="flags" id="inspFlags" style="flex-basis:100%">'+flagsHtml(x)+'</div>'+
-    '<label style="flex-basis:100%">Note <input type="text" id="iNote" style="flex:1;width:auto" value="'+esc(s.note||'')+'" placeholder="A note on this shot"></label>';
+    '<label style="flex-basis:100%">Note <input type="text" id="iNote" style="flex:1;width:auto" value="'+esc(s.note||'')+'" placeholder="A note on this shot"></label><div class="nts" id="inspNotes" style="flex-basis:100%"></div>';
   $('#iPaint').onchange=e=>{if(e.target.value)setPainting(s,e.target.value)};
   el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{BD.edit=b.dataset.e;renderInsp();ED.draw()});
   $('#iEase').onchange=e=>change(()=>{s.ease=e.target.value},true);
@@ -164,6 +164,7 @@ function renderInsp(soft){
   $('#iHold').onchange=e=>change(()=>{s.hold=e.target.checked},true);
   $('#iNote').onchange=e=>change(()=>{s.note=e.target.value.slice(0,600)},true);
   el.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>shotSize(+b.dataset.sz));
+  renderNotesInsp();
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
 async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
@@ -178,7 +179,7 @@ function renderStrip(){
 async function thumbFrame(cv,s,f){const g=cv.getContext('2d');g.fillStyle=css('--lane2')||'#222';g.fillRect(0,0,cv.width,cv.height);if(!s.painting||!f)return;const b=await picBitmap(s.painting);if(!b)return;g.drawImage(b,f.x,f.y,f.w,f.h,0,0,cv.width,cv.height)}
 
 /* ---------- pages ---------- */
-const PAGES={board:'Board',shots:'Shots',art:'Art',settings:'Settings'};
+const PAGES={board:'Board',shots:'Shots',art:'Art',review:'Review',settings:'Settings'};
 const curPage=()=>document.body.dataset.page;
 function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body.classList.remove('navopen');
   $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Board Room Magic';
@@ -187,6 +188,7 @@ function renderAll(soft){
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
   if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();renderLayers();tick()}
   CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));
+  if(p==='review')renderReview();else verChip();
   if(p==='shots')renderShotsPage();if(p==='art'&&!soft)renderArt();if(p==='settings'&&!soft)renderSettings();
   savedUi();
 }

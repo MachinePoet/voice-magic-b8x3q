@@ -133,7 +133,7 @@ main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width
 .nav button.on svg{stroke:var(--gold)}
 
 .page{display:none}
-body[data-page=board] .page[data-page=board],body[data-page=shots] .page[data-page=shots],body[data-page=art] .page[data-page=art],body[data-page=settings] .page[data-page=settings]{display:block}
+body[data-page=review] .page[data-page=review],body[data-page=board] .page[data-page=board],body[data-page=shots] .page[data-page=shots],body[data-page=art] .page[data-page=art],body[data-page=settings] .page[data-page=settings]{display:block}
 main{max-width:none}
 body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 .top .crumb small{font-weight:600;color:var(--mute);font-size:14px;font-stretch:100%;letter-spacing:0}
@@ -174,6 +174,17 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 .cam-bar{display:flex;gap:8px;justify-content:center}.cam-bar button{min-height:34px;font-size:13px}.cam-bar button.on{background:var(--gold);border-color:var(--gold);color:#111;font-weight:700}
 .insp .seg.sz button{padding:0 10px}
 .layers{max-height:none;gap:8px}
+.rv{display:grid;grid-template-columns:auto minmax(360px,520px);gap:28px;align-items:start;justify-content:center}
+.rv-cam{height:calc(100vh - 150px);width:auto;max-height:none}
+.rv-side .panel{padding:22px 24px}
+@media(max-width:1100px){.rv{grid-template-columns:minmax(0,1fr)}.rv-cam{height:70vh;margin:0 auto}}
+.nt{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:8px;align-items:start;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.nt.done .nt-t{color:var(--faint);text-decoration:line-through}
+.nt-at{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px}
+.nt-r{display:block;color:var(--ok);font-size:12.5px;margin-top:3px}
+.nt button{min-height:28px;padding:0 9px;font-size:12px}
+.nts{display:flex;flex-direction:column}
+#bNote.on{background:var(--red);border-color:var(--red);color:#fff}
 .layers h3 .grow{flex:1}
 .layers canvas{width:100%;height:auto;background:var(--lane2);border-radius:10px;cursor:ew-resize;touch-action:none}
 .ly-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);padding:0 4px}
@@ -314,6 +325,8 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
     <button data-page="board" title="Frame each shot on its painting and play the animatic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="7" width="7" height="10" rx="1"/></svg>Board</button>
     <button data-page="shots" title="The shot list: every shot, its move, its word and its length"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><rect x="3" y="4.5" width="3" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="3" y="16.5" width="3" height="3" rx=".6"/></svg>Shots</button>
     <button data-page="art" title="Every painting, plate and layer in the short's folder"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>Art<span class="badge" id="artCount"></span></button>
+    <span class="side-lab">Deliver</span>
+    <button data-page="review" title="The animatic big, the notes, approval, the frames sheet and the video"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Review</button>
     <span class="side-lab">Setup</span>
     <button data-page="settings" title="Folders, the read, captions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
     <button class="side-keys" id="bKeys" title="Every key, on one sheet (?)"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>Shortcuts<span class="badge"><kbd>?</kbd></span></button>
@@ -330,7 +343,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
   <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
   <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small><select id="sceneSel" hidden aria-label="Scene"></select></div>
   <div class="top-acts">
-    <span id="readChip" class="chip" hidden></span>
+    <span id="verChip" class="chip" hidden></span><span id="readChip" class="chip" hidden></span>
     <span class="tc" id="tc">0:00.0</span>
     <button id="bPlay" title="Play the animatic from the playhead (Space)">▶ Play</button>
     <button id="bFull" title="The camera full screen (F)">Full screen</button>
@@ -352,11 +365,15 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
     </div>
     <div class="bd-side">
       <div class="cam-wrap"><div class="cam" id="cam"><canvas id="camCv" width="540" height="960"></canvas><span class="cam-lab" id="camLab">Camera</span></div></div>
-      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button></div>
+      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button><button id="bNote" title="Speak a note on this shot (N); Shift+N types one">Note</button></div>
       <div class="strip layers" id="layers" hidden></div>
       <div class="strip" id="strip"></div>
     </div>
   </div>
+</section>
+
+<section class="page" data-page="review">
+  <div class="rv"><div class="rv-main"><div class="cam rv-cam"><canvas id="revCv" width="1080" height="1920"></canvas></div></div><div class="rv-side" id="revSide"></div></div>
 </section>
 
 <section class="page" data-page="shots">
@@ -601,7 +618,7 @@ async function picBitmap(path){
   if(!path)return null;if(ART.bmp.has(path))return ART.bmp.get(path);
   const it=ART.byPath.get(path);if(!it)return null;
   const p=(async()=>{try{return await createImageBitmap(await artBlob(it))}catch(e){return null}})();
-  ART.bmp.set(path,p);if(ART.bmp.size>12){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
+  ART.bmp.set(path,p);if(ART.bmp.size>12&&!ART.hold){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
   const b=await p;if(b){it.w=b.width;it.h=b.height;if(ART.bmp.has(path))ART.ready.set(path,b)}return b;
 }
 async function thumbUrl(it){
@@ -670,8 +687,8 @@ async function seedShots(){
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
-function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];fn();touched(soft)}
-function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
+function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
 function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
 function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
 function fileObj(){
@@ -745,6 +762,8 @@ This folder holds the board for one short: every shot, where the camera starts a
 - **plate** (optional): the painting's clean plate, drawn behind the layers instead of the painting.
 - **layers** (optional): cutouts stacked on the plate, back to front by depth. Each: **file** (path, registered to the painting at the same size), **depth** (0 the plate, 10 at the lens), **life** (none, breath or sway), **move** (null, or dx and dy in painting pixels and scale, reached by the end of the shot with the shot's ease).
 - **note**: a note on the shot.
+
+**status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
 **lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
 
@@ -851,6 +870,134 @@ function drawSide(){
   cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;BD.undo.push(LV.drag.undo);BD.redo=[];LV.drag=null;touched(true);renderLayers()};
 }
 
+/* ---------- stage 3: versions and approval, notes on shots, the Review page, the frames sheet, the animatic ---------- */
+const STATUS={draft:'Draft','for-author':'For the author',approved:'Approved'};
+const RV={msg:''};function rvOut(t){RV.msg=t;const o=$('#rvOut');if(o)o.textContent=t}
+function verChip(){const c=$('#verChip');if(!c)return;if(!BD.doc){c.hidden=true;return}c.hidden=false;const s=BD.doc.status||'draft';c.className='chip'+(s==='approved'?' ok':s==='for-author'?' warn':'');c.textContent='v'+BD.ver+' · '+STATUS[s];c.title=s==='approved'&&BD.doc.approved?'Approved '+new Date(BD.doc.approved.at).toLocaleString():''}
+function setStatus(s,note){
+  if(!BD.doc)return;
+  BD.undo.push(snap());BD.redo=[];(()=>{BD.doc.status=s;if(s==='approved')BD.doc.approved={at:new Date().toISOString(),note:(note||'').slice(0,600),version:BD.ver};else if(BD.doc.approved&&BD.doc.approved.version===BD.ver)BD.doc.approved=null;(BD.doc.history||(BD.doc.history=[])).push({version:BD.ver,status:s,at:new Date().toISOString()})})();touched(true);
+  verChip();renderReview();
+}
+/* an approved board never changes: the first edit after approval starts the next version */
+function bumpIfApproved(){if(!BD.doc||BD.doc.status!=='approved')return;const was=BD.ver;BD.ver++;BD.doc.version=BD.ver;BD.doc.status='draft';(BD.doc.history||(BD.doc.history=[])).push({version:BD.ver,status:'draft',at:new Date().toISOString(),from:was});BD.file='';
+  setTimeout(()=>toast('v'+was+' is approved and stays as it was. Your change starts v'+BD.ver+'.',6000),50)}
+
+/* notes: N speaks one, Shift+N types one; each is pinned to a shot and a moment */
+const NT={rec:null};
+function notesFor(id){return(BD.doc&&BD.doc.notes||[]).filter(n=>n.shot===id)}
+function addNote(text,audio){const x=selShot();if(!x)return;const n={id:uid(),shot:x.s.id,at:r3(PL.t),text:(text||'').slice(0,800),audio:audio||null,by:'author',done:false,reply:'',replyBy:'',created:new Date().toISOString()};change(()=>{(BD.doc.notes||(BD.doc.notes=[])).push(n)},true);renderNotesInsp();renderReview();toast('Note on shot '+x.n+(text?': '+text.slice(0,60).replace(/[.!?]+$/,''):'')+'.',3000)}
+function typeNote(){if(!BD.doc)return;const x=selShot();if(!x)return;const was=PL.on;if(was)PL.stop();
+  const o=document.createElement('div');o.className='modal';o.innerHTML='<div class="box"><h3>Note on shot '+x.n+' at '+fmt(PL.t)+'</h3><textarea id="ntTa" rows="4" style="width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:10px;font:inherit;color:inherit" placeholder="What should change?"></textarea><div class="row"><button data-x="0">Cancel</button><button data-x="1" class="primary">Pin it</button></div></div>';document.body.appendChild(o);const ta=$('#ntTa');ta.focus();
+  const done=ok=>{const v=ta.value.trim();o.remove();if(ok&&v)addNote(v)};o.querySelector('[data-x="1"]').onclick=()=>done(true);o.querySelector('[data-x="0"]').onclick=()=>done(false);ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.ctrlKey||!e.shiftKey)){e.preventDefault();done(true)}if(e.key==='Escape')done(false)}}
+async function voiceNote(){
+  if(NT.rec){NT.rec.stop();return}if(!BD.doc)return;const x=selShot();if(!x)return;
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('No microphone. Shift+N types a note instead.',5000);return}
+  const chunks=[],mr=new MediaRecorder(stream),SR=window.SpeechRecognition||window.webkitSpeechRecognition;let words='',sr=null;
+  if(SR){try{sr=new SR();sr.lang='en-US';sr.continuous=true;sr.interimResults=false;sr.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)words+=e.results[i][0].transcript+' '};sr.start()}catch(e){sr=null}}
+  NT.rec=mr;const t0=PL.t,id=x.s.id;mr.ondataavailable=e=>chunks.push(e.data);
+  const tm=setTimeout(()=>{try{mr.stop()}catch(e){}},30000);
+  mr.onstop=async()=>{clearTimeout(tm);stream.getTracks().forEach(t=>t.stop());try{sr&&sr.stop()}catch(e){}NT.rec=null;$('#bNote').classList.remove('on');
+    await new Promise(r=>setTimeout(r,500));const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});let path=null;
+    if(BD.dir||F.titlesOk){try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);const name='note_'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.webm',d=await BD.dir.getDirectoryHandle('notes',{create:true}),fh=await d.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();path='notes/'+name}catch(e){}}
+    const keep=PL.t;PL.t=t0;const cur=BD.sel,T=timed(),i=T.findIndex(y=>y.s.id===id);if(i>=0)BD.sel=i;addNote(words.trim(),path);BD.sel=cur;PL.t=keep};
+  mr.start();$('#bNote').classList.add('on');toast('Listening. Press N again to pin the note.',3000);
+}
+async function playNote(n){if(!n.audio||!BD.dir)return;try{const parts=n.audio.split('/'),d=await BD.dir.getDirectoryHandle(parts[0]),f=await(await d.getFileHandle(parts[1])).getFile(),a=new Audio(URL.createObjectURL(f));a.play()}catch(e){toast('Couldn\'t open that note\'s sound.')}}
+function renderNotesInsp(){const el=$('#inspNotes');if(!el)return;const x=selShot();const ns=x?notesFor(x.s.id):[];
+  el.innerHTML=ns.length?ns.map(n=>'<div class="nt'+(n.done?' done':'')+'"><span class="nt-at">'+fmt(n.at)+'</span><span class="nt-t">'+(n.text?esc(n.text):'<i>a spoken note</i>')+(n.reply?'<span class="nt-r">'+esc(n.replyBy||'reply')+': '+esc(n.reply)+'</span>':'')+'</span>'+(n.audio?'<button data-play="'+n.id+'">▶</button>':'')+'<label title="Done"><input type="checkbox" data-done="'+n.id+'"'+(n.done?' checked':'')+'></label></div>').join(''):'';
+  el.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>playNote(BD.doc.notes.find(n=>n.id===b.dataset.play)));
+  el.querySelectorAll('[data-done]').forEach(b=>b.onchange=()=>change(()=>{const n=BD.doc.notes.find(n=>n.id===b.dataset.done);if(n)n.done=b.checked},true))}
+
+/* the Review page: the animatic big, the notes and the version's status beside it */
+function renderReview(){
+  if(curPage()!=='review'||!BD.doc){verChip();return}verChip();
+  const s=BD.doc.status||'draft',ap=BD.doc.approved,T=timed(),ns=(BD.doc.notes||[]).slice().sort((a,b)=>a.at-b.at),open=ns.filter(n=>!n.done).length;
+  $('#revSide').innerHTML='<div class="panel"><h2>Version '+BD.ver+': '+STATUS[s]+'</h2>'+
+    (s==='approved'&&ap?'<p class="lede">Approved '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+(ap.note?': “'+esc(ap.note)+'”':'')+'. Any change starts v'+(BD.ver+1)+'.</p>':'<p class="lede">'+T.length+' shots, '+fmtLen(TM.end)+'. '+(open?open+' open note'+(open>1?'s':'')+'.':'No open notes.')+'</p>')+
+    '<div class="row">'+(s==='draft'?'<button id="rvSend">Send to the author</button>':'')+(s!=='approved'?'<button id="rvApprove" class="primary" title="Only the author approves">Approve this board</button>':'')+(s!=='draft'?'<button id="rvDraft">Back to draft</button>':'')+'</div>'+
+    '<div class="row" style="margin-top:12px"><button id="rvPdf">Frames sheet (PDF)</button><button id="rvMp4">Save the animatic</button></div><p class="hint" id="rvOut" style="margin:10px 0 0">'+esc(RV.msg)+'</p></div>'+
+    '<div class="panel"><h2>Notes</h2><p class="hint" style="margin:0 0 10px">N speaks a note on the shot on screen, Shift+N types one. Whoever drafted the board answers each and ticks it done.</p>'+
+    (ns.length?ns.map(n=>{const x=T.find(y=>y.s.id===n.shot);return'<div class="nt'+(n.done?' done':'')+'"><span class="nt-at">'+(x?'Shot '+x.n:'gone')+' · '+fmt(n.at)+'</span><span class="nt-t">'+(n.text?esc(n.text):'<i>a spoken note</i>')+(n.reply?'<span class="nt-r">'+esc(n.replyBy||'reply')+': '+esc(n.reply)+'</span>':'')+'</span>'+(n.audio?'<button data-play="'+n.id+'">▶</button>':'')+'<button data-go="'+n.id+'" title="Go there">Go</button><label title="Done"><input type="checkbox" data-done="'+n.id+'"'+(n.done?' checked':'')+'></label></div>'}).join(''):'<p class="hint">No notes yet.</p>')+'</div>';
+  const b=id=>$('#'+id);if(b('rvSend'))b('rvSend').onclick=()=>{setStatus('for-author');toast('v'+BD.ver+' is with the author.',3000)};
+  if(b('rvApprove'))b('rvApprove').onclick=async()=>{const o=open?await ask('Approve with notes open?',open+' note'+(open>1?'s are':' is')+' still open. Approve v'+BD.ver+' anyway?','Approve'):true;if(o){setStatus('approved');toast('v'+BD.ver+' approved. It\'s locked: a change starts v'+(BD.ver+1)+'.',6000)}};
+  if(b('rvDraft'))b('rvDraft').onclick=()=>setStatus('draft');
+  b('rvPdf').onclick=framesPdf;b('rvMp4').onclick=saveAnimatic;
+  $$('#revSide [data-play]').forEach(q=>q.onclick=()=>playNote(BD.doc.notes.find(n=>n.id===q.dataset.play)));
+  $$('#revSide [data-go]').forEach(q=>q.onclick=()=>{const n=BD.doc.notes.find(n=>n.id===q.dataset.go),T2=timed(),i=T2.findIndex(y=>y.s.id===n.shot);if(i>=0)BD.sel=i;PL.seek(n.at);drawReview()});
+  $$('#revSide [data-done]').forEach(q=>q.onchange=()=>change(()=>{const n=BD.doc.notes.find(n=>n.id===q.dataset.done);if(n)n.done=q.checked},true));
+  drawReview();
+}
+function drawReview(){const cv=$('#revCv');if(cv&&curPage()==='review')CAM.draw(cv)}
+
+/* the frames sheet: one row per shot, start and end frames, the move, the word, the length */
+async function framesPdf(){
+  const T=timed();if(!T.length)return;rvOut('Drawing the frames sheet…');
+  const paths=new Set();for(const x of T){if(x.s.painting)paths.add(x.s.painting)}for(const p of paths)await picBitmap(p);
+  const PW=1240,PH=1754,rows=4,rh=(PH-180)/rows,pages=[];
+  for(let p0=0;p0<T.length;p0+=rows){const c=new OffscreenCanvas(PW,PH),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,PW,PH);g.fillStyle='#111';g.font='700 30px Archivo,Arial';g.fillText(SH.def.title+' · board v'+BD.ver+' · '+STATUS[BD.doc.status||'draft'],60,80);g.font='18px Archivo,Arial';g.fillStyle='#666';g.fillText(T.length+' shots · '+fmtLen(TM.end)+' · 1080 × 1920, 24 fps · '+(TM.src==='booth'?'timed to the Voice Magic read':TM.src==='file'?'timed to '+TM.readName:'timing estimated')+' · page '+(pages.length+1)+' of '+Math.ceil(T.length/rows),60,112);
+    for(let r=0;r<rows&&p0+r<T.length;r++){const x=T[p0+r],y=150+r*rh,th=rh-40,tw=th*AR;g.strokeStyle='#ddd';g.beginPath();g.moveTo(60,y-10);g.lineTo(PW-60,y-10);g.stroke();
+      g.fillStyle='#111';g.font='800 44px Archivo,Arial';g.fillText(String(x.n),60,y+44);
+      const bm=x.s.painting?ART.ready.get(x.s.painting):null;[[x.s.start,'#178a3d','start'],[x.s.end,'#d4002a','end']].forEach(([f,col,lab],k)=>{const X=130+k*(tw+24);g.fillStyle='#eee';g.fillRect(X,y,tw,th);if(bm&&f)g.drawImage(bm,f.x,f.y,f.w,f.h,X,y,tw,th);g.strokeStyle=col;g.lineWidth=4;g.strokeRect(X,y,tw,th);g.fillStyle=col;g.font='700 15px Archivo,Arial';g.fillText(lab,X+6,y+th+20)});
+      const tx=130+2*(tw+24)+20,L=lineOf(x.s.cue.line),wrap=(t,mx,yy,lh)=>{const ws=String(t).split(/\s+/);let line='';for(const w of ws){const tt=line?line+' '+w:w;if(g.measureText(tt).width>mx&&line){g.fillText(line,tx,yy);yy+=lh;line=w}else line=tt}if(line){g.fillText(line,tx,yy);yy+=lh}return yy};
+      let yy=y+30;g.fillStyle='#111';g.font='700 24px Archivo,Arial';yy=wrap(shotName(x.s)+' · '+((EASES.find(e=>e[0]===(x.s.ease||'smooth'))||[])[1]||''),PW-60-tx,yy,30);
+      g.font='18px Archivo,Arial';g.fillStyle='#444';yy=wrap(fmt(x.at)+' → '+fmt(x.end)+' · '+fmtLen(x.len),PW-60-tx,yy+4,24);
+      g.fillStyle='#111';yy=wrap('Starts on '+cueLabel(x.s.cue)+(L?': “'+L.text+'”':''),PW-60-tx,yy+8,24);
+      g.fillStyle='#666';g.font='15px Archivo,Arial';yy=wrap((x.s.painting||'no painting')+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):''),PW-60-tx,yy+8,20);
+      if(x.s.note){g.fillStyle='#8a5a00';g.font='italic 17px Archivo,Arial';yy=wrap('Note: '+x.s.note,PW-60-tx,yy+8,22)}
+      const ns=notesFor(x.s.id).filter(n=>!n.done);if(ns.length){g.fillStyle='#b45f00';g.font='17px Archivo,Arial';wrap(ns.length+' open note'+(ns.length>1?'s':'')+': '+ns.map(n=>n.text||'spoken').join(' / '),PW-60-tx,yy+8,22)}}
+    pages.push(await c.convertToBlob({type:'image/jpeg',quality:0.86}))}
+  const pdf=await jpegsToPdf(pages,595.28,841.89),name=SH.def.titleId+'_board_v'+BD.ver+'_frames.pdf';
+  await saveOut(name,pdf,'application/pdf');rvOut('Saved '+name+(BD.dir?' in the board folder.':' to Downloads.'));
+}
+async function jpegsToPdf(blobs,w,h){
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,body)=>{offs[n]=len;push(n+' 0 obj\n');for(const b of [].concat(body))push(b);push('\nendobj\n')};
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');const N=blobs.length,kids=[];for(let i=0;i<N;i++)kids.push((3+i*3)+' 0 R');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+N+' >>');
+  for(let i=0;i<N;i++){const jb=new Uint8Array(await blobs[i].arrayBuffer()),bm=await createImageBitmap(blobs[i]),pn=3+i*3,cn=pn+1,im=pn+2,cs='q '+w+' 0 0 '+h+' 0 0 cm /Im0 Do Q';
+    obj(pn,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+im+' 0 R >> >> /Contents '+cn+' 0 R >>');
+    obj(cn,['<< /Length '+cs.length+' >>\nstream\n',cs,'\nendstream']);
+    obj(im,['<< /Type /XObject /Subtype /Image /Width '+bm.width+' /Height '+bm.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jb.length+' >>\nstream\n',jb,'\nendstream'])}
+  const total=2+N*3,xref=len;let x='xref\n0 '+(total+1)+'\n0000000000 65535 f \n';for(let i=1;i<=total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';push(x+'trailer\n<< /Size '+(total+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function saveOut(name,blob){
+  if(F.titlesOk){try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);const fh=await BD.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return}catch(e){}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+
+/* the animatic as a video: 1080 x 1920, 24 fps, H.264, with the read; rendered frame by frame, not in real time */
+async function saveAnimatic(){
+  const T=timed();if(!T.length)return;const out={set textContent(v){rvOut(v)}};
+  if(!window.VideoEncoder){out.textContent='This browser can\'t make video. Use Chrome or Edge.';return}
+  out.textContent='Getting ready…';let MP;
+  try{MP=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs')}catch(e){out.textContent='Couldn\'t load the video writer (needs the internet once).';return}
+  const fps=OUT.fps,W=OUT.w,H=OUT.h,N=Math.ceil(TM.end*fps);
+  // every picture the board uses, loaded and held for the render
+  const need=new Set();for(const x of T){if(x.s.painting)need.add(x.s.painting);if(x.s.plate)need.add(x.s.plate);for(const l of x.s.layers||[])need.add(l.file)}
+  ART.hold=true;for(const p of need){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}
+  let vcodec='avc1.640028';for(const c of ['avc1.640028','avc1.4d0028','avc1.42e028']){try{if((await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:8e6,framerate:fps})).supported){vcodec=c;break}}catch(e){}}
+  let acodec=null,aBuf=null;
+  if(TM.buf){for(const [c,m] of [['mp4a.40.2','aac'],['opus','opus']]){try{if(window.AudioEncoder&&(await AudioEncoder.isConfigSupported({codec:c,sampleRate:48000,numberOfChannels:2,bitrate:160000})).supported){acodec=[c,m];break}}catch(e){}}
+    if(acodec){const oc=new OfflineAudioContext(2,Math.ceil(TM.end*48000),48000),src=oc.createBufferSource();src.buffer=TM.buf;src.connect(oc.destination);src.start(0);aBuf=await oc.startRendering()}}
+  const target=new MP.ArrayBufferTarget(),mux=new MP.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},audio:acodec?{codec:acodec[1],sampleRate:48000,numberOfChannels:2}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  let err=null;const ve=new VideoEncoder({output:(ch,meta)=>mux.addVideoChunk(ch,meta),error:e=>err=e});ve.configure({codec:vcodec,width:W,height:H,bitrate:8e6,framerate:fps,avc:{format:'avc'}});
+  const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d'),noop=()=>{};
+  for(let i=0;i<N;i++){if(err)break;const t=i/fps,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];g.fillStyle='#000';g.fillRect(0,0,W,H);drawShot(g,W,H,x,t,noop);if(BD.doc.captions)CAM.caption(g,W,H,t);
+    const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
+    if(ve.encodeQueueSize>8)await new Promise(r=>setTimeout(r,5));if(i%12===0){out.textContent='Drawing frame '+(i+1)+' of '+N+'…';await new Promise(r=>setTimeout(r,0))}}
+  await ve.flush();ve.close();
+  if(acodec&&aBuf&&!err){const ae=new AudioEncoder({output:(ch,meta)=>mux.addAudioChunk(ch,meta),error:e=>err=e});ae.configure({codec:acodec[0],sampleRate:48000,numberOfChannels:2,bitrate:160000});
+    const L=aBuf.getChannelData(0),R=aBuf.getChannelData(1),n=L.length,step=1024;for(let i=0;i<n;i+=step){const m=Math.min(step,n-i),d=new Float32Array(m*2);d.set(L.subarray(i,i+m),0);d.set(R.subarray(i,i+m),m);const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:m,numberOfChannels:2,timestamp:Math.round(i*1e6/48000),data:d});ae.encode(ad);ad.close()}
+    await ae.flush();ae.close()}
+  ART.hold=false;
+  if(err){out.textContent='The video didn\'t finish: '+(err.message||err);return}
+  mux.finalize();const name=SH.def.titleId+'_board_v'+BD.ver+'_animatic.mp4',blob=new Blob([target.buffer],{type:'video/mp4'});
+  await saveOut(name,blob);BD.doc.animatic={file:name,version:BD.ver,at:new Date().toISOString(),seconds:r3(TM.end)};touched(true);
+  out.textContent='Saved '+name+' ('+(blob.size/1048576).toFixed(1)+' MB, '+fmt(TM.end)+(acodec?', with the read':', no sound')+')'+(BD.dir?' in the board folder.':' to Downloads.');
+}
+
 /* ---------- the editor: the painting with the shot's start and end frames ---------- */
 const ED={bmp:null,path:'',v:null,drag:null,
   size(){const c=$('#edCv'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}return{c,d,W:r.width,H:r.height}},
@@ -934,7 +1081,7 @@ const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
     if(this.loopShot){const x=timed()[BD.sel];if(x&&(this.t>=x.end||this.t<x.at-0.05)){this.stop();this.t=x.at;this.play();return}}
     if(this.t>=TM.end){this.t=TM.end;this.stop();return}
     const T=timed(),i=this.loopShot?BD.sel:T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
-    CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));tick();requestAnimationFrame(()=>this.loop())},
+    CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));if(curPage()==='review')drawReview();tick();requestAnimationFrame(()=>this.loop())},
   seek(t){const was=this.on;if(was)this.stop();this.t=clamp(t,0,TM.end);const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0)BD.sel=i;renderAll(true);if(was)this.play()}
 };
 function tick(){$('#tc').textContent=fmt(PL.t);const h=$('#tlHead');if(h)h.style.left=(PL.t*TL.pps)+'px';if(PL.on){const sc=$('#tlSc'),x=PL.t*TL.pps;if(x<sc.scrollLeft+40||x>sc.scrollLeft+sc.clientWidth-60)sc.scrollLeft=x-80}}
@@ -1009,7 +1156,7 @@ function renderInsp(soft){
     '<span class="hint">Starts on '+esc(cueLabel(s.cue))+' · '+fmt(x.at)+' · '+fmtLen(x.len)+'</span>'+
     '<span class="grow"></span><button id="iSplit" title="Split this shot on the word at the playhead (S)">Split</button><button id="iMerge" title="Merge with the next shot (M)">Merge</button><button id="iDel" title="Remove this shot (Delete)">Remove</button>'+
     '<div class="flags" id="inspFlags" style="flex-basis:100%">'+flagsHtml(x)+'</div>'+
-    '<label style="flex-basis:100%">Note <input type="text" id="iNote" style="flex:1;width:auto" value="'+esc(s.note||'')+'" placeholder="A note on this shot"></label>';
+    '<label style="flex-basis:100%">Note <input type="text" id="iNote" style="flex:1;width:auto" value="'+esc(s.note||'')+'" placeholder="A note on this shot"></label><div class="nts" id="inspNotes" style="flex-basis:100%"></div>';
   $('#iPaint').onchange=e=>{if(e.target.value)setPainting(s,e.target.value)};
   el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{BD.edit=b.dataset.e;renderInsp();ED.draw()});
   $('#iEase').onchange=e=>change(()=>{s.ease=e.target.value},true);
@@ -1017,6 +1164,7 @@ function renderInsp(soft){
   $('#iHold').onchange=e=>change(()=>{s.hold=e.target.checked},true);
   $('#iNote').onchange=e=>change(()=>{s.note=e.target.value.slice(0,600)},true);
   el.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>shotSize(+b.dataset.sz));
+  renderNotesInsp();
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
 async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
@@ -1031,7 +1179,7 @@ function renderStrip(){
 async function thumbFrame(cv,s,f){const g=cv.getContext('2d');g.fillStyle=css('--lane2')||'#222';g.fillRect(0,0,cv.width,cv.height);if(!s.painting||!f)return;const b=await picBitmap(s.painting);if(!b)return;g.drawImage(b,f.x,f.y,f.w,f.h,0,0,cv.width,cv.height)}
 
 /* ---------- pages ---------- */
-const PAGES={board:'Board',shots:'Shots',art:'Art',settings:'Settings'};
+const PAGES={board:'Board',shots:'Shots',art:'Art',review:'Review',settings:'Settings'};
 const curPage=()=>document.body.dataset.page;
 function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body.classList.remove('navopen');
   $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Board Room Magic';
@@ -1040,6 +1188,7 @@ function renderAll(soft){
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
   if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();renderLayers();tick()}
   CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));
+  if(p==='review')renderReview();else verChip();
   if(p==='shots')renderShotsPage();if(p==='art'&&!soft)renderArt();if(p==='settings'&&!soft)renderSettings();
   savedUi();
 }
@@ -1138,10 +1287,10 @@ async function aiRow(model,file,secs,used){
 const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['Enter','Play from the start of the selected shot'],['O','Loop the selected shot, on or off'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
   ['Shots',[['S','Split the shot on the word at the playhead'],['M','Merge with the next shot'],['Delete','Remove the shot'],['E','Next ease: smooth, hard start, hard land, even']]],
   ['Frames',[['1  2','Edit the start frame, edit the end frame'],['W','Frame the whole painting (wide)'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
-  ['Everywhere',[['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
+  ['Everywhere',[['N','Speak a note on the shot on screen (again to pin it)'],['Shift+N','Type a note on the shot'],['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
 function keysSheet(){if(!$('#keys').hidden){$('#keys').hidden=true;return}$('#ksCols').innerHTML=KEYS.map(([g,ks])=>'<div class="ks-g"><h4>'+g+'</h4>'+ks.map(([k,d])=>'<div><span>'+esc(d)+'</span><span>'+k.split('  ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</span></div>').join('')+'</div>').join('');$('#keys').hidden=false}
 function onKey(e){
-  if(!$('#modal').hidden)return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
+  if(!$('#modal').hidden||document.querySelector('.modal:not(#modal):not(#keys)'))return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
   const ae=document.activeElement,tag=ae&&ae.tagName;if((tag==='INPUT'&&!/^(checkbox|range)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
   const k=e.key,ctrl=e.ctrlKey||e.metaKey;
   if(k==='?'){e.preventDefault();return keysSheet()}
@@ -1156,6 +1305,7 @@ function onKey(e){
   if(k==='c'||k==='C'){change(()=>{BD.doc.captions=!BD.doc.captions},true);toast('Captions '+(BD.doc.captions?'on':'off')+'.',1300);return}
   if(k==='Home'){e.preventDefault();PL.seek(0);return}
   if(k==='o'||k==='O'){toggleLoop();return}
+  if(k==='n'||k==='N'){e.preventDefault();if(e.shiftKey)typeNote();else voiceNote();return}
   if(k==='Enter'){e.preventDefault();playFromShot();return}
   if((k==='k'||k==='K')&&PROP.cur){keepProposal();return}
   if(k==='j'||k==='J'){selectShot(BD.sel-1);return}
@@ -1192,7 +1342,8 @@ function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
-function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);
+    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -1239,7 +1390,7 @@ async function boot(){
   $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
   $('#bTheme').onclick=cycleTheme;$('#bPlay').onclick=()=>PL.play();$('#bFull').onclick=()=>FSV.open();$('#bPrint').onclick=()=>print();
   $('#shortSel').onchange=e=>openShort(e.target.value,1);$('#sceneSel').onchange=e=>openShort(SH.def.id,+e.target.value);
-  $('#bLoop').onclick=toggleLoop;$('#bFromShot').onclick=playFromShot;
+  $('#bLoop').onclick=toggleLoop;$('#bNote').onclick=e=>e.shiftKey?typeNote():voiceNote();$('#bFromShot').onclick=playFromShot;
   $('#optCap').onchange=e=>{if(BD.doc)change(()=>{BD.doc.captions=e.target.checked},true)};
   $('#artQ').oninput=e=>{AV.q=e.target.value;AV.n=60;renderArt()};
   $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};

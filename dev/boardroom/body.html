@@ -15,6 +15,8 @@
     <button data-page="board" title="Frame each shot on its painting and play the animatic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="7" width="7" height="10" rx="1"/></svg>Board</button>
     <button data-page="shots" title="The shot list: every shot, its move, its word and its length"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><rect x="3" y="4.5" width="3" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="3" y="16.5" width="3" height="3" rx=".6"/></svg>Shots</button>
     <button data-page="art" title="Every painting, plate and layer in the short's folder"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>Art<span class="badge" id="artCount"></span></button>
+    <span class="side-lab">Deliver</span>
+    <button data-page="review" title="The animatic big, the notes, approval, the frames sheet and the video"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg>Review</button>
     <span class="side-lab">Setup</span>
     <button data-page="settings" title="Folders, the read, captions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
     <button class="side-keys" id="bKeys" title="Every key, on one sheet (?)"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>Shortcuts<span class="badge"><kbd>?</kbd></span></button>
@@ -31,7 +33,7 @@
   <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
   <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small><select id="sceneSel" hidden aria-label="Scene"></select></div>
   <div class="top-acts">
-    <span id="readChip" class="chip" hidden></span>
+    <span id="verChip" class="chip" hidden></span><span id="readChip" class="chip" hidden></span>
     <span class="tc" id="tc">0:00.0</span>
     <button id="bPlay" title="Play the animatic from the playhead (Space)">▶ Play</button>
     <button id="bFull" title="The camera full screen (F)">Full screen</button>
@@ -53,11 +55,15 @@
     </div>
     <div class="bd-side">
       <div class="cam-wrap"><div class="cam" id="cam"><canvas id="camCv" width="540" height="960"></canvas><span class="cam-lab" id="camLab">Camera</span></div></div>
-      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button></div>
+      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button><button id="bNote" title="Speak a note on this shot (N); Shift+N types one">Note</button></div>
       <div class="strip layers" id="layers" hidden></div>
       <div class="strip" id="strip"></div>
     </div>
   </div>
+</section>
+
+<section class="page" data-page="review">
+  <div class="rv"><div class="rv-main"><div class="cam rv-cam"><canvas id="revCv" width="1080" height="1920"></canvas></div></div><div class="rv-side" id="revSide"></div></div>
 </section>
 
 <section class="page" data-page="shots">
