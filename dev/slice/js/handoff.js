@@ -8,7 +8,7 @@ const RT=v=>({OTIO_SCHEMA:'RationalTime.1',rate:24,value:v}),TR=(a,d)=>({OTIO_SC
 const xesc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function driveRoot(){return(LS.get('driveRoot','G:/My Drive/Machine Poet/20 Titles')||'').replace(/\\/g,'/').replace(/\/$/,'')}
 const fileUrl=p=>'file:///'+encodeURI(p.replace(/^\/+/,'')).replace(/#/g,'%23');
-function handoffPlan(){const d=CUT.doc,T=T_(),id=d.titleId;
+function handoffPlan(){const d=CUT.doc,T=T_(),id=cutStem();
   return T.map(x=>{const a=fr(x.at),b=fr(x.end);return{x,n:x.n,a,b,dur:b-a,file:id+'_s'+pad2(x.n)+'_'+x.s.id.replace(/[^a-z0-9]/gi,'').slice(0,12)+'.mp4',name:'Shot '+x.n+(x.s.name?' · '+x.s.name:'')}})}
 function otioDoc(plan,dirRel){const d=CUT.doc,total=fr(cutEnd());
   const clips=plan.map(p=>({OTIO_SCHEMA:'Clip.1',name:p.name,source_range:TR(HANDLE,p.dur),media_reference:{OTIO_SCHEMA:'ExternalReference.1',target_url:'shots/'+p.file,available_range:TR(0,p.dur+2*HANDLE),metadata:{}},effects:[],markers:[],metadata:{lazarus:{shot:p.x.s.id,cue:p.x.s.cue,painting:p.x.s.painting,move:moveName(p.x.s),trans:p.x.s.trans}}}));
@@ -31,14 +31,14 @@ function edlDoc(plan){const d=CUT.doc;let s='TITLE: '+d.short.toUpperCase().slic
 async function handOffLong(progress){if(REND.on)return;const d=CUT.doc;if(!d||!T_().length)return toast('Nothing to hand off yet.');if(!F.titlesOk)return progress('Choose the Titles folder first: the hand-off is a folder of files.',true);
   REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');
   try{progress('Getting ready…');await mediabunny();const miss=await allPictures();await fontsReady();
-    if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(SH.def),true);const name='handoff_v'+CUT.ver,hd=await CUT.dir.getDirectoryHandle(name,{create:true}),sd=await hd.getDirectoryHandle('shots',{create:true});
+    if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(SH.def),true);const name='handoff'+(SH.si?'_s'+pad2(SH.si+1):'')+'_v'+CUT.ver,hd=await CUT.dir.getDirectoryHandle(name,{create:true}),sd=await hd.getDirectoryHandle('shots',{create:true});
     const plan=handoffPlan(),write=async(dir,n,data)=>{const fh=await dir.getFileHandle(n,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()};
     for(const p of plan){const e=await encode({from:p.x.at-HANDLE/24,to:p.x.at+(p.dur+HANDLE)/24,shot:p.x.s.id,bitrate:24e6,audio:false,progress,label:'Shot '+p.n+' of '+plan.length});await write(sd,p.file,e.blob)}
     const absDir=driveRoot()+'/'+cutDirPath(SH.def)+'/'+name;
-    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.otio',JSON.stringify(otioDoc(plan),null,2));
-    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.fcpxml',fcpxmlDoc(plan,absDir));
-    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.edl',edlDoc(plan));
-    await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Slice Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
+    await write(hd,cutStem()+'_cut_v'+CUT.ver+'.otio',JSON.stringify(otioDoc(plan),null,2));
+    await write(hd,cutStem()+'_cut_v'+CUT.ver+'.fcpxml',fcpxmlDoc(plan,absDir));
+    await write(hd,cutStem()+'_cut_v'+CUT.ver+'.edl',edlDoc(plan));
+    await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Slice Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
     cutChange(()=>{(d.renders||(d.renders=[])).push({file:name+'/',kind:'handoff',at:new Date().toISOString(),seconds:r3(cutEnd()),frames:plan.reduce((a,p)=>a+p.dur+2*HANDLE,0),bytes:0,shots:plan.length})},true);
     progress('Handed off: '+plan.length+' shots, a .fcpxml, an .otio and an .edl in the cut folder\'s '+name+'. Resolve: File > Import > Timeline.');
   }catch(e){progress(e.message==='stopped'?'Stopped.':'The hand-off didn\'t finish: '+(e.message||e),true)}
@@ -52,4 +52,4 @@ function captionFiles(){const ch=capChunks(),c=CUT.doc.captions,T=t=>{const ms=M
   const L=t=>{const cs=Math.round(t*100);return'['+pad2(Math.floor(cs/6000))+':'+pad2(Math.floor(cs/100)%60)+'.'+pad2(cs%100)+']'};
   const lrc='[ti:'+CUT.doc.short+']\n'+TM.lines.filter(l=>!l.sfx&&!l.note&&l.words.length).map(l=>L(l.words[0].at)+l.words.map(w=>'<'+L(w.at).slice(1,-1)+'>'+w.word).join(' ')).join('\n')+'\n';
   return{srt,vtt,lrc}}
-async function saveCaptionFiles(){const f=captionFiles(),base=today()+'_'+CUT.doc.titleId+'_cut-v'+CUT.ver;for(const [k,v] of Object.entries(f))await saveRender(base+'.'+k,new Blob([v],{type:'text/plain'}));toast('Saved the captions as '+base+'.srt, .vtt and .lrc in renders.',5000)}
+async function saveCaptionFiles(){const f=captionFiles(),base=today()+'_'+cutStem()+'_cut-v'+CUT.ver;for(const [k,v] of Object.entries(f))await saveRender(base+'.'+k,new Blob([v],{type:'text/plain'}));toast('Saved the captions as '+base+'.srt, .vtt and .lrc in renders.',5000)}

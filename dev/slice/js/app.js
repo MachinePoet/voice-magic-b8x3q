@@ -7,9 +7,9 @@ async function typeNote(){const t=PL.t;const txt=await askText('A note at '+fmt(
   cutChange(()=>{(CUT.doc.notes||(CUT.doc.notes=[])).push({id:uid(),shot:x?x.s.id:null,at:r3(t),text:txt.slice(0,800),by:'author',done:false,created:new Date().toISOString()})},true);toast('Note pinned at '+fmt(t)+'.',3000)}
 
 /* opening a short: its board, its read and words, its art, its mix, and its cut if there is one */
-async function openShort(id){
+async function openShort(id,si){
   stopPlay();if(CUT.dirty)await saveCut();const def=SH.list.find(d=>d.id===id)||SH.list[0];if(!def){CUT.doc=null;renderCut();return}
-  SH.def=def;SH.scenes=parseScript(def.body);SH.si=0;LS.set('short',def.id);$('#shortSel').value=def.id;$('#pgSub').textContent=def.title;
+  SH.def=def;SH.scenes=parseScript(def.body);SH.si=clamp(+si||0,0,Math.max(0,SH.scenes.length-1));sceneUi();LS.set('short',def.id);$('#shortSel').value=def.id;$('#pgSub').textContent=def.title;
   PL.t=0;ART.bmp.clear();ART.ready.clear();ART.thumbs.clear();BBOX.clear();VID.clear();PROP.cur=null;showProposal();
   await scanArt(true);VIDLIST=ART.items.filter(i=>isVid(i.path));await scanVids();
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
@@ -17,6 +17,7 @@ async function openShort(id){
   const had=await loadCut();
   if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
+function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
 async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}
 /* the board moved on since the cut was made from it: bring its shots in, keep everything the cut added */
@@ -37,19 +38,19 @@ function renderReview(){const el=$('#rvBox');if(!el)return;const d=CUT.doc;if(!d
     '<div class="row"><span class="chip '+(fix?'warn':look?'est':'ok')+'">'+(fix?fix+' to fix':look?look+' to look at':'Passes the house check')+'</span><span class="chip'+(open?' warn':'')+'">'+(notes.length?open+' open note'+(open===1?'':'s')+' of '+notes.length:'No notes')+'</span><span class="chip'+(d.status==='approved'?' ok':'')+'">'+({draft:'Draft','for-author':'For the author',approved:'Approved'})[d.status]+(d.approved&&d.approved.at?' · '+new Date(d.approved.at).toLocaleDateString():'')+'</span></div></div>'+
     '<div class="panel"><h2>Render</h2><p class="lede">The film, drawn frame by frame at full size and encoded in Chrome. Keep this tab in front while it works.</p>'+
     '<div class="row"><button id="rvPub" class="primary">Render the film (1080 × 1920)</button><button id="rvRev">Quick review copy (half size)</button><button id="rvStill">Still of this frame</button><button id="rvStop" hidden>Stop</button></div>'+
-    '<div class="row" style="margin-top:10px"><button id="rvSq" title="1080 × 1080, the middle of the picture, for feeds">Square version</button><button id="rvWide" title="1920 × 1080, the picture in the middle with itself blurred behind, for YouTube">Wide version</button><button id="rvCap" title="SRT and WebVTT for the platforms, LRC for the lyrics">Caption files</button><button id="rvLong" title="Each shot rendered with handles, plus timelines for DaVinci Resolve (FCPXML, OTIO, EDL)">Hand off to Resolve</button></div><p id="rvOut" class="hint'+(RV.bad?' lbad':'')+'" style="margin-top:12px">'+esc(RV.msg)+'</p>'+
+    '<div class="row" style="margin-top:10px"><button id="rvSq" title="1080 × 1080, the middle of the picture, for feeds">Square version</button><button id="rvWide" title="1920 × 1080, the picture in the middle with itself blurred behind, for YouTube">Wide version</button><button id="rvCap" title="SRT and WebVTT for the platforms, LRC for the lyrics">Caption files</button>'+(SH.scenes.length>1?'<button id="rvReel" title="Every scene\'s cut, one after another, as one film">The whole short ('+SH.scenes.length+' scenes)</button>':'')+'<button id="rvLong" title="Each shot rendered with handles, plus timelines for DaVinci Resolve (FCPXML, OTIO, EDL)">Hand off to Resolve</button></div><p id="rvOut" class="hint'+(RV.bad?' lbad':'')+'" style="margin-top:12px">'+esc(RV.msg)+'</p>'+
     ((d.renders||[]).length?'<table class="rt"><tr><th>File</th><th>Length</th><th>Size</th><th>When</th><th>Check</th></tr>'+d.renders.slice().reverse().map(r=>'<tr><td>'+esc(r.file)+'</td><td>'+fmt(r.seconds)+'</td><td>'+(r.bytes/1048576).toFixed(1)+' MB</td><td>'+new Date(r.at).toLocaleString([],{dateStyle:'short',timeStyle:'short'})+'</td><td>'+(r.qcFix?r.qcFix+' to fix':'clean')+(r.dark&&r.dark.length?' · '+r.dark.length+' dark':'')+'</td></tr>').join('')+'</table>':'')+'</div>'+
     '<div class="panel"><h2>Notes</h2>'+(notes.length?'<ul class="nl">'+notes.map((n,i)=>'<li class="'+(n.done?'done':'')+'"><label><input type="checkbox" data-nd="'+i+'"'+(n.done?' checked':'')+'> <button class="linkish" data-nt="'+i+'">'+fmt(n.at)+'</button> '+esc(n.text||'voice note')+'</label>'+(n.reply?'<div class="reply">'+esc(n.replyBy||'')+': '+esc(n.reply)+'</div>':'')+'</li>').join('')+'</ul>':'<p class="hint">No notes yet. N on the Cut page pins one at the playhead.</p>')+'</div>'+
     '<div class="panel"><h2>Approval</h2><p class="lede">Approving locks this version: the next change starts the next one. Nothing goes to the Screening Room that isn\'t finished.</p><div class="row">'+
     (d.status!=='approved'?'<button id="rvFor">Mark for the author</button><button id="rvOk" class="primary">Approve v'+CUT.ver+'</button>':'<span class="ok">Approved'+(d.approved&&d.approved.words?': "'+esc(d.approved.words)+'"':'')+'</span>')+'</div></div>';
-  $('#rvPub').onclick=()=>doRender('publish');$('#rvRev').onclick=()=>doRender('review');$('#rvSq').onclick=()=>doRender('square');$('#rvWide').onclick=()=>doRender('wide');$('#rvCap').onclick=()=>saveCaptionFiles();$('#rvLong').onclick=()=>doRender('handoff');$('#rvStill').onclick=()=>saveStill(PL.t);$('#rvStop').onclick=()=>{REND.stop=true};
+  $('#rvPub').onclick=()=>doRender('publish');$('#rvRev').onclick=()=>doRender('review');$('#rvSq').onclick=()=>doRender('square');$('#rvWide').onclick=()=>doRender('wide');$('#rvCap').onclick=()=>saveCaptionFiles();$('#rvLong').onclick=()=>doRender('handoff');{const rr=$('#rvReel');if(rr)rr.onclick=()=>doRender('reel')}$('#rvStill').onclick=()=>saveStill(PL.t);$('#rvStop').onclick=()=>{REND.stop=true};
   el.querySelectorAll('[data-nd]').forEach(b=>b.onchange=()=>cutChange(()=>{d.notes[+b.dataset.nd].done=b.checked},true));
   el.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{go('cut');seek(d.notes[+b.dataset.nt].at+0.001)});
   const f=$('#rvFor');if(f)f.onclick=()=>cutChange(()=>{d.status='for-author'},true);
   const ok=$('#rvOk');if(ok)ok.onclick=async()=>{const w=await askText('Approve cut v'+CUT.ver,'Your words go in the file with the date. Leave it blank to approve without words.');cutChange(()=>{d.status='approved';d.approved={at:new Date().toISOString(),words:w||''}});saveCut()}}
 async function doRender(kind){const out=v=>{RV.msg=v;const o=$('#rvOut');if(o)o.textContent=v},bad=(v,b)=>{RV.bad=!!b;out(v);const o=$('#rvOut');if(o)o.classList.toggle('lbad',!!b)};
   runQC();const fix=QC.last.items.filter(i=>i.level==='fix');if(fix.length&&kind!=='review'&&!await ask('The check has '+fix.length+' thing'+(fix.length>1?'s':'')+' to fix','First: '+fix[0].text+' Render anyway?','Render anyway'))return;
-  $('#rvStop').hidden=false;RV.bad=false;if(kind==='handoff')await handOffLong(bad);else await renderFilm(kind,bad);const s=$('#rvStop');if(s)s.hidden=true;renderReview()}
+  $('#rvStop').hidden=false;RV.bad=false;if(kind==='handoff')await handOffLong(bad);else if(kind==='reel')await renderReel(bad);else await renderFilm(kind,bad);const s=$('#rvStop');if(s)s.hidden=true;renderReview()}
 
 /* keys */
 const KEYS=[['Playing',[['Space','Play / stop'],['K','Stop'],['J  L','Back / ahead a second'],['← →','A frame'],['Shift ← →','A second'],['Home End','Start / end'],['F','Full screen']]],
@@ -70,7 +71,7 @@ function full(){const b=$('#pvBox');if(document.fullscreenElement){document.exit
 document.addEventListener('fullscreenchange',()=>{const cv=pvCanvas(),fs=!!document.fullscreenElement;cv.width=fs?1080:PVW||540;cv.height=fs?1920:(PVW||540)*16/9;pvDraw()});
 
 /* the Lazarus switcher */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+(SH.si?'&scene='+(SH.si+1):''):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='slice'){m.hidden=true;return}if(CUT.dirty)await saveCut();location.href=appUrl(a.dataset.app)})}
@@ -88,7 +89,7 @@ async function boot(){
   applyTheme();await idbOpen();$('#bTheme').onclick=()=>{cycleTheme();drawWave();pvDraw()};switcherInit();
   $$('#nav [data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));$('#bKeys').onclick=keysSheet;$('#keysX').onclick=()=>$('#keys').hidden=true;$('#bMenu').onclick=()=>document.body.classList.toggle('nav-open');
   $('#bPlay').onclick=()=>play();$('#bStart').onclick=()=>seek(0);$('#bBack').onclick=()=>step(-1);$('#bFwd').onclick=()=>step(1);$('#bSafe').onclick=()=>{PL.safe=!PL.safe;$('#bSafe').classList.toggle('on',PL.safe);pvDraw()};$('#bFull').onclick=full;$('#bStill').onclick=()=>saveStill(PL.t);
-  $('#bFromPaint').onclick=startFromPaintings;$('#shortSel').onchange=e=>openShort(e.target.value);
+  $('#bFromPaint').onclick=startFromPaintings;$('#shortSel').onchange=e=>openShort(e.target.value);$('#sceneSel').onchange=e=>openShort(SH.def.id,+e.target.value);
   {const dr=$('#driveRoot');dr.value=driveRoot();dr.onchange=()=>{LS.set('driveRoot',dr.value.trim());toast('Saved.',1200)}}
   const pv=$('#pvSize');pv.value=LS.get('pvw',540);pv.onchange=()=>{LS.set('pvw',+pv.value);PVW=+pv.value;const cv=pvCanvas();cv.width=PVW;cv.height=PVW*16/9;pvDraw()};PVW=+pv.value;{const cv=pvCanvas();cv.width=PVW;cv.height=PVW*16/9}
   pvInit();tlInit();document.addEventListener('keydown',onKey);addEventListener('resize',()=>{if(CUT.doc)renderTl()});
@@ -99,7 +100,7 @@ async function moreTitles(){if(!F.titlesOk)return;try{for await(const [n,h] of F
     let ok=false;for await(const [m,x] of h.entries()){if((x.kind==='directory'&&(m==='board'||m==='cut'))||(x.kind==='file'&&/_lyrics\.json$/i.test(m))){ok=true;break}}
     if(ok)SH.list.push({id:n,titleId:n,title:n.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),note:'',group:'',order:999,status:'',body:''})}}catch(e){}}
 async function boot2(){await loadShorts();await moreTitles();shortsSelect();const q=new URLSearchParams(location.search).get('short'),want=q||LS.get('short',null);
-  if(SH.list.length)await openShort(SH.list.some(d=>d.id===want)?want:SH.list[0].id);else{CUT.doc=null;renderCut()}
+  if(SH.list.length)await openShort(SH.list.some(d=>d.id===want)?want:SH.list[0].id,(+new URLSearchParams(location.search).get('scene')||1)-1);else{CUT.doc=null;renderCut()}
   cutSavedUi()}
 window.LZS={CUT,SND,PL,QC,PROP,T_,drawFrame,renderFilm,runQC,fxTime,cutEnd,openShort,select,addFx,addText,seek,play,stopPlay,cutChange,keepProposal,checkProposals,normCut,syncBoard,saveCut,TM,ART};
 boot();

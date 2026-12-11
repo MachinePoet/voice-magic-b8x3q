@@ -54,3 +54,23 @@ function keyedFrame(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.l
   if(!s.keys||!s.keys.length)return lerpFrame(s.start,s.end,e);
   const pts=[{k:0,f:s.start}];for(const key of s.keys){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);const kk=x.len>0?clamp((kt-x.at)/x.len,0.001,0.999):0.5;pts.push({k:(EASE[s.ease||'smooth']||EASE.smooth)(kk),f:{x:key.x,y:key.y,w:key.w,h:key.w/AR}})}
   pts.push({k:1,f:s.end});pts.sort((a,b)=>a.k-b.k);let i=0;while(i<pts.length-2&&e>pts[i+1].k)i++;const A=pts[i],B=pts[i+1],u=B.k>A.k?(e-A.k)/(B.k-A.k):0;return lerpFrame(A.f,B.f,clamp(u,0,1))}
+
+/* Pins (After Effects' puppet pins, simply): pins sit on the layer at rest; a warp key moves some of them on a word,
+   and the picture bends to follow, a 12 x 12 mesh pulled toward each pin by closeness. Pins that don't move hold
+   their part of the picture still. pins = [{id, x, y}] (painting pixels); warp = [{cue, d: {pinId: [dx, dy]}}]. */
+function warpAt(l,t){const K=l.warp;if(!K||!K.length||!l.pins||!l.pins.length)return null;const pts=K.map(k=>({t:cueTime(k.cue).t,d:k.d||{}})).sort((a,b)=>a.t-b.t);
+  let a={t:pts[0].t-0.4,d:{}},b=null;for(const p of pts){if(p.t<=t)a=p;else{b=p;break}}
+  const mix=(A,B,u)=>{const o={};for(const p of l.pins){const x=A[p.id]||[0,0],y=B[p.id]||[0,0];o[p.id]=[x[0]+(y[0]-x[0])*u,x[1]+(y[1]-x[1])*u]}return o};
+  if(!b)return mix(a.d,a.d,0);const lead=Math.min(0.5,b.t-a.t);if(t<b.t-lead)return mix(a.d,a.d,0);return mix(a.d,b.d,EASE.smooth((t-(b.t-lead))/lead))}
+function warpMoves(D){for(const k in D)if(Math.abs(D[k][0])+Math.abs(D[k][1])>0.3)return true;return false}
+function warpPoint(l,D,x,y){let sx=0,sy=0,sw=0;for(const p of l.pins){const d=D[p.id]||[0,0],dd=(x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);if(dd<1)return[x+d[0],y+d[1]];const w=1/(dd*dd);sx+=w*d[0];sy+=w*d[1];sw+=w}return[x+sx/sw,y+sy/sw]}
+function drawWarped(g,img,l,D,bb,pw,ph){const N=12,iw=dimW(img),ih=dimH(img),kx=iw/pw,ky=ih/ph,m=Math.max(bb.w,bb.h)*0.12,x0=Math.max(0,bb.x-m),y0=Math.max(0,bb.y-m),x1=Math.min(pw,bb.x+bb.w+m),y1=Math.min(ph,bb.y+bb.h+m);
+  const V=[];for(let j=0;j<=N;j++){V[j]=[];for(let i=0;i<=N;i++){const x=x0+(x1-x0)*i/N,y=y0+(y1-y0)*j/N;V[j][i]={s:[x,y],d:warpPoint(l,D,x,y)}}}
+  const tri=(a,b,c)=>{const [s0,s1,s2]=[a.s,b.s,c.s],[d0,d1,d2]=[a.d,b.d,c.d];const den=(s0[0]*(s1[1]-s2[1])+s1[0]*(s2[1]-s0[1])+s2[0]*(s0[1]-s1[1]));if(!den)return;
+    const A=(d0[0]*(s1[1]-s2[1])+d1[0]*(s2[1]-s0[1])+d2[0]*(s0[1]-s1[1]))/den,C=(d0[0]*(s2[0]-s1[0])+d1[0]*(s0[0]-s2[0])+d2[0]*(s1[0]-s0[0]))/den,E=(d0[0]*(s1[0]*s2[1]-s2[0]*s1[1])+d1[0]*(s2[0]*s0[1]-s0[0]*s2[1])+d2[0]*(s0[0]*s1[1]-s1[0]*s0[1]))/den;
+    const B=(d0[1]*(s1[1]-s2[1])+d1[1]*(s2[1]-s0[1])+d2[1]*(s0[1]-s1[1]))/den,D_=(d0[1]*(s2[0]-s1[0])+d1[1]*(s0[0]-s2[0])+d2[1]*(s1[0]-s0[0]))/den,F_=(d0[1]*(s1[0]*s2[1]-s2[0]*s1[1])+d1[1]*(s2[0]*s0[1]-s0[0]*s2[1])+d2[1]*(s0[0]*s1[1]-s1[0]*s0[1]))/den;
+    const cx=(d0[0]+d1[0]+d2[0])/3,cy=(d0[1]+d1[1]+d2[1])/3,gr=p=>[p[0]+(p[0]-cx)*0.02+Math.sign(p[0]-cx)*0.6,p[1]+(p[1]-cy)*0.02+Math.sign(p[1]-cy)*0.6];
+    g.save();g.beginPath();const q0=gr(d0),q1=gr(d1),q2=gr(d2);g.moveTo(q0[0],q0[1]);g.lineTo(q1[0],q1[1]);g.lineTo(q2[0],q2[1]);g.closePath();g.clip();g.transform(A,B,C,D_,E,F_);g.drawImage(img,0,0,iw,ih,0,0,pw,ph);g.restore()};
+  // the picture outside the mesh is drawn as it is; inside, cell by cell
+  g.save();g.beginPath();g.rect(0,0,pw,ph);g.rect(x0,y0,x1-x0,y1-y0);g.clip('evenodd');g.drawImage(img,0,0,iw,ih,0,0,pw,ph);g.restore();
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=V[j][i],b=V[j][i+1],c=V[j+1][i],d=V[j+1][i+1];tri(a,b,d);tri(a,d,c)}}

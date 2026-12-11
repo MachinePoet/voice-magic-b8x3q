@@ -63,6 +63,8 @@ function cutTouched(soft){CUT.rev++;CUT.doc.updatedAt=new Date().toISOString();C
 function cutUndo(){if(!CUT.undo.length)return toast('Nothing to undo.');CUT.redo.push(cutSnap());CUT.doc=JSON.parse(CUT.undo.pop());cutTouched();toast('Undone.',1500)}
 function cutRedo(){if(!CUT.redo.length)return;CUT.undo.push(cutSnap());CUT.doc=JSON.parse(CUT.redo.pop());cutTouched();toast('Redone.',1500)}
 function cutBumpIfApproved(){if(CUT.doc&&CUT.doc.status==='approved'){CUT.ver++;CUT.doc.version=CUT.ver;CUT.doc.status='draft';CUT.doc.approved=null;CUT.file='';toast('The approved cut stays as it was. This edit starts v'+CUT.ver+'.',5000)}}
+/* a short's scenes each get their own cut: scene 1 is <short>_cut_vN, scene 2 is <short>_s02_cut_vN */
+const cutStem=()=>SH.def.titleId+(SH.si>0?'_s'+pad2(SH.si+1):'');
 const cutDirPath=def=>isTest(def)?'cut-tests/'+def.titleId:def.titleId+'/cut';
 function cutFileObj(){
   const d=JSON.parse(cutSnap()),T=T_();
@@ -76,10 +78,10 @@ function cutFileObj(){
   return d}
 async function saveCut(){
   if(!CUT.doc||CUT.saving)return;const def=SH.def;
-  if(!F.titlesOk){try{await idbPut('meta','cut:'+def.id,cutSnap())}catch(e){}CUT.dirty=false;cutSavedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
+  if(!F.titlesOk){try{await idbPut('meta','cut:'+def.id+(SH.si?':'+SH.si:''),cutSnap())}catch(e){}CUT.dirty=false;cutSavedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
   CUT.saving=true;
   try{if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(def),true);
-    const name=def.titleId+'_cut_v'+CUT.ver+'.cut.json',fh=await CUT.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(cutFileObj(),null,2));await w.close();
+    const name=cutStem()+'_cut_v'+CUT.ver+'.cut.json',fh=await CUT.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(cutFileObj(),null,2));await w.close();
     CUT.file=name;CUT.known=(await fh.getFile()).lastModified;CUT.dirty=false;CUT.savedAt=Date.now();cutSavedUi();await writeCutGuide();
   }catch(e){cutSavedUi('Couldn\'t save: '+(e.message||e))}
   finally{CUT.saving=false}
@@ -88,10 +90,10 @@ function cutSavedUi(msg){const s=$('#saved');if(!s)return;if(msg){s.textContent=
   s.className='saved grow';s.textContent=!CUT.doc?'':CUT.dirty?'Saving…':CUT.savedAt?'Saved '+new Date(CUT.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Saved'}
 async function loadCut(){
   const def=SH.def;CUT.doc=null;CUT.dir=null;CUT.file='';CUT.ver=1;CUT.undo=[];CUT.redo=[];CUT.known=0;CUT.rev++;
-  if(F.titlesOk){try{CUT.dir=await dirAt(F.titles,cutDirPath(def));let best=null;const re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut_v(\\d+)\\.cut\\.json$');
+  if(F.titlesOk){try{CUT.dir=await dirAt(F.titles,cutDirPath(def));let best=null;const re=new RegExp('^'+cutStem().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut_v(\\d+)\\.cut\\.json$');
       for await(const [name,h] of CUT.dir.entries()){const m=h.kind==='file'&&name.match(re);if(m&&(!best||+m[1]>best.v))best={v:+m[1],h,name}}
       if(best){const f=await best.h.getFile();CUT.doc=normCut(JSON.parse(await f.text()));CUT.ver=best.v;CUT.file=best.name;CUT.known=f.lastModified}}catch(e){CUT.dir=null}}
-  if(!CUT.doc){const saved=await idbGet('meta','cut:'+def.id);if(saved){try{CUT.doc=normCut(JSON.parse(saved))}catch(e){}}}
+  if(!CUT.doc){const saved=await idbGet('meta','cut:'+def.id+(SH.si?':'+SH.si:''));if(saved){try{CUT.doc=normCut(JSON.parse(saved))}catch(e){}}}
   return!!CUT.doc}
 /* reading a cut from anyone (an agent's proposal included): unknown fields go, bad values fall back, and every problem is reported */
 function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.push({path:'format',code:'bad_format',msg:'format must be "lazarus-cut/1"'});return null}
@@ -105,7 +107,9 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
     if(s.painting&&ART.items.length&&!ART.byPath.has(String(s.painting).replace(/\\/g,'/')))errs.push({path:p+'.painting',code:'no_file',msg:'no picture at '+s.painting+' in the short\'s folder'});
     d.shots.push({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:EASE[s.ease]?s.ease:'smooth',cue:cue(s.cue||{line:1,word:1},p+'.cue')||{line:1,word:1,offset:0},
       plate:typeof s.plate==='string'?s.plate:null,layers:(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&l.file).map(l=>({file:String(l.file),depth:clamp(num(l.depth,4),0,10),life:['none','breath','sway','idle'].includes(l.life)?l.life:'none',move:l.move&&typeof l.move==='object'?{dx:num(l.move.dx,0),dy:num(l.move.dy,0),scale:num(l.move.scale,1)}:null,blink:typeof l.blink==='string'?l.blink:null,talk:l.talk&&(l.talk.file||l.talk.mouths)?{file:l.talk.file?String(l.talk.file):null,on:!!l.talk.on,mouths:l.talk.mouths&&typeof l.talk.mouths==='object'?Object.fromEntries(Object.entries(l.talk.mouths).filter(([k,v])=>MOUTHS.includes(k)&&typeof v==='string')):null,who:typeof l.talk.who==='string'?l.talk.who:null}:null,
-        keys:Array.isArray(l.keys)?l.keys.filter(k=>k&&k.cue).map((k,j)=>({cue:cue(k.cue,p+'.layers.keys['+j+'].cue')||{line:1,word:1,offset:0},rot:clamp(num(k.rot,0),-180,180),dx:num(k.dx,0),dy:num(k.dy,0),scale:clamp(num(k.scale,1),0.2,5),eyes:k.eyes==='shut'?'shut':undefined})):[],pivot:l.pivot&&isFinite(+l.pivot.x)&&isFinite(+l.pivot.y)?{x:+l.pivot.x,y:+l.pivot.y}:null})),
+        keys:Array.isArray(l.keys)?l.keys.filter(k=>k&&k.cue).map((k,j)=>({cue:cue(k.cue,p+'.layers.keys['+j+'].cue')||{line:1,word:1,offset:0},rot:clamp(num(k.rot,0),-180,180),dx:num(k.dx,0),dy:num(k.dy,0),scale:clamp(num(k.scale,1),0.2,5),eyes:k.eyes==='shut'?'shut':undefined})):[],pivot:l.pivot&&isFinite(+l.pivot.x)&&isFinite(+l.pivot.y)?{x:+l.pivot.x,y:+l.pivot.y}:null,
+        amt:l.amt==null?1:clamp(num(l.amt,1),0,3),pins:Array.isArray(l.pins)?l.pins.filter(q=>q&&isFinite(+q.x)&&isFinite(+q.y)).slice(0,24).map(q=>({id:typeof q.id==='string'&&q.id?q.id.slice(0,20):uid(),x:r3(+q.x),y:r3(+q.y)})):[],
+        warp:Array.isArray(l.warp)?l.warp.filter(k=>k&&k.cue&&k.d&&typeof k.d==='object').map((k,j)=>({cue:cue(k.cue,p+'.layers.warp['+j+'].cue')||{line:1,word:1,offset:0},d:Object.fromEntries(Object.entries(k.d).filter(([a,v])=>Array.isArray(v)&&v.length===2).map(([a,v])=>[a,[r3(+v[0]||0),r3(+v[1]||0)]]))})):[]})),
       name:typeof s.name==='string'?s.name.slice(0,60):'',autoName:s.autoName!==false,hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):'',trans:['cut','flash','dip','whip'].includes(s.trans)?s.trans:'cut',keys:Array.isArray(s.keys)?s.keys.filter(k=>k&&(k.cue||isFinite(+k.at))&&num(k.w,0)>0).map((k,j)=>({cue:k.cue?cue(k.cue,p+'.keys['+j+'].cue'):null,at:num(k.at,0),x:r3(num(k.x,0)),y:r3(num(k.y,0)),w:r3(num(k.w,100))})):[],vin:num(s.vin,0),why:typeof s.why==='string'?s.why.slice(0,300):undefined})});
   if(!d.shots.length)errs.push({path:'shots',code:'no_shots',msg:'a cut needs at least one shot'});
   (Array.isArray(o.fx)?o.fx:[]).forEach((f,i)=>{const p='fx['+i+']';if(!f||!FX_DEF[f.type]){errs.push({path:p+'.type',code:'bad_type',msg:'type must be one of '+Object.keys(FX_DEF).join(', ')});return}
@@ -134,8 +138,9 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
 
 - **shots**: the board's shots (same fields as the board: painting, start and end frames in painting pixels, 9:16, ease, cue, plate, layers). A shot runs until the next one starts.
   - **trans**: how the shot comes in: cut, flash (a white flash on the cut), dip (through black) or whip (a fast blur pan).
-  - Each layer may have **life**: none, breath, sway or idle (breath and sway at uneven rates, so it never visibly repeats); **blink**: a picture of the same layer with its eyes shut (\`<layer>-blink.png\`), shown for 3 frames every 2 to 6 seconds; **talk**: {on, mouths, file, who}: the painted mouths (\`<layer>-mouth-A.png\` to \`-mouth-H.png\` and \`-mouth-X.png\`, the Rhubarb set: A closed M B P, B teeth together, C open, D wide, E round, F puckered OO W, G F V, H L, X rest), timed to the words of the read; with only \`<layer>-mouth.png\` the mouth just opens on the loud frames. **who** limits it to one speaker's lines.
+  - Each layer may have **life**: none, breath, sway or idle (breath and sway at uneven rates, so it never visibly repeats), with **amt** its size (1 as painted, 0.5 subtle, 2 big); **blink**: a picture of the same layer with its eyes shut (\`<layer>-blink.png\`), shown for 3 frames every 2 to 6 seconds; **talk**: {on, mouths, file, who}: the painted mouths (\`<layer>-mouth-A.png\` to \`-mouth-H.png\` and \`-mouth-X.png\`, the Rhubarb set: A closed M B P, B teeth together, C open, D wide, E round, F puckered OO W, G F V, H L, X rest), timed to the words of the read; with only \`<layer>-mouth.png\` the mouth just opens on the loud frames. **who** limits it to one speaker's lines.
   - **keys**: poses keyed on words: [{cue, rot (degrees), dx, dy (painting pixels), scale, eyes: 'shut'}], eased from one to the next, turning about **pivot** {x, y} (painting pixels; the layer's bottom centre if left out).
+  - **pins** [{id, x, y}] on the layer at rest and **warp** [{cue, d: {pinId: [dx, dy]}}]: puppet pins. On each warp key the named pins move by [dx, dy] painting pixels and the picture bends to follow; pins left out hold still. Pin the parts that stay (a body, a shoulder) and move the one that gestures (a paw, a tail).
   - A shot's **keys**: camera frames between start and end, [{cue, x, y, w}] in painting pixels; the camera passes through each.
 - **fx**: effects. Each: **type** (${CUT_FX.map(f=>f[0]).join(', ')}), **cue** (when it starts) or **shot** + **at** (seconds into that shot), **dur** in seconds (leave it out to run to the end of the shot), **until** (a cue where it ends), **amount** 0 to 1, **color** for flash and dip, **file**, **blend** (screen, multiply, normal), **box** {x, y, w} in output pixels and **reveal** (wipe: it writes on from the left, for a signature) for overlay. A file starting with / is read from the Titles folder itself, for pictures shared across shorts.
 - **texts**: every word on screen. GPT paints no words, so all lettering is here.

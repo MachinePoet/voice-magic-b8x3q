@@ -27,9 +27,9 @@ function camAt(x,t,W){
 
 /* life: breath and sway (and both, at uneven rates, so nothing visibly loops) */
 function lifeXform(g,l,t,bx,by,bw,bh){
-  const ax=bx+bw/2,ay=by+bh,seed=hash(l.file)%1000/1000;
-  if(l.life==='breath'||l.life==='idle'){const v=l.life==='idle'?0.009*Math.sin((t+seed*6)*2*Math.PI/3.5345)+0.004*Math.sin((t+seed*3)*2*Math.PI/6.5345):0.012*Math.sin(t*2*Math.PI/3.6);g.translate(ax,ay);g.scale(1+v*0.4,1+v);g.translate(-ax,-ay)}
-  if(l.life==='sway'||l.life==='idle'){const a=l.life==='idle'?0.006*Math.sin((t+seed*9)*2*Math.PI/4.7345)+0.003*Math.sin((t+seed*2)*2*Math.PI/15.5345):0.011*Math.sin(t*2*Math.PI/4.2);g.translate(ax,ay);g.rotate(a);g.translate(-ax,-ay)}}
+  const ax=bx+bw/2,ay=by+bh,seed=hash(l.file)%1000/1000,A=l.amt==null?1:l.amt;
+  if(l.life==='breath'||l.life==='idle'){const v=l.life==='idle'?0.009*Math.sin((t+seed*6)*2*Math.PI/3.5345)+0.004*Math.sin((t+seed*3)*2*Math.PI/6.5345):0.012*Math.sin(t*2*Math.PI/3.6);g.translate(ax,ay);g.scale(1+v*0.4*A,1+v*A);g.translate(-ax,-ay)}
+  if(l.life==='sway'||l.life==='idle'){const a=l.life==='idle'?0.006*Math.sin((t+seed*9)*2*Math.PI/4.7345)+0.003*Math.sin((t+seed*2)*2*Math.PI/15.5345):0.011*Math.sin(t*2*Math.PI/4.2);g.translate(ax,ay);g.rotate(a*A);g.translate(-ax,-ay)}}
 function blinkShut(l,t){if(!l.blink)return false;const r=rng(hash(l.file));let x=0.6+r()*1.6;while(x<=t+0.2){if(t>=x&&t<x+0.125)return true;x+=2+r()*4}return false}
 
 /* a picture the engine needs: paintings, plates and layers come from the art; videos are decoded on demand */
@@ -59,9 +59,9 @@ function drawShotAt(g,W,H,x,t,c,want){
     if(it.l){const l=it.l,bm=pic(l.file,want,local);if(!bm){ok=false;g.restore();continue}
       const bb=bboxOf(l.file,bm),bx=bb.x*pw/dimW(bm),by=bb.y*ph/dimH(bm),bw=bb.w*pw/dimW(bm),bh=bb.h*ph/dimH(bm);
       if(l.move){const dx=(l.move.dx||0)*e,dy=(l.move.dy||0)*e,ds=1+((l.move.scale||1)-1)*e,ax=bx+bw/2,ay=by+bh/2;g.translate(ax+dx,ay+dy);g.scale(ds,ds);g.translate(-ax,-ay)}
-      const pose=poseXform(g,l,t,bx,by,bw,bh);lifeXform(g,l,t,bx,by,bw,bh);g.drawImage(bm,0,0,pw,ph);
-      if(l.blink&&((pose&&pose.eyes==='shut')||blinkShut(l,t))){const b2=pic(l.blink,want);if(b2)g.drawImage(b2,0,0,pw,ph);else ok=false}
-      const mp=mouthFor(l,t);if(mp){const m=pic(mp,want);if(m)g.drawImage(m,0,0,pw,ph);else ok=false}}
+      const pose=poseXform(g,l,t,bx,by,bw,bh);lifeXform(g,l,t,bx,by,bw,bh);const W_=warpAt(l,t),wb=W_&&warpMoves(W_)?{x:bx,y:by,w:bw,h:bh}:null,put=im=>wb?drawWarped(g,im,l,W_,wb,pw,ph):g.drawImage(im,0,0,pw,ph);put(bm);
+      if(l.blink&&((pose&&pose.eyes==='shut')||blinkShut(l,t))){const b2=pic(l.blink,want);if(b2)put(b2);else ok=false}
+      const mp=mouthFor(l,t);if(mp){const m=pic(mp,want);if(m)put(m);else ok=false}}
     else drawText(g,it.tx,t,1);
     g.restore()}
   g.restore();return ok}

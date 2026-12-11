@@ -14,6 +14,7 @@ let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;p
 function pvOverlay(g,W,H){const s=W/1080;g.save();
   if(PL.safe){g.strokeStyle='rgba(255,210,63,.9)';g.setLineDash([8*s,6*s]);g.lineWidth=2*s;g.strokeRect(W*0.06,H*0.14,W*0.88,H*0.60);g.setLineDash([]);g.fillStyle='rgba(255,210,63,.9)';g.font='600 '+(22*s)+'px Archivo';g.fillText('safe area',W*0.06+6*s,H*0.14+26*s)}
   if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T_().find(y=>y.s.id===CUT.sel.id);if(x&&PL.t>=x.at&&PL.t<x.end){const tg=camTarget(x,PL.t,false);g.fillStyle='rgba(22,168,154,.92)';g.font='700 '+(22*s)+'px Archivo';const lab='Camera: '+(tg?tg.what==='key'?'this key':tg.what==='start'?'the start':'the end':'drag to add a key here')+' · drag to move, wheel to size';const tw=g.measureText(lab).width;g.fillRect(10*s,10*s,tw+20*s,34*s);g.fillStyle='#fff';g.fillText(lab,20*s,34*s)}}
+  for(const q of pinsOnScreen()){g.beginPath();g.arc(q.X,q.Y,7*Math.max(1,s*1.4),0,6.283);g.fillStyle=Math.abs(q.d[0])+Math.abs(q.d[1])>0.3?'#ffd23f':'#16a89a';g.fill();g.lineWidth=2;g.strokeStyle='#fff';g.stroke()}
   const sel=CUT.sel;if(sel.k==='text'){const x=CUT.doc&&CUT.doc.texts.find(y=>y.id===sel.id);if(x){const r=pvTextRect(x);if(r){g.strokeStyle='#5b93f5';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(r.x,r.y,r.w,r.h);g.setLineDash([]);g.fillStyle='#5b93f5';g.fillRect(r.x+r.w-7,r.y+r.h-7,14,14)}}}
   g.restore()}
 /* where a text's box sits on the preview (painting lettering goes through its shot's camera) */
@@ -28,15 +29,23 @@ function inPainting(f,s){const b=ART.ready.get(s.painting)||ART.ready.get(s.plat
 function camTarget(x,t,make){const s=x.s,k=x.len>0?(t-x.at)/x.len:0;if(k<0.03)return{f:s.start,what:'start'};if(k>0.97)return{f:s.end,what:'end'};
   for(const key of s.keys||[]){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);if(Math.abs(kt-t)<1.6/24)return{f:key,what:'key'}}
   if(!make)return null;const f=frameAt(x,t),key={cue:anchorAt(t,true),at:0,x:r3(f.x),y:r3(f.y),w:r3(f.w)};(s.keys||(s.keys=[])).push(key);return{f:key,what:'new key'}}
+/* a layer's painting pixels <-> the preview, through the camera and the layer's depth (pose and breath left out) */
+function layerSpace(x,l){const cv=pvCanvas(),t=clamp(PL.t,x.at,x.end-0.001),fd=depthFrame(frameAt(x,t),x.s.start,l.depth||0),k=cv.width/fd.w;return{to:(px,py)=>[(px-fd.x)*k,(py-fd.y)*k],from:(X,Y)=>[fd.x+X/k,fd.y+Y/k]}}
+function pinsOnScreen(){const out=[];if(CUT.sel.k!=='shot'||!CUT.doc)return out;const x=T_().find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return out;
+  (x.s.layers||[]).forEach((l,li)=>{if(!(l.pins||[]).length)return;const sp=layerSpace(x,l),D=warpAt(l,PL.t)||{};for(const p of l.pins){const d=D[p.id]||[0,0],[X,Y]=sp.to(p.x+d[0],p.y+d[1]);out.push({x,l,li,p,X,Y,d,sp})}});return out}
 function pvInit(){const cv=pvCanvas();let drag=null;
   cv.onpointerdown=e=>{if(PL.on||!CUT.doc)return;const {px,py}=pvPoint(e),T=T_();
     if(CUT.pick){const P=CUT.pick,x=T.find(y=>y.s.id===P.shot);CUT.pick=null;cv.style.cursor='';if(!x)return;const l=x.s.layers[P.li],t=clamp(PL.t,x.at,x.end-0.001),fd=depthFrame(frameAt(x,t),x.s.start,l.depth||0),k=cv.width/fd.w;
       cutChange(()=>{l.pivot={x:r3(fd.x+px/k),y:r3(fd.y+py/k)}},true);toast('Pivot set. Poses turn about that point.',3000);return}
+    if(CUT.pinMode){const P=CUT.pinMode,x=T.find(y=>y.s.id===P.shot);if(x&&PL.t>=x.at&&PL.t<x.end){const l=x.s.layers[P.li],[X,Y]=layerSpace(x,l).from(px,py);cutChange(()=>{(l.pins||(l.pins=[])).push({id:uid().slice(0,8),x:r3(X),y:r3(Y)})},true);toast('Pin '+l.pins.length+' set. Add more, or press Done; then drag a pin to bend the layer on the word under the playhead.',3500)}return}
+    {const hit=pinsOnScreen().find(q=>Math.hypot(q.X-px,q.Y-py)<16);if(hit){cv.setPointerCapture(e.pointerId);drag={pin:hit,px,py,undo:cutSnap(),cue:anchorAt(PL.t,false)};return}}
     if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T.find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside the selected shot to move its camera.');const undo=cutSnap(),tg=camTarget(x,PL.t,true);cv.setPointerCapture(e.pointerId);drag={cam:true,x,tg,px,py,f0:{x:tg.f.x,y:tg.f.y},undo};return}
     if(CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;
     const corner=px>r.x+r.w-14&&px<r.x+r.w+10&&py>r.y+r.h-14&&py<r.y+r.h+10,inside=px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;if(!corner&&!inside)return;
     cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,undo:cutSnap()}};
   cv.onpointermove=e=>{if(!drag)return;const {px,py}=pvPoint(e);
+    if(drag.pin){const q=drag.pin,[X,Y]=q.sp.from(px,py),l=q.l,cue=drag.cue;l.warp=l.warp||[];let k=l.warp.find(k=>k.cue.line===cue.line&&k.cue.word===cue.word&&!k.cue.offset);
+      if(!k){const D=warpAt(l,PL.t)||{};k={cue,d:{}};for(const p of l.pins)k.d[p.id]=(D[p.id]||[0,0]).map(r3);l.warp.push(k)}k.d[q.p.id]=[r3(X-q.p.x),r3(Y-q.p.y)];CUT.rev++;pvDraw();return}
     if(drag.cam){const f=drag.tg.f,sc=(f.w)/cv.width;f.x=r3(drag.f0.x-(px-drag.px)*sc);f.y=r3(drag.f0.y-(py-drag.py)*sc);inPainting(f,drag.x.s);CUT.rev++;pvDraw();return}
     const dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
     if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}CUT.rev++;pvDraw()};
@@ -126,12 +135,12 @@ function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||
    '<label class="cb"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose (the check lets it hold)</label>'+
    '<h4>Camera</h4><label class="cb"><input type="checkbox" id="iCam"'+(CUT.camEdit?' checked':'')+'> Move the camera on the picture</label><p class="hint">Drag the picture to pan, wheel to size, at the playhead: on the start, the end, a key, or a new key where it stands. '+((s.keys||[]).length?(s.keys.length+' key'+(s.keys.length>1?'s':'')+' in this shot.'):'No keys yet: the camera runs start to end.')+'</p>'+
    '<div class="row"><button id="iKey" title="Hold the camera\'s frame at this word; the move passes through it">Key the camera here</button>'+((s.keys||[]).length?'<button id="iKeyX">Remove the key here</button><button id="iKeysX">Clear the keys</button>':'')+'</div>'+
-   ((s.layers||[]).length?'<h4>Layers</h4>'+s.layers.map((l,i)=>'<div class="lyr"><b>'+esc(lname(l.file))+'</b>'+sel_('iLife'+i,[['none','Still'],['breath','Breathes'],['sway','Sways'],['idle','Alive (both, never repeats)']],l.life||'none')+
+   ((s.layers||[]).length?'<h4>Layers</h4>'+s.layers.map((l,i)=>'<div class="lyr"><b>'+esc(lname(l.file))+'</b>'+sel_('iLife'+i,[['none','Still'],['breath','Breathes'],['sway','Sways'],['idle','Alive (both, never repeats)']],l.life||'none')+(l.life&&l.life!=='none'?sel_('iAmt'+i,[[0.5,'subtly'],[1,'as painted'],[2,'big']],l.amt==null?1:l.amt):'')+
      '<label>Depth <input type="number" min="0" max="10" step="0.5" id="iDep'+i+'" value="'+(l.depth||0)+'"></label>'+
      '<label class="cb" title="'+(l.blink?esc(l.blink):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-blink.png')+'"><input type="checkbox" id="iBl'+i+'"'+(l.blink?' checked':'')+(!l.blink&&!blinkFile(l)?' disabled':'')+'> Blinks</label>'+
      '<label class="cb" title="'+(l.talk?esc(l.talk.mouths?Object.keys(l.talk.mouths).sort().join(' '):l.talk.file):'Needs '+esc(lname(l.file))+'-mouth-A.png to -mouth-X.png (or one -mouth.png)')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks'+(l.talk&&l.talk.mouths?' ('+Object.keys(l.talk.mouths).length+' mouths)':'')+'</label>'+
      (l.talk&&l.talk.on&&speakers().length>1?sel_('iWho'+i,[['','on every line'],...speakers().map(w=>[w,'on '+w+'\'s lines'])],l.talk.who||''):'')+
-     '<div class="pose"><span>Pose here'+((l.keys||[]).length?' · '+l.keys.length+' key'+(l.keys.length>1?'s':''):'')+'</span>'+poseFields(l,i)+'<button id="iPiv'+i+'" title="Click the picture where this layer turns: a neck, a shoulder, a wrist">Pivot</button>'+((l.keys||[]).length?'<button id="iPoseX'+i+'" title="Remove every pose on this layer">Clear</button>':'')+'</div></div>').join(''):
+     '<div class="pose"><span>Pose here'+((l.keys||[]).length?' · '+l.keys.length+' key'+(l.keys.length>1?'s':''):'')+'</span>'+poseFields(l,i)+'<button id="iPiv'+i+'" title="Click the picture where this layer turns: a neck, a shoulder, a wrist">Pivot</button>'+'<button id="iPin'+i+'" title="Puppet pins: click the picture to pin the parts that stay and the part that moves">'+(CUT.pinMode&&CUT.pinMode.li===i&&CUT.pinMode.shot===s.id?'Done pinning':'Pins'+((l.pins||[]).length?' ('+l.pins.length+')':''))+'</button>'+((l.pins||[]).length?'<button id="iPinX'+i+'" title="Remove the pins and their bends">No pins</button>':'')+((l.keys||[]).length?'<button id="iPoseX'+i+'" title="Remove every pose on this layer">Clear</button>':'')+'</div></div>').join(''):
      '<p class="hint">Flat painting: no plate or layers yet. When GPT paints them (<b>'+esc(parts(s.painting||'x.png').stem)+'_plate.png</b>, <b>_layer-name.png</b>, and <b>_layer-name-blink.png</b> for blinks) they come in on the board.</p>')+
    fld('Note','<input type="text" id="iNote" value="'+esc(s.note||'')+'">')+(s.why?'<p class="hint">Why: '+esc(s.why)+'</p>':'')+
    '<div class="row"><button id="iSplit" title="Split this shot at the word under the playhead (S)">Split here</button><button id="iDel" title="Remove this shot (Delete)">Remove</button></div>'}
@@ -202,11 +211,13 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('iKey','onclick',()=>{if(PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside this shot.');const undo=cutSnap();const tg=camTarget(x,PL.t,true);if(tg.what!=='new key')return toast('The camera already has a frame here: the '+tg.what+'.');CUT.undo.push(undo);CUT.redo=[];cutTouched();toast('Keyed the camera here. Tick "Move the camera on the picture" to reframe it.',4000)});
     on('iKeyX','onclick',()=>{const tg=camTarget(x,PL.t,false);if(!tg||tg.what!=='key')return toast('No key under the playhead.');cutChange(()=>{sh.keys=sh.keys.filter(k=>k!==tg.f)})});
     on('iKeysX','onclick',()=>cutChange(()=>{sh.keys=[]}));
-    (sh.layers||[]).forEach((l,i)=>{on('iWho'+i,'onchange',e=>cutChange(()=>{l.talk.who=e.target.value||null},true));
+    (sh.layers||[]).forEach((l,i)=>{on('iAmt'+i,'onchange',e=>cutChange(()=>{l.amt=+e.target.value},true));on('iWho'+i,'onchange',e=>cutChange(()=>{l.talk.who=e.target.value||null},true));
       for(const [id,k,f] of [['iPr','rot',v=>clamp(v,-180,180)],['iPx','dx',v=>v],['iPy','dy',v=>v],['iPs','scale',v=>clamp(v||1,0.2,5)]])on(id+i,'onchange',e=>setPose(l,{[k]:f(+e.target.value||0)}));
       on('iPe'+i,'onchange',e=>setPose(l,{eyes:e.target.checked?'shut':undefined}));
       on('iPiv'+i,'onclick',()=>{CUT.pick={shot:sh.id,li:i};pvCanvas().style.cursor='crosshair';toast('Click the picture where this layer turns.',3000)});
-      on('iPoseX'+i,'onclick',()=>cutChange(()=>{l.keys=[]},true))});
+      on('iPoseX'+i,'onclick',()=>cutChange(()=>{l.keys=[]},true));
+      on('iPin'+i,'onclick',()=>{if(CUT.pinMode&&CUT.pinMode.li===i&&CUT.pinMode.shot===sh.id){CUT.pinMode=null;pvCanvas().style.cursor=''}else{CUT.pinMode={shot:sh.id,li:i};CUT.camEdit=false;pvCanvas().style.cursor='crosshair';toast('Click the picture to set pins on '+lname(l.file)+'.',3000)}renderInsp();pvDraw()});
+      on('iPinX'+i,'onclick',()=>cutChange(()=>{l.pins=[];l.warp=[]},true))});
     on('iSplit','onclick',()=>splitCut(PL.t));on('iDel','onclick',()=>removeSel());return}
   if(s.k==='fx'){const f=d.fx.find(y=>y.id===s.id);if(!f)return;
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
