@@ -261,6 +261,10 @@ body.rendering .pv canvas{opacity:.4}
 .tl-beats i{position:absolute;top:12px;height:10px;width:0;border-left:1px solid var(--faint)}
 .tl-beats i.bar{top:4px;height:18px;border-left:2px solid var(--slice)}
 .tl-beats b{position:absolute;top:0;height:10px;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);border-top:2px solid color-mix(in srgb,var(--slice) 50%,transparent);overflow:hidden;white-space:nowrap;line-height:12px}
+.pose{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;padding:6px 0 0;font-size:12.5px}
+.pose>span{font-weight:700;color:var(--mute);min-width:100%}
+.pose input[type=number]{width:62px;min-height:30px}
+.pose button{min-height:30px;padding:0 10px;font-size:12.5px}
 
 </style>
 </head>
@@ -342,6 +346,11 @@ body.rendering .pv canvas{opacity:.4}
     <h2>Folders</h2>
     <p class="lede">Slice Magic shares these with Voice Magic and Board Room Magic. It reads the board, the art and the mix, and writes only into each short's <b>cut</b> folder.</p>
     <div id="fsRows"></div>
+  </div>
+  <div class="panel">
+    <h2>Drive on this computer</h2>
+    <p class="lede">Where the Titles folder sits on this PC. The hand-off to Resolve writes these paths into its timeline so Resolve finds the shots.</p>
+    <label class="fld" style="max-width:520px"><span>Titles folder</span><input type="text" id="driveRoot"></label>
   </div>
   <div class="panel">
     <h2>The preview</h2>
@@ -733,7 +742,7 @@ const parts=path=>{const i=path.lastIndexOf('/'),dir=i<0?'':path.slice(0,i+1),fi
 function partsOf(paint){ // its plate and layers, by the naming rule: <stem>_plate.png, <stem>_layer-<name>.png
   const {dir,stem}=parts(paint),pl=[],ly=[];
   for(const it of ART.items){if(it.path===paint)continue;const p=parts(it.path);if(p.dir!==dir)continue;const f=p.stem.toLowerCase(),s=stem.toLowerCase();
-    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if(f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))ly.push(it)}
+    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Slice Magic, not the board
   return{plate:pl[0]||null,layers:ly};
 }
 const lname=path=>{const s=parts(path).stem,m=s.match(/_layer[-_](.+)$/i);return m?m[1].replace(/[-_]+/g,' '):s};
@@ -809,7 +818,7 @@ function drawSide(){
   cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;BD.undo.push(LV.drag.undo);BD.redo=[];LV.drag=null;touched(true);renderLayers()};
 }
 
-function frameAt(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>0?clamp((t-x.at)/x.len,0,1):0;return lerpFrame(s.start,s.end,(EASE[s.ease||'smooth']||EASE.smooth)(k))}
+function frameAt(x,t){return keyedFrame(x,t)}
 
 /* ---------- Slice Magic: the cut ----------
    The cut is the board grown up: the same shots on the same words of the read, plus what makes it a film:
@@ -833,6 +842,8 @@ const CUT_FX=[
 const FX_DEF={shake:{dur:0.6,amount:0.6},punch:{dur:0.5,amount:0.5},flash:{dur:0.3,amount:0.85,color:'#ffffff'},dip:{dur:0.5,amount:1,color:'#000000'},
   glow:{dur:null,amount:0.5},rain:{dur:null,amount:0.5},snow:{dur:null,amount:0.5},dust:{dur:null,amount:0.5},embers:{dur:null,amount:0.5},fog:{dur:null,amount:0.4},
   leak:{dur:1.2,amount:0.6},chroma:{dur:0.4,amount:0.6},blur:{dur:0.6,amount:0.6},overlay:{dur:2,amount:1,blend:'screen'}};
+const LOUD=[[-14,'Phone apps and YouTube (-14 LUFS)',-1],[-16,'Apple and podcasts (-16 LUFS)',-1],[-23,'European broadcast, EBU R128 (-23 LUFS)',-1],[-24,'US broadcast, ATSC A/85 (-24 LKFS)',-2],[-27,'Netflix (-27 LKFS on dialogue)',-2]];
+const loudOf=()=>{const t=(CUT.doc&&CUT.doc.sound&&CUT.doc.sound.target)||-14;return LOUD.find(l=>l[0]===t)||LOUD[0]};
 const CAP_STYLES=[['bold','Bold','White, black edge, the word being said in gold'],['pop','Pop','Bold, and the word being said pops up'],['box','Box','White on a dark box'],['plain','Plain','White with a soft shadow']];
 const FONTS=[['Archivo','Clean'],['Caveat','Pen'],['Permanent Marker','Marker'],['Patrick Hand','Hand print'],['Special Elite','Typewriter'],['Bangers','Comic']];
 const CUT={doc:null,dir:null,ver:1,file:'',undo:[],redo:[],dirty:false,saving:false,savedAt:0,known:0,sel:{k:'shot',id:null},board:null,boardFile:'',rev:0};
@@ -851,9 +862,9 @@ function newCut(def,board){
 /* a layer's blink and mouth pictures, by the naming rule <layer>-blink.png, <layer>-mouth.png */
 function lifeParts(l){if(!l||!l.file)return l;const stem=l.file.replace(/\.(png|webp)$/i,'');
   if(l.blink===undefined){const b=ART.items.find(i=>/^(-|_)blink$/i.test(i.path.replace(/\.(png|webp)$/i,'').slice(stem.length))&&i.path.startsWith(stem));l.blink=b?b.path:null}
-  if(l.talk===undefined){const m=ART.items.find(i=>/^(-|_)mouth(-open)?$/i.test(i.path.replace(/\.(png|webp)$/i,'').slice(stem.length))&&i.path.startsWith(stem));l.talk=m?{file:m.path,on:false}:null}
+  if(l.talk===undefined||(l.talk&&!l.talk.mouths)){const m=ART.items.find(i=>/^(-|_)mouth(-open)?$/i.test(i.path.replace(/\.(png|webp)$/i,'').slice(stem.length))&&i.path.startsWith(stem)),ms=findMouths(stem);if(m||Object.keys(ms).length){l.talk={file:m?m.path:(ms.C||ms.D||Object.values(ms)[0]),on:l.talk?!!l.talk.on:false,mouths:Object.keys(ms).length?ms:null,who:l.talk&&l.talk.who||null}}else if(l.talk===undefined)l.talk=null}
   if(!l.life)l.life='none';return l}
-const isLifePart=p=>/[-_](blink|mouth(-open)?)\.(png|webp)$/i.test(p);
+const isLifePart=p=>/[-_](blink|mouth(-open)?|mouth[-_][A-HX])\.(png|webp)$/i.test(p);
 
 /* time */
 function cutEnd(){const d=CUT.doc;if(!d)return TM.end;if(d.length)return d.length;const s=SND.buf?SND.buf.duration+(d.sound?d.sound.startsAt||0:0):0;return r3(Math.max(TM.end,s))}
@@ -909,14 +920,15 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
   const num=(v,d)=>isFinite(+v)&&v!==null&&v!==''?+v:d,cue=(c,p)=>{if(!c)return null;if(typeof c!=='object'){errs.push({path:p,code:'bad_cue',msg:'cue must be {line, word, offset}'});return null}const L=lineOf(+c.line);if(!L)errs.push({path:p+'.line',code:'no_line',msg:'there is no line '+c.line+' in the read'});else if(c.word&&!L.words[c.word-1])errs.push({path:p+'.word',code:'no_word',msg:'line '+c.line+' has '+L.words.length+' words, not '+c.word});return{line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset,0)}};
   const fr=(f,p)=>f&&num(f.x,null)!=null&&num(f.y,null)!=null&&num(f.w,0)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:(errs.push({path:p,code:'bad_frame',msg:'a frame needs x, y and w (h follows from 9:16)'}),null);
   const d={format:'lazarus-cut/1',help:o.help||'',short:o.short||(SH.def&&SH.def.title)||'',shortId:o.shortId||(SH.def&&SH.def.id)||'',titleId:o.titleId||(SH.def&&SH.def.titleId)||'',version:num(o.version,1),status:['draft','for-author','approved'].includes(o.status)?o.status:'draft',approved:o.approved||null,
-    size:{w:OUT.w,h:OUT.h,fps:OUT.fps},from:o.from||{},sound:o.sound&&typeof o.sound==='object'&&o.sound.file?{file:String(o.sound.file),startsAt:num(o.sound.startsAt,0),gain:num(o.sound.gain,0)}:null,length:num(o.length,null)>0?num(o.length):null,
+    size:{w:OUT.w,h:OUT.h,fps:OUT.fps},from:o.from||{},sound:o.sound&&typeof o.sound==='object'&&o.sound.file?{file:String(o.sound.file),startsAt:num(o.sound.startsAt,0),gain:num(o.sound.gain,0),target:LOUD.some(l=>l[0]===+o.sound.target)?+o.sound.target:-14}:null,length:num(o.length,null)>0?num(o.length):null,
     shots:[],fx:[],texts:[],captions:{on:true,style:'bold',y:0.70,words:3,size:68,upper:false,skip:[]},finish:{exposure:0,contrast:0,saturation:0,warmth:0,grain:0.22,vignette:0.25},notes:Array.isArray(o.notes)?o.notes.filter(n=>n&&typeof n==='object'):[],
     renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},beats:o.beats&&Array.isArray(o.beats.beats)?normBeats(o.beats,o.beats.src||'file'):null,updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
   (Array.isArray(o.shots)?o.shots:[]).forEach((s,i)=>{const p='shots['+i+']';if(!s||typeof s!=='object')return;const st=fr(s.start,p+'.start');if(!st)return;const en=s.end?fr(s.end,p+'.end')||st:st;
     if(s.painting&&ART.items.length&&!ART.byPath.has(String(s.painting).replace(/\\/g,'/')))errs.push({path:p+'.painting',code:'no_file',msg:'no picture at '+s.painting+' in the short\'s folder'});
     d.shots.push({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:EASE[s.ease]?s.ease:'smooth',cue:cue(s.cue||{line:1,word:1},p+'.cue')||{line:1,word:1,offset:0},
-      plate:typeof s.plate==='string'?s.plate:null,layers:(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&l.file).map(l=>({file:String(l.file),depth:clamp(num(l.depth,4),0,10),life:['none','breath','sway','idle'].includes(l.life)?l.life:'none',move:l.move&&typeof l.move==='object'?{dx:num(l.move.dx,0),dy:num(l.move.dy,0),scale:num(l.move.scale,1)}:null,blink:typeof l.blink==='string'?l.blink:null,talk:l.talk&&l.talk.file?{file:String(l.talk.file),on:!!l.talk.on}:null})),
-      name:typeof s.name==='string'?s.name.slice(0,60):'',autoName:s.autoName!==false,hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):'',trans:['cut','flash','dip','whip'].includes(s.trans)?s.trans:'cut',vin:num(s.vin,0),why:typeof s.why==='string'?s.why.slice(0,300):undefined})});
+      plate:typeof s.plate==='string'?s.plate:null,layers:(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&l.file).map(l=>({file:String(l.file),depth:clamp(num(l.depth,4),0,10),life:['none','breath','sway','idle'].includes(l.life)?l.life:'none',move:l.move&&typeof l.move==='object'?{dx:num(l.move.dx,0),dy:num(l.move.dy,0),scale:num(l.move.scale,1)}:null,blink:typeof l.blink==='string'?l.blink:null,talk:l.talk&&(l.talk.file||l.talk.mouths)?{file:l.talk.file?String(l.talk.file):null,on:!!l.talk.on,mouths:l.talk.mouths&&typeof l.talk.mouths==='object'?Object.fromEntries(Object.entries(l.talk.mouths).filter(([k,v])=>MOUTHS.includes(k)&&typeof v==='string')):null,who:typeof l.talk.who==='string'?l.talk.who:null}:null,
+        keys:Array.isArray(l.keys)?l.keys.filter(k=>k&&k.cue).map((k,j)=>({cue:cue(k.cue,p+'.layers.keys['+j+'].cue')||{line:1,word:1,offset:0},rot:clamp(num(k.rot,0),-180,180),dx:num(k.dx,0),dy:num(k.dy,0),scale:clamp(num(k.scale,1),0.2,5),eyes:k.eyes==='shut'?'shut':undefined})):[],pivot:l.pivot&&isFinite(+l.pivot.x)&&isFinite(+l.pivot.y)?{x:+l.pivot.x,y:+l.pivot.y}:null})),
+      name:typeof s.name==='string'?s.name.slice(0,60):'',autoName:s.autoName!==false,hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):'',trans:['cut','flash','dip','whip'].includes(s.trans)?s.trans:'cut',keys:Array.isArray(s.keys)?s.keys.filter(k=>k&&(k.cue||isFinite(+k.at))&&num(k.w,0)>0).map((k,j)=>({cue:k.cue?cue(k.cue,p+'.keys['+j+'].cue'):null,at:num(k.at,0),x:r3(num(k.x,0)),y:r3(num(k.y,0)),w:r3(num(k.w,100))})):[],vin:num(s.vin,0),why:typeof s.why==='string'?s.why.slice(0,300):undefined})});
   if(!d.shots.length)errs.push({path:'shots',code:'no_shots',msg:'a cut needs at least one shot'});
   (Array.isArray(o.fx)?o.fx:[]).forEach((f,i)=>{const p='fx['+i+']';if(!f||!FX_DEF[f.type]){errs.push({path:p+'.type',code:'bad_type',msg:'type must be one of '+Object.keys(FX_DEF).join(', ')});return}
     d.fx.push({id:typeof f.id==='string'&&f.id?f.id.slice(0,40):uid(),type:f.type,cue:cue(f.cue,p+'.cue'),until:cue(f.until,p+'.until'),shot:typeof f.shot==='string'?f.shot:null,at:num(f.at,0),dur:f.dur==null?null:Math.max(0.04,num(f.dur,FX_DEF[f.type].dur||1)),amount:clamp(num(f.amount,FX_DEF[f.type].amount),0,1),color:typeof f.color==='string'?f.color:undefined,file:typeof f.file==='string'?f.file:undefined,blend:['screen','multiply','normal','lighter'].includes(f.blend)?f.blend:undefined,reveal:f.reveal==='wipe'?'wipe':undefined,box:f.box&&typeof f.box==='object'?{x:num(f.box.x,0),y:num(f.box.y,0),w:num(f.box.w,1080)}:undefined,why:typeof f.why==='string'?f.why.slice(0,300):undefined})});
@@ -925,7 +937,7 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
     d.texts.push({id:typeof x.id==='string'&&x.id?x.id.slice(0,40):uid(),text:x.text.slice(0,400),place,shot:typeof x.shot==='string'?x.shot:null,cue:cue(x.cue,p+'.cue'),until:cue(x.until,p+'.until'),at:num(x.at,0),dur:x.dur==null?null:Math.max(0.1,num(x.dur,2)),
       box:x.box&&typeof x.box==='object'?{x:num(x.box.x,0),y:num(x.box.y,0),w:Math.max(10,num(x.box.w,400)),h:Math.max(10,num(x.box.h,200)),rot:num(x.box.rot,0)}:(place==='painting'?{x:300,y:400,w:400,h:300,rot:0}:{x:90,y:300,w:900,h:300,rot:0}),
       font:FONTS.some(f=>f[0]===x.font)?x.font:(place==='painting'?'Caveat':'Archivo'),size:num(x.size,null),color:typeof x.color==='string'?x.color:(place==='painting'?'#1d1a16':'#ffffff'),align:['left','center','right'].includes(x.align)?x.align:'center',
-      reveal:['cut','fade','type','read'].includes(x.reveal)?x.reveal:'fade',depth:clamp(num(x.depth,0),0,10),edge:x.edge!=null?!!x.edge:place==='screen',why:typeof x.why==='string'?x.why.slice(0,300):undefined})});
+      reveal:['cut','fade','type','read','pop'].includes(x.reveal)?x.reveal:'fade',depth:clamp(num(x.depth,0),0,10),edge:x.edge!=null?!!x.edge:place==='screen',why:typeof x.why==='string'?x.why.slice(0,300):undefined})});
   if(o.captions&&typeof o.captions==='object'){const c=o.captions;d.captions={on:c.on!==false,style:CAP_STYLES.some(s=>s[0]===c.style)?c.style:'bold',y:clamp(num(c.y,0.7),0.1,0.9),words:clamp(Math.round(num(c.words,3)),1,8),size:clamp(num(c.size,68),24,160),upper:!!c.upper,skip:Array.isArray(c.skip)?c.skip.map(Number).filter(n=>n>0):[]}}
   if(o.finish&&typeof o.finish==='object'){const f=o.finish;d.finish={exposure:clamp(num(f.exposure,0),-1,1),contrast:clamp(num(f.contrast,0),-1,1),saturation:clamp(num(f.saturation,0),-1,1),warmth:clamp(num(f.warmth,0),-1,1),grain:clamp(num(f.grain,0.22),0,1),vignette:clamp(num(f.vignette,0.25),0,1)}}
   normCut.errs=errs;return d}
@@ -944,18 +956,20 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
 
 - **shots**: the board's shots (same fields as the board: painting, start and end frames in painting pixels, 9:16, ease, cue, plate, layers). A shot runs until the next one starts.
   - **trans**: how the shot comes in: cut, flash (a white flash on the cut), dip (through black) or whip (a fast blur pan).
-  - Each layer may have **life**: none, breath, sway or idle (breath and sway at uneven rates, so it never visibly repeats); **blink**: a picture of the same layer with its eyes shut (\`<layer>-blink.png\`), shown for 3 frames every 2 to 6 seconds; **talk**: {file, on}: a picture with the mouth open (\`<layer>-mouth.png\`), shown while the read is loud.
+  - Each layer may have **life**: none, breath, sway or idle (breath and sway at uneven rates, so it never visibly repeats); **blink**: a picture of the same layer with its eyes shut (\`<layer>-blink.png\`), shown for 3 frames every 2 to 6 seconds; **talk**: {on, mouths, file, who}: the painted mouths (\`<layer>-mouth-A.png\` to \`-mouth-H.png\` and \`-mouth-X.png\`, the Rhubarb set: A closed M B P, B teeth together, C open, D wide, E round, F puckered OO W, G F V, H L, X rest), timed to the words of the read; with only \`<layer>-mouth.png\` the mouth just opens on the loud frames. **who** limits it to one speaker's lines.
+  - **keys**: poses keyed on words: [{cue, rot (degrees), dx, dy (painting pixels), scale, eyes: 'shut'}], eased from one to the next, turning about **pivot** {x, y} (painting pixels; the layer's bottom centre if left out).
+  - A shot's **keys**: camera frames between start and end, [{cue, x, y, w}] in painting pixels; the camera passes through each.
 - **fx**: effects. Each: **type** (${CUT_FX.map(f=>f[0]).join(', ')}), **cue** (when it starts) or **shot** + **at** (seconds into that shot), **dur** in seconds (leave it out to run to the end of the shot), **until** (a cue where it ends), **amount** 0 to 1, **color** for flash and dip, **file**, **blend** (screen, multiply, normal), **box** {x, y, w} in output pixels and **reveal** (wipe: it writes on from the left, for a signature) for overlay. A file starting with / is read from the Titles folder itself, for pictures shared across shorts.
 - **texts**: every word on screen. GPT paints no words, so all lettering is here.
   - **place**: screen (in output pixels, 1080 by 1920) or painting (in the painting's pixels, on the shot named in **shot**, moving with the camera at **depth**).
   - **box** {x, y, w, h, rot}: where it sits. The words are fitted to the box unless **size** is set.
   - **font**: ${FONTS.map(f=>f[0]).join(', ')}. **color**, **align**, **edge** (a dark outline).
-  - **reveal**: cut, fade, type (letters appear), or read (each word appears as it's said; write the words as they're spoken).
+  - **reveal**: cut, fade, type (letters appear), read (each word appears as it's said; write the words as they're spoken) or pop (the same, each word landing big and settling: kinetic type).
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
 - **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
 - **lyrics**: for a music video with no read, \`<short>_lyrics.json\` in the short's folder (Suno's lyric alignment, or {lines:[{words:[{word, at, end}]}]}) gives the timeline its words: cues, captions and snapping then run on the song.
-- **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB.
+- **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB, target loudness (-14 phone apps and YouTube, -16, -23 EBU, -24 ATSC, -27 Netflix).
 - **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
 - **notes**: the author's notes, pinned to a moment (**at**). Answer one by putting the same note (same id) with **reply** and **done** in a proposal.
 
@@ -969,6 +983,63 @@ Don't edit the cut file. Write \`<short>_cut.from-<you>-vN.json\` beside it: the
 
 Every shot moves: nothing holds still for more than a second unless it's marked hold. Captions stay inside the safe area. The mix sits near -14 LUFS with peaks under -1 dB. No shot is shorter than half a second unless it's a flash cut.
 `;
+
+/* ---------- life: painted mouths on the read, poses keyed on words, and more than two camera keys ---------- */
+
+/* Mouths, the Preston Blair / Rhubarb set GPT paints in register with the layer:
+   A closed (M B P) · B teeth together (most consonants, EE) · C open (EH, AE) · D wide (AA) · E round (AO, ER)
+   F puckered (OO, OW, W) · G lip under teeth (F V) · H tongue up (L) · X at rest.
+   Named <layer>-mouth-A.png … <layer>-mouth-X.png. With only <layer>-mouth.png, the mouth just opens on the loud frames. */
+const MOUTHS=['A','B','C','D','E','F','G','H','X'];
+function g2v(word){const w=word.toLowerCase().replace(/[^a-z']/g,''),out=[];let i=0;const at=(k,s)=>w.substr(i,k)===s;
+  while(i<w.length){const c=w[i],n=w[i+1]||'';
+    if(c==="'"){i++;continue}
+    if(at(2,'th')||at(2,'sh')||at(2,'ch')){out.push('B');i+=2;continue}
+    if(at(2,'ph')){out.push('G');i+=2;continue}
+    if(at(2,'oo')||at(2,'ou')||at(2,'ow')||at(2,'ew')){out.push('F');i+=2;continue}
+    if(at(2,'ee')||at(2,'ea')||at(2,'ey')){out.push('B');i+=2;continue}
+    if(at(2,'ai')||at(2,'ay')){out.push('C');i+=2;continue}
+    if(at(2,'or')||at(2,'er')||at(2,'ur')||at(2,'ir')||at(2,'aw')||at(2,'au')){out.push('E');i+=2;continue}
+    if(at(2,'ar')||at(2,'ah')){out.push('D');i+=2;continue}
+    if(c==='e'&&i===w.length-1&&w.length>2){i++;continue}               // a silent e
+    if(c==='h'&&i>0){i++;continue}
+    if('mbp'.includes(c))out.push('A');else if('fv'.includes(c))out.push('G');else if(c==='l')out.push('H');else if(c==='w')out.push('F');
+    else if(c==='a')out.push(n&&'lw'.includes(n)?'E':'C');else if(c==='e')out.push('C');else if(c==='i'||c==='y')out.push(i===w.length-1&&c==='y'?'B':'C');
+    else if(c==='o')out.push(n==='u'||n==='w'?'F':'E');else if(c==='u')out.push(i>0&&'qj'.includes(w[i-1])?'F':'C');else out.push('B');
+    i++}
+  // collapse repeats; a word that ends on a vowel shape eases back through B
+  return out.filter((v,k)=>v!==out[k-1])}
+let VIS={key:'',track:null};
+function visemes(who){const key=TM.words.length+'|'+(TM.words[0]?TM.words[0].at:0)+'|'+(SND.envRead?SND.envRead.length:0)+'|'+(who||'');if(VIS.key===key)return VIS.track;
+  const n=Math.ceil((TM.end+2)*24),tr=new Array(n).fill('X'),env=SND.envRead;
+  for(const w of TM.words){const L=lineOf(w.line);if(who&&L&&L.who&&L.who.toUpperCase()!==who.toUpperCase())continue;
+    const v=g2v(w.word);if(!v.length)continue;const a=Math.round(w.at*24),b=Math.max(a+v.length,Math.round((w.end||w.at+0.3)*24)),per=(b-a)/v.length;
+    for(let k=0;k<v.length;k++)for(let f=Math.round(a+k*per);f<Math.round(a+(k+1)*per)&&f<n;f++)tr[f]=v[k]}
+  // quiet frames close the mouth; every shape holds at least two frames
+  if(env)for(let f=0;f<n;f++)if(tr[f]!=='X'&&!env[f]&&!(env[f-1]||env[f+1]))tr[f]=tr[f]==='A'?'A':'X';
+  for(let f=1;f<n-1;f++)if(tr[f]!==tr[f-1]&&tr[f]!==tr[f+1])tr[f]=tr[f-1];
+  VIS={key,track:tr};return tr}
+function mouthFor(l,t){const k=l.talk;if(!k||!k.on)return null;const f=Math.floor(t*24);
+  if(k.mouths&&Object.keys(k.mouths).length>=3){const v=visemes(k.who)[f]||'X',m=k.mouths;return m[v]||(v==='X'?null:m.C||m.D||m.B||null)}
+  if(!SND.envRead)return null;const L=TM.lines.find(x=>t>=x.start&&t<x.end);if(k.who&&L&&L.who&&L.who.toUpperCase()!==k.who.toUpperCase())return null;return SND.envRead[f]>0?k.file:null}
+function findMouths(stem){const m={};for(const it of ART.items){const r=it.path.replace(/\.(png|webp)$/i,'');if(!r.startsWith(stem))continue;const x=r.slice(stem.length).match(/^[-_]mouth[-_]([A-HX])$/i);if(x)m[x[1].toUpperCase()]=it.path}return m}
+
+/* Poses: a layer's turn, shift and scale, keyed on words, eased from one to the next (a head tilt on "accountant", a paw that rises).
+   key = {cue, rot (degrees), dx, dy (painting pixels), scale, eyes ('shut' holds the blink picture)}. The pivot is the layer's own point. */
+function poseAt(l,t){const K=l.keys;if(!K||!K.length)return null;const pts=K.map(k=>({t:cueTime(k.cue).t,k})).sort((a,b)=>a.t-b.t);
+  const z={rot:0,dx:0,dy:0,scale:1};let a={t:pts[0].t-0.4,k:z},b=null;
+  for(const p of pts){if(p.t<=t)a=p;else{b=p;break}}
+  if(!b)return{...z,...a.k,eyes:a.k.eyes};const lead=Math.min(0.5,b.t-a.t);if(t<b.t-lead)return{...z,...a.k,eyes:a.k.eyes};
+  const u=EASE.smooth((t-(b.t-lead))/lead),A={...z,...a.k},B={...z,...b.k};
+  return{rot:A.rot+(B.rot-A.rot)*u,dx:A.dx+(B.dx-A.dx)*u,dy:A.dy+(B.dy-A.dy)*u,scale:A.scale+(B.scale-A.scale)*u,eyes:u<0.5?A.eyes:B.eyes}}
+function poseXform(g,l,t,bx,by,bw,bh){const p=poseAt(l,t);if(!p)return null;const px=l.pivot?l.pivot.x:bx+bw/2,py=l.pivot?l.pivot.y:by+bh;
+  g.translate(px+p.dx,py+p.dy);g.rotate(p.rot*Math.PI/180);g.scale(p.scale,p.scale);g.translate(-px,-py);return p}
+
+/* camera keys inside a shot: {cue, x, y, w}; the shot's ease runs over the whole move, the frame passes through each key */
+function keyedFrame(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>0?clamp((t-x.at)/x.len,0,1):0,e=(EASE[s.ease||'smooth']||EASE.smooth)(k);
+  if(!s.keys||!s.keys.length)return lerpFrame(s.start,s.end,e);
+  const pts=[{k:0,f:s.start}];for(const key of s.keys){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);const kk=x.len>0?clamp((kt-x.at)/x.len,0.001,0.999):0.5;pts.push({k:(EASE[s.ease||'smooth']||EASE.smooth)(kk),f:{x:key.x,y:key.y,w:key.w,h:key.w/AR}})}
+  pts.push({k:1,f:s.end});pts.sort((a,b)=>a.k-b.k);let i=0;while(i<pts.length-2&&e>pts[i+1].k)i++;const A=pts[i],B=pts[i+1],u=B.k>A.k?(e-A.k)/(B.k-A.k):0;return lerpFrame(A.f,B.f,clamp(u,0,1))}
 
 /* ---------- the engine: one frame of the film at time t ----------
    Order: camera (with shake and punch) -> plate and layers (life, blinks, mouths) and lettering on the painting
@@ -1003,7 +1074,6 @@ function lifeXform(g,l,t,bx,by,bw,bh){
   if(l.life==='breath'||l.life==='idle'){const v=l.life==='idle'?0.009*Math.sin((t+seed*6)*2*Math.PI/3.5345)+0.004*Math.sin((t+seed*3)*2*Math.PI/6.5345):0.012*Math.sin(t*2*Math.PI/3.6);g.translate(ax,ay);g.scale(1+v*0.4,1+v);g.translate(-ax,-ay)}
   if(l.life==='sway'||l.life==='idle'){const a=l.life==='idle'?0.006*Math.sin((t+seed*9)*2*Math.PI/4.7345)+0.003*Math.sin((t+seed*2)*2*Math.PI/15.5345):0.011*Math.sin(t*2*Math.PI/4.2);g.translate(ax,ay);g.rotate(a);g.translate(-ax,-ay)}}
 function blinkShut(l,t){if(!l.blink)return false;const r=rng(hash(l.file));let x=0.6+r()*1.6;while(x<=t+0.2){if(t>=x&&t<x+0.125)return true;x+=2+r()*4}return false}
-function talking(l,t){if(!l.talk||!l.talk.on||!SND.envRead)return false;const i=Math.floor(t*24);return SND.envRead[i]>0}
 
 /* a picture the engine needs: paintings, plates and layers come from the art; videos are decoded on demand */
 const dimW=m=>m.videoWidth||m.width||m.displayWidth||1,dimH=m=>m.videoHeight||m.height||m.displayHeight||1;
@@ -1032,9 +1102,9 @@ function drawShotAt(g,W,H,x,t,c,want){
     if(it.l){const l=it.l,bm=pic(l.file,want,local);if(!bm){ok=false;g.restore();continue}
       const bb=bboxOf(l.file,bm),bx=bb.x*pw/dimW(bm),by=bb.y*ph/dimH(bm),bw=bb.w*pw/dimW(bm),bh=bb.h*ph/dimH(bm);
       if(l.move){const dx=(l.move.dx||0)*e,dy=(l.move.dy||0)*e,ds=1+((l.move.scale||1)-1)*e,ax=bx+bw/2,ay=by+bh/2;g.translate(ax+dx,ay+dy);g.scale(ds,ds);g.translate(-ax,-ay)}
-      lifeXform(g,l,t,bx,by,bw,bh);g.drawImage(bm,0,0,pw,ph);
-      if(blinkShut(l,t)){const b2=pic(l.blink,want);if(b2)g.drawImage(b2,0,0,pw,ph);else ok=false}
-      if(talking(l,t)){const m=pic(l.talk.file,want);if(m)g.drawImage(m,0,0,pw,ph);else ok=false}}
+      const pose=poseXform(g,l,t,bx,by,bw,bh);lifeXform(g,l,t,bx,by,bw,bh);g.drawImage(bm,0,0,pw,ph);
+      if(l.blink&&((pose&&pose.eyes==='shut')||blinkShut(l,t))){const b2=pic(l.blink,want);if(b2)g.drawImage(b2,0,0,pw,ph);else ok=false}
+      const mp=mouthFor(l,t);if(mp){const m=pic(mp,want);if(m)g.drawImage(m,0,0,pw,ph);else ok=false}}
     else drawText(g,it.tx,t,1);
     g.restore()}
   g.restore();return ok}
@@ -1083,14 +1153,18 @@ function drawText(g,tx,t,scale){const r=textTime(tx);if(t<r.at||t>=r.end)return;
   const b=tx.box,font=tx.font||'Archivo',fit=fitText(g,tx,font,b),u=t-r.at;let alpha=1,shown=null,chars=null;
   if(tx.reveal==='fade')alpha=Math.min(1,u/0.25,(r.end-t)/0.25);
   else if(tx.reveal==='type'){const tot=tx.text.length,dur=Math.min(1.2,Math.max(0.3,r.dur*0.4));chars=Math.floor(tot*Math.min(1,u/dur))}
-  else if(tx.reveal==='read'){const ws=TM.words.filter(w=>w.at>=r.at-0.02);shown=0;const n=tx.text.split(/\s+/).filter(Boolean).length;for(let i=0;i<n;i++){const w=ws[i];if(!w||w.at<=t)shown=i+1;else break}}
+  let wt=null;if(tx.reveal==='read'||tx.reveal==='pop'){const ws=TM.words.filter(w=>w.at>=r.at-0.02);shown=0;wt=[];const n=tx.text.split(/\s+/).filter(Boolean).length;for(let i=0;i<n;i++){const w=ws[i];wt.push(w?w.at:r.at);if(!w||w.at<=t)shown=i+1;else break}}
   g.save();g.translate(b.x+b.w/2,b.y+b.h/2);if(b.rot)g.rotate(b.rot*Math.PI/180);g.globalAlpha*=alpha;
   g.font=(font==='Archivo'?'800 ':'')+fit.sz+'px "'+font+'"';g.textBaseline='middle';g.textAlign=tx.align||'center';
   const lh=fit.sz*1.18,y0=-((fit.lines.length-1)*lh)/2,x0=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2:0;let wi=0,ci=0;
   for(let i=0;i<fit.lines.length;i++){let line=fit.lines[i];const lw=line.split(' ');
     if(shown!=null){const keep=Math.max(0,Math.min(lw.length,shown-wi));wi+=lw.length;if(!keep)continue;line=lw.slice(0,keep).join(' ');
       // keep the words where they'll sit when the line is whole
-      if(tx.align!=='left'){const full=g.measureText(fit.lines[i]).width,part=g.measureText(line).width;g.textAlign='left';const xl=tx.align==='right'?b.w/2-full:-full/2;drawLine(g,line,xl,y0+i*lh,tx,fit.sz);g.textAlign=tx.align||'center';continue}}
+      const full=g.measureText(fit.lines[i]).width,xl=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2-full:-full/2;g.textAlign='left';
+      if(tx.reveal==='pop'){// each word lands as it's said: big, then settles
+        let xx=xl;const sp=g.measureText(' ').width;lw.slice(0,keep).forEach((w,k)=>{const at=wt[wi-lw.length+k]||r.at,age=t-at,sc=age<0.16?1.45-0.45*EASE.out(age/0.16):1,ww=g.measureText(w).width;g.save();g.translate(xx+ww/2,y0+i*lh);g.scale(sc,sc);g.globalAlpha*=Math.min(1,0.3+age/0.08);drawLine(g,w,-ww/2,0,tx,fit.sz);g.restore();xx+=ww+sp})}
+      else drawLine(g,line,xl,y0+i*lh,tx,fit.sz);
+      g.textAlign=tx.align||'center';continue}
     if(chars!=null){const keep=Math.max(0,Math.min(line.length,chars-ci));ci+=line.length+1;if(!keep)continue;if(keep<line.length){const full=g.measureText(line).width;g.textAlign='left';const xl=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2-full:-full/2;drawLine(g,line.slice(0,keep),xl,y0+i*lh,tx,fit.sz);g.textAlign=tx.align||'center';continue}}
     drawLine(g,line,x0,y0+i*lh,tx,fit.sz)}
   g.restore()}
@@ -1101,7 +1175,7 @@ let CAPC={rev:-1,src:'',list:[]};
 function capChunks(){const c=CUT.doc.captions,key=CUT.rev+'|'+TM.words.length+'|'+(TM.words[0]?TM.words[0].at:0);if(CAPC.src===key)return CAPC.list;
   const ws=TM.words.filter(w=>!c.skip.includes(w.line)),out=[];let cur=null;
   for(const w of ws){const end=/[.,!?;:—]$/.test(w.word);if(!cur||cur.ws.length>=c.words||cur.line!==w.line||w.at-cur.ws[cur.ws.length-1].end>0.5){cur={line:w.line,ws:[]};out.push(cur)}cur.ws.push(w);if(end)cur.full=true;if(end)cur=null}
-  out.forEach((ch,i)=>{ch.at=ch.ws[0].at;const nx=out[i+1],last=ch.ws[ch.ws.length-1];ch.end=nx&&nx.at-last.end<0.7?nx.at:last.end+0.35});
+  out.forEach(ch=>{ch.at=ch.ws[0].at});out.forEach((ch,i)=>{const nx=out[i+1],last=ch.ws[ch.ws.length-1];ch.end=nx&&nx.at-last.end<0.7?nx.at:last.end+0.35});
   CAPC={src:key,list:out};return out}
 function drawCaptions(g,W,H,t){const c=CUT.doc.captions;if(!c||!c.on||!TM.words.length)return;const ch=capChunks().find(x=>t>=x.at&&t<x.end);if(!ch)return;
   const s=W/1080,sz=c.size*s,y=H*c.y,words=ch.ws.map(w=>c.upper?w.word.toUpperCase():w.word);g.save();g.font='800 '+sz+'px "Archivo"';g.textBaseline='middle';
@@ -1121,7 +1195,7 @@ function drawCaptions(g,W,H,t){const c=CUT.doc.captions;if(!c||!c.on||!TM.words.
 /* ---------- the whole frame ---------- */
 function drawFrame(g,W,H,t,want){
   want=want||(()=>{});const T=T_();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.filter='none';g.fillStyle='#000';g.fillRect(0,0,W,H);
-  if(!T.length||!CUT.doc)return true;const i=shotIndexAt(t),x=T[i];if(!x)return true;
+  if(!T.length||!CUT.doc)return true;const i=FORCE?Math.max(0,T.findIndex(y=>y.s.id===FORCE)):shotIndexAt(t),x=T[i];if(!x)return true;
   const c=camAt(x,t,W);let ok=true;
   if(c){if(c.blur>0.02)g.filter='blur('+(c.blur*14*W/1080).toFixed(1)+'px)';ok=drawShotAt(g,W,H,x,t,c,want);g.filter='none'}
   const act=fxAt(t);
@@ -1271,8 +1345,8 @@ function runQC(){
   if(!SND.buf)add('fix',null,'No sound. Hand the mix off from Voice Magic (Mix page, Hand off).',{k:'look'});
   else if(SND.scratch)add('look',null,'Only the read so far: no mix from Voice Magic yet.',{k:'look'});
   else{const g=(d.sound&&d.sound.gain)||0,L=SND.lufs+g,P=SND.peak+g;
-    if(L<-16||L>-12)add('look',null,'The mix measures '+L.toFixed(1)+' LUFS. Shorts sit near -14.',{k:'look'});
-    if(P>-1)add('fix',null,'The mix peaks at '+P.toFixed(1)+' dB, over -1. Turn it down in Look, or fix it in Voice Magic.',{k:'look'});
+    const LT=loudOf();if(Math.abs(L-LT[0])>(LT[0]<=-23?1:2))add('look',null,'The mix measures '+L.toFixed(1)+' LUFS; '+LT[1].replace(/ \(.*/,'')+' wants '+LT[0]+'.',{k:'look'});
+    if(P>LT[2])add('fix',null,'The mix peaks at '+P.toFixed(1)+' dB, over '+LT[2]+'. Level it in Look & sound, or fix it in Voice Magic.',{k:'look'});
     const sEnd=SND.startsAt+SND.buf.duration;if(sEnd<end-0.3)add('look',sEnd,'The mix ends '+fmtLen(end-sEnd)+' before the picture.',{k:'look'})}
   items.sort((a,b)=>(a.level==='fix'?0:1)-(b.level==='fix'?0:1)||(a.at==null?-1:a.at)-(b.at==null?-1:b.at));
   QC.last={at:new Date().toISOString(),items};return QC.last}
@@ -1281,7 +1355,7 @@ function runQC(){
    Publish: 1080 x 1920, 24 fps, H.264 High at 18 Mbps, AAC 48 kHz (Opus where Windows has no AAC), fast start.
    Review: half size, light, for a quick look on the phone. The page stays still while it renders: the encoder slows if it repaints. */
 const REND={on:false,stop:false};
-async function allPictures(){const need=new Set();for(const s of CUT.doc.shots){if(s.painting)need.add(s.painting);if(s.plate)need.add(s.plate);for(const l of s.layers||[]){need.add(l.file);if(l.blink)need.add(l.blink);if(l.talk&&l.talk.file)need.add(l.talk.file)}}
+async function allPictures(){const need=new Set();for(const s of CUT.doc.shots){if(s.painting)need.add(s.painting);if(s.plate)need.add(s.plate);for(const l of s.layers||[]){need.add(l.file);if(l.blink)need.add(l.blink);if(l.talk&&l.talk.file)need.add(l.talk.file);if(l.talk&&l.talk.mouths)Object.values(l.talk.mouths).forEach(m=>need.add(m))}}
   for(const f of CUT.doc.fx)if(f.file)need.add(f.file);ART.hold=true;const miss=[];
   for(const p of need){if(p[0]==='/'){extPic(p,()=>{});for(let i=0;i<100&&!EXT.get(p).b&&!EXT.get(p).bad;i++)await new Promise(r=>setTimeout(r,50));if(!EXT.get(p).b)miss.push(p);continue}if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function fontsReady(){const fams=new Set(['Archivo']);for(const x of CUT.doc.texts)fams.add(x.font||'Archivo');try{await Promise.all([...fams].map(f=>document.fonts.load((f==='Archivo'?'800 ':'')+'40px "'+f+'"')));await document.fonts.ready}catch(e){}}
@@ -1289,39 +1363,43 @@ function fastAt(t,W,fps){const T=T_(),i=shotIndexAt(t),x=T[i];if(!x)return 1;con
   const mv=Math.hypot((b.x+b.w/2-a.x-a.w/2)*W/a.w,(b.y+b.h/2-a.y-a.h/2)*W/a.w)+Math.abs(Math.log(b.w/a.w))*W+Math.abs(b.rot-a.rot)*W;return mv>6?4:1}
 async function sha256(blob){const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 function today(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
+/* the encoder loop, for the film, its square and wide versions, a review copy, and each shot with handles */
+let FORCE=null; // a shot drawn on its own (its handles hold its first and last frame)
+async function encode(o){const M=await mediabunny(),d=CUT.doc,fps=24,W=1080*(o.scale||1),H=1920*(o.scale||1),OW=o.ow||W,OH=o.oh||H,N=Math.max(1,Math.round((o.to-o.from)*fps));
+  const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d',{alpha:false}),mb=new OffscreenCanvas(W,H),ocv=o.aspect?new OffscreenCanvas(OW,OH):cv,og=o.aspect?ocv.getContext('2d',{alpha:false}):null;
+  const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+  const vs=new M.CanvasSource(ocv,{codec:'avc',bitrate:o.bitrate,keyFrameInterval:2,latencyMode:'quality'});output.addVideoTrack(vs,{frameRate:fps});
+  let as=null,ab=null,acodec=null;if(o.audio&&SND.buf){ab=await soundForRender(o.to-o.from);for(const c of ['aac','opus']){try{if(await M.canEncodeAudio(c,{numberOfChannels:2,sampleRate:48000,bitrate:192000})){acodec=c;break}}catch(e){}}
+    if(acodec){as=new M.AudioBufferSource({codec:acodec,bitrate:192000});output.addAudioTrack(as)}}
+  await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now();
+  try{for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=o.from+i/fps;FORCE=o.shot||null;
+    // motion blur: when the picture moves fast (a shake, a whip, a punch), four looks inside a half-frame shutter, averaged
+    const sub=d.finish.mblur!==false?fastAt(t,W,fps):1;
+    for(let tries=0;tries<6;tries++){const want=new Set();if(sub>1){const tg=mb.getContext('2d');for(let k=0;k<sub;k++){drawFrame(tg,W,H,t+k*0.5/fps/sub,p=>want.add(p));g.globalAlpha=1/(k+1);g.drawImage(mb,0,0)}g.globalAlpha=1}else drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
+      for(const p of want){if(p.startsWith('ext:')){await new Promise(r=>setTimeout(r,60))}else if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.-]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
+    if(o.aspect==='square'){og.drawImage(cv,0,(H-OH*W/OW)/2,W,OH*W/OW,0,0,OW,OH)}
+    else if(o.aspect==='wide'){// the vertical picture in the middle, the same picture blurred and darkened behind it
+      og.save();og.filter='blur('+Math.round(OW/48)+'px) brightness(0.55)';const bh=OW*H/W;og.drawImage(cv,0,(OH-bh)/2,OW,bh);og.restore();const iw=OH*W/H;og.drawImage(cv,(OW-iw)/2,0,iw,OH)}
+    lg.drawImage(ocv,0,0,16,28);const px=lg.getImageData(0,0,16,28).data;let y=0;for(let k=0;k<px.length;k+=4)y+=0.2126*px[k]+0.7152*px[k+1]+0.0722*px[k+2];y/=px.length/4;
+    if(y<10){darkRun++}else{if(darkRun>3)dark.push({at:r3(t-darkRun/fps),frames:darkRun});darkRun=0}
+    await vs.add(i/fps,1/fps);
+    if(o.progress&&i%24===0){const el=(performance.now()-t0)/1000,left=i?el/i*(N-i):0;o.progress((o.label?o.label+' · ':'')+'frame '+(i+1)+' of '+N+(i?' · about '+Math.ceil(left)+' s left':''))}}}
+  finally{FORCE=null}
+  if(darkRun>3)dark.push({at:r3(o.to-darkRun/fps),frames:darkRun});
+  vs.close();if(as&&ab){await as.add(ab);as.close()}await output.finalize();
+  return{blob:new Blob([output.target.buffer],{type:'video/mp4'}),frames:N,dark,acodec}}
+const KINDS={publish:{suffix:'',label:'the film'},review:{suffix:'_review',scale:0.5,label:'a review copy'},square:{suffix:'_square',ow:1080,oh:1080,aspect:'square',label:'the square version'},wide:{suffix:'_wide',ow:1920,oh:1080,aspect:'wide',label:'the wide version'}};
 async function renderFilm(kind,progress){
   if(REND.on)return;const d=CUT.doc;if(!d||!T_().length)return toast('Nothing to render yet.');
   if(!window.VideoEncoder)return progress('This browser can\'t make video. Use Chrome or Edge.',true);
-  REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');
-  const pub=kind!=='review',W=pub?1080:540,H=pub?1920:960,fps=24,len=cutEnd(),N=Math.ceil(len*fps);let M,out=null,res=null;
-  try{
-    progress('Getting ready…');M=await mediabunny();
-    const miss=await allPictures();if(miss.length)progress('Missing: '+miss.map(p=>p.split('/').pop()).join(', ')+'. Rendering without them.');
-    await fontsReady();
-    const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d',{alpha:false}),mb=new OffscreenCanvas(W,H);
-    const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
-    const vs=new M.CanvasSource(cv,{codec:'avc',bitrate:pub?18e6:3e6,keyFrameInterval:2,latencyMode:'quality'});output.addVideoTrack(vs,{frameRate:fps});
-    let as=null,ab=null,acodec=null;if(SND.buf){ab=await soundForRender(len);for(const c of ['aac','opus']){try{if(await M.canEncodeAudio(c,{numberOfChannels:2,sampleRate:48000,bitrate:192000})){acodec=c;break}}catch(e){}}
-      if(acodec){as=new M.AudioBufferSource({codec:acodec,bitrate:192000});output.addAudioTrack(as)}}
-    await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now();
-    for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=i/fps;
-      // motion blur: when the picture moves fast (a shake, a whip, a punch), four looks inside a half-frame shutter, averaged
-      const sub=d.finish.mblur!==false?fastAt(t,W,fps):1;
-      for(let tries=0;tries<6;tries++){const want=new Set();if(sub>1){const tg=mb.getContext('2d');for(let k=0;k<sub;k++){drawFrame(tg,W,H,t+k*0.5/fps/sub,p=>want.add(p));g.globalAlpha=1/(k+1);g.drawImage(mb,0,0)}g.globalAlpha=1}else drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
-        for(const p of want){if(p.startsWith('ext:')){await new Promise(r=>setTimeout(r,60))}else if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
-      lg.drawImage(cv,0,0,16,28);const px=lg.getImageData(0,0,16,28).data;let y=0;for(let k=0;k<px.length;k+=4)y+=0.2126*px[k]+0.7152*px[k+1]+0.0722*px[k+2];y/=px.length/4;
-      if(y<10){darkRun++}else{if(darkRun>3)dark.push({at:(i-darkRun)/fps,frames:darkRun});darkRun=0}
-      await vs.add(t,1/fps);
-      if(i%24===0){const el=(performance.now()-t0)/1000,left=i?el/i*(N-i):0;progress('Frame '+(i+1)+' of '+N+(i?' · about '+Math.ceil(left)+' s left':''))}}
-    if(darkRun>3)dark.push({at:(N-darkRun)/fps,frames:darkRun});
-    vs.close();if(as&&ab){await as.add(ab);as.close()}
-    progress('Finishing the file…');await output.finalize();
-    const blob=new Blob([output.target.buffer],{type:'video/mp4'}),name=today()+'_'+d.titleId+'_cut-v'+CUT.ver+(pub?'':'_review')+'.mp4';
-    const where=await saveRender(name,blob),sum=await sha256(blob),qc=runQC();
-    res={file:name,kind:pub?'publish':'review',at:new Date().toISOString(),seconds:r3(len),frames:N,bytes:blob.size,sha256:sum,audio:acodec||'none',dark,qcFix:qc?qc.items.filter(x=>x.level==='fix').length:null,where};
+  const K=KINDS[kind]||KINDS.publish;REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');let res=null;const len=cutEnd();
+  try{progress('Getting ready…');await mediabunny();
+    const miss=await allPictures();if(miss.length)progress('Missing: '+miss.map(p=>p.split('/').pop()).join(', ')+'. Rendering without them.');await fontsReady();
+    const e=await encode({from:0,to:len,scale:K.scale,ow:K.ow?K.ow:undefined,oh:K.oh,aspect:K.aspect,bitrate:K.scale?3e6:18e6,audio:true,progress});
+    progress('Saving…');const name=today()+'_'+d.titleId+'_cut-v'+CUT.ver+K.suffix+'.mp4',where=await saveRender(name,e.blob),sum=await sha256(e.blob),qc=runQC();
+    res={file:name,kind:kind==='review'?'review':kind==='publish'?'publish':kind,at:new Date().toISOString(),seconds:r3(len),frames:e.frames,bytes:e.blob.size,sha256:sum,audio:e.acodec||'none',dark:e.dark,qcFix:qc?qc.items.filter(x=>x.level==='fix').length:null,where};
     cutChange(()=>{(d.renders||(d.renders=[])).push(res)},true);
-    progress('Saved '+name+' · '+(blob.size/1048576).toFixed(1)+' MB · '+fmt(len)+(acodec?' · sound '+acodec.toUpperCase():' · no sound')+(dark.length?' · '+dark.length+' dark stretch'+(dark.length>1?'es':'')+' to look at':'')+(where==='downloads'?' · to Downloads':' · in the cut folder\'s renders'));
-    out=blob;
+    progress('Saved '+name+' · '+(e.blob.size/1048576).toFixed(1)+' MB · '+fmt(len)+(e.acodec?' · sound '+e.acodec.toUpperCase():' · no sound')+(e.dark.length?' · '+e.dark.length+' dark stretch'+(e.dark.length>1?'es':'')+' to look at':'')+(where==='downloads'?' · to Downloads':' · in the cut folder\'s renders'));
   }catch(e){progress(e.message==='stopped'?'Stopped.':'The render didn\'t finish: '+(e.message||e),true)}
   finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering');for(const v of VID.values())v.frame=null}
   return res}
@@ -1331,6 +1409,62 @@ async function saveRender(name,blob){
 /* a still of the current frame, full size, for notes and for GPT */
 async function saveStill(t){await allPictures();await fontsReady();const cv=new OffscreenCanvas(1080,1920),g=cv.getContext('2d');for(let i=0;i<4;i++){const want=new Set();drawFrame(g,1080,1920,t,p=>want.add(p));if(!want.size)break;for(const p of want)if(!isVid(p)&&!p.startsWith('vid:')){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}}
   ART.hold=false;const blob=await cv.convertToBlob({type:'image/png'}),name=today()+'_'+CUT.doc.titleId+'_cut-v'+CUT.ver+'_'+fmt(t).replace(/[:.]/g,'-')+'.png';await saveRender(name,blob);toast('Saved a still: '+name,5000)}
+
+/* ---------- the hand-off to DaVinci Resolve (and Premiere, Final Cut, Avid) for long form ----------
+   No timeline format carries Slice's camera moves, lettering or effects, so each shot is rendered as it looks,
+   with half a second of handles held at each end, and the timelines point at those files:
+   OpenTimelineIO (.otio), Final Cut XML (.fcpxml, Resolve reads it) and a CMX 3600 EDL as a cross-check. */
+const HANDLE=12; // frames of handle each side
+const fr=t=>Math.round(t*24),tc=f=>{const ff=((f%24)+24)%24,s=Math.floor(f/24),h=Math.floor(s/3600),m=Math.floor(s/60)%60;return pad2(h)+':'+pad2(m)+':'+pad2(s%60)+':'+pad2(ff)};
+const RT=v=>({OTIO_SCHEMA:'RationalTime.1',rate:24,value:v}),TR=(a,d)=>({OTIO_SCHEMA:'TimeRange.1',start_time:RT(a),duration:RT(d)});
+const xesc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function driveRoot(){return(LS.get('driveRoot','G:/My Drive/Machine Poet/20 Titles')||'').replace(/\\/g,'/').replace(/\/$/,'')}
+const fileUrl=p=>'file:///'+encodeURI(p.replace(/^\/+/,'')).replace(/#/g,'%23');
+function handoffPlan(){const d=CUT.doc,T=T_(),id=d.titleId;
+  return T.map(x=>{const a=fr(x.at),b=fr(x.end);return{x,n:x.n,a,b,dur:b-a,file:id+'_s'+pad2(x.n)+'_'+x.s.id.replace(/[^a-z0-9]/gi,'').slice(0,12)+'.mp4',name:'Shot '+x.n+(x.s.name?' · '+x.s.name:'')}})}
+function otioDoc(plan,dirRel){const d=CUT.doc,total=fr(cutEnd());
+  const clips=plan.map(p=>({OTIO_SCHEMA:'Clip.1',name:p.name,source_range:TR(HANDLE,p.dur),media_reference:{OTIO_SCHEMA:'ExternalReference.1',target_url:'shots/'+p.file,available_range:TR(0,p.dur+2*HANDLE),metadata:{}},effects:[],markers:[],metadata:{lazarus:{shot:p.x.s.id,cue:p.x.s.cue,painting:p.x.s.painting,move:moveName(p.x.s),trans:p.x.s.trans}}}));
+  const audio=[];if(SND.buf&&!SND.scratch){const s=fr(SND.startsAt);if(s>0)audio.push({OTIO_SCHEMA:'Gap.1',name:'',source_range:TR(0,s),effects:[],markers:[],metadata:{}});
+    audio.push({OTIO_SCHEMA:'Clip.1',name:SND.name,source_range:TR(Math.max(0,-s),Math.min(total-Math.max(0,s),fr(SND.buf.duration)-Math.max(0,-s))),media_reference:{OTIO_SCHEMA:'ExternalReference.1',target_url:'../../'+SND.file,available_range:TR(0,fr(SND.buf.duration)),metadata:{}},effects:[],markers:[],metadata:{}})}
+  const markers=(d.notes||[]).map(n=>({OTIO_SCHEMA:'Marker.2',name:(n.text||'note').slice(0,60),marked_range:TR(fr(n.at),0),color:n.done?'GREEN':'RED',comment:n.text||'',metadata:{}}));
+  return{OTIO_SCHEMA:'Timeline.1',name:d.short+' cut v'+CUT.ver,global_start_time:RT(0),metadata:{lazarus:{format:'lazarus-cut/1',titleId:d.titleId,version:CUT.ver,size:'1080x1920',fps:24,handles:HANDLE}},
+    tracks:{OTIO_SCHEMA:'Stack.1',name:'tracks',source_range:null,effects:[],markers,metadata:{},children:[
+      {OTIO_SCHEMA:'Track.1',name:'V1',kind:'Video',source_range:null,effects:[],markers:[],metadata:{},children:clips},
+      {OTIO_SCHEMA:'Track.1',name:'A1',kind:'Audio',source_range:null,effects:[],markers:[],metadata:{},children:audio}]}}}
+function fcpxmlDoc(plan,absDir){const d=CUT.doc,total=fr(cutEnd()),F=n=>n+'/24s';let res='<format id="r1" name="FFVideoFormat1080x1920p24" frameDuration="1/24s" width="1080" height="1920"/>\n',spine='';
+  plan.forEach((p,i)=>{res+='    <asset id="a'+(i+1)+'" name="'+xesc(p.file)+'" start="0s" duration="'+F(p.dur+2*HANDLE)+'" hasVideo="1" format="r1"><media-rep kind="original-media" src="'+xesc(fileUrl(absDir+'/shots/'+p.file))+'"/></asset>\n'});
+  let audio='';if(SND.buf&&!SND.scratch){const s=fr(SND.startsAt),dur=fr(SND.buf.duration);res+='    <asset id="am" name="'+xesc(SND.name)+'" start="0s" duration="'+F(dur)+'" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"><media-rep kind="original-media" src="'+xesc(fileUrl(driveRoot()+'/'+d.titleId+'/'+SND.file))+'"/></asset>\n';
+    audio='<asset-clip ref="am" lane="-1" name="Mix" offset="'+F(HANDLE+Math.max(0,s))+'" start="'+F(Math.max(0,-s))+'" duration="'+F(Math.min(total-Math.max(0,s),dur-Math.max(0,-s)))+'"/>'}
+  plan.forEach((p,i)=>{spine+='          <asset-clip ref="a'+(i+1)+'" name="'+xesc(p.name)+'" offset="'+F(p.a)+'" start="'+F(HANDLE)+'" duration="'+F(p.dur)+'" format="r1">'+(i===0?audio:'')+'</asset-clip>\n'});
+  const marks=(d.notes||[]).map(n=>'<marker start="'+F(fr(n.at))+'" duration="1/24s" value="'+xesc((n.text||'note').slice(0,80))+'"/>').join('');
+  return'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.10">\n  <resources>\n    '+res+'  </resources>\n  <library>\n    <event name="'+xesc(d.short)+'">\n      <project name="'+xesc(d.short+' cut v'+CUT.ver)+'">\n        <sequence format="r1" duration="'+F(total)+'" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">\n          <spine>\n'+spine+'          </spine>\n        </sequence>\n      </project>\n    </event>\n  </library>\n</fcpxml>\n'+(marks?'<!-- notes: '+xesc(marks)+' -->\n':'')}
+function edlDoc(plan){const d=CUT.doc;let s='TITLE: '+d.short.toUpperCase().slice(0,60)+' CUT V'+CUT.ver+'\nFCM: NON-DROP FRAME\n\n';
+  plan.forEach((p,i)=>{s+=String(i+1).padStart(3,'0')+'  AX       V     C        '+tc(HANDLE)+' '+tc(HANDLE+p.dur)+' '+tc(p.a)+' '+tc(p.b)+'\n* FROM CLIP NAME: '+p.file+'\n\n'});return s}
+async function handOffLong(progress){if(REND.on)return;const d=CUT.doc;if(!d||!T_().length)return toast('Nothing to hand off yet.');if(!F.titlesOk)return progress('Choose the Titles folder first: the hand-off is a folder of files.',true);
+  REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');
+  try{progress('Getting ready…');await mediabunny();const miss=await allPictures();await fontsReady();
+    if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(SH.def),true);const name='handoff_v'+CUT.ver,hd=await CUT.dir.getDirectoryHandle(name,{create:true}),sd=await hd.getDirectoryHandle('shots',{create:true});
+    const plan=handoffPlan(),write=async(dir,n,data)=>{const fh=await dir.getFileHandle(n,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()};
+    for(const p of plan){const e=await encode({from:p.x.at-HANDLE/24,to:p.x.at+(p.dur+HANDLE)/24,shot:p.x.s.id,bitrate:24e6,audio:false,progress,label:'Shot '+p.n+' of '+plan.length});await write(sd,p.file,e.blob)}
+    const absDir=driveRoot()+'/'+cutDirPath(SH.def)+'/'+name;
+    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.otio',JSON.stringify(otioDoc(plan),null,2));
+    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.fcpxml',fcpxmlDoc(plan,absDir));
+    await write(hd,d.titleId+'_cut_v'+CUT.ver+'.edl',edlDoc(plan));
+    await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Slice Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+d.titleId+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
+    cutChange(()=>{(d.renders||(d.renders=[])).push({file:name+'/',kind:'handoff',at:new Date().toISOString(),seconds:r3(cutEnd()),frames:plan.reduce((a,p)=>a+p.dur+2*HANDLE,0),bytes:0,shots:plan.length})},true);
+    progress('Handed off: '+plan.length+' shots, a .fcpxml, an .otio and an .edl in the cut folder\'s '+name+'. Resolve: File > Import > Timeline.');
+  }catch(e){progress(e.message==='stopped'?'Stopped.':'The hand-off didn\'t finish: '+(e.message||e),true)}
+  finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering')}}
+
+/* caption files: SRT and WebVTT from the captions as they show, LRC from the read's lines */
+function captionFiles(){const ch=capChunks(),c=CUT.doc.captions,T=t=>{const ms=Math.round(t*1000),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,s=Math.floor(ms/1000)%60;return pad2(h)+':'+pad2(m)+':'+pad2(s)+','+String(ms%1000).padStart(3,'0')};
+  const txt=x=>x.ws.map(w=>c.upper?w.word.toUpperCase():w.word).join(' ');
+  const srt=ch.map((x,i)=>(i+1)+'\n'+T(x.at)+' --> '+T(x.end)+'\n'+txt(x)+'\n').join('\n');
+  const vtt='WEBVTT\n\n'+ch.map(x=>T(x.at).replace(',','.')+' --> '+T(x.end).replace(',','.')+'\n'+txt(x)+'\n').join('\n');
+  const L=t=>{const cs=Math.round(t*100);return'['+pad2(Math.floor(cs/6000))+':'+pad2(Math.floor(cs/100)%60)+'.'+pad2(cs%100)+']'};
+  const lrc='[ti:'+CUT.doc.short+']\n'+TM.lines.filter(l=>!l.sfx&&!l.note&&l.words.length).map(l=>L(l.words[0].at)+l.words.map(w=>'<'+L(w.at).slice(1,-1)+'>'+w.word).join(' ')).join('\n')+'\n';
+  return{srt,vtt,lrc}}
+async function saveCaptionFiles(){const f=captionFiles(),base=today()+'_'+CUT.doc.titleId+'_cut-v'+CUT.ver;for(const [k,v] of Object.entries(f))await saveRender(base+'.'+k,new Blob([v],{type:'text/plain'}));toast('Saved the captions as '+base+'.srt, .vtt and .lrc in renders.',5000)}
 
 /* ---------- proposals: agents write a whole cut beside the real one; the author keeps it change by change ---------- */
 const PROP={seen:new Map(),cur:null,keep:new Set()};
@@ -1396,6 +1530,7 @@ function pvDraw(){const cv=pvCanvas();if(!cv)return;const g=cv.getContext('2d'),
 let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;pvDraw()})}
 function pvOverlay(g,W,H){const s=W/1080;g.save();
   if(PL.safe){g.strokeStyle='rgba(255,210,63,.9)';g.setLineDash([8*s,6*s]);g.lineWidth=2*s;g.strokeRect(W*0.06,H*0.14,W*0.88,H*0.60);g.setLineDash([]);g.fillStyle='rgba(255,210,63,.9)';g.font='600 '+(22*s)+'px Archivo';g.fillText('safe area',W*0.06+6*s,H*0.14+26*s)}
+  if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T_().find(y=>y.s.id===CUT.sel.id);if(x&&PL.t>=x.at&&PL.t<x.end){const tg=camTarget(x,PL.t,false);g.fillStyle='rgba(22,168,154,.92)';g.font='700 '+(22*s)+'px Archivo';const lab='Camera: '+(tg?tg.what==='key'?'this key':tg.what==='start'?'the start':'the end':'drag to add a key here')+' · drag to move, wheel to size';const tw=g.measureText(lab).width;g.fillRect(10*s,10*s,tw+20*s,34*s);g.fillStyle='#fff';g.fillText(lab,20*s,34*s)}}
   const sel=CUT.sel;if(sel.k==='text'){const x=CUT.doc&&CUT.doc.texts.find(y=>y.id===sel.id);if(x){const r=pvTextRect(x);if(r){g.strokeStyle='#5b93f5';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(r.x,r.y,r.w,r.h);g.setLineDash([]);g.fillStyle='#5b93f5';g.fillRect(r.x+r.w-7,r.y+r.h-7,14,14)}}}
   g.restore()}
 /* where a text's box sits on the preview (painting lettering goes through its shot's camera) */
@@ -1403,18 +1538,34 @@ function pvTextRect(x){const cv=pvCanvas(),W=cv.width,H=cv.height;
   if(x.place==='screen'){const k=W/1080;return{x:x.box.x*k,y:x.box.y*k,w:x.box.w*k,h:x.box.h*k}}
   const T=T_(),sh=T.find(y=>y.s.id===x.shot);if(!sh)return null;const t=clamp(PL.t,sh.at,sh.end-0.001),c=camAt(sh,t,W);if(!c)return null;const f0=sh.s.start,cam0=frameAt(sh,t),fd=depthFrame(cam0,f0,x.depth||0),k=W/fd.w;
   return{x:(x.box.x-fd.x)*k,y:(x.box.y-fd.y)*k,w:x.box.w*k,h:x.box.h*k,k,fd}}
+function pvPoint(e){const cv=pvCanvas(),b=cv.getBoundingClientRect();return{px:(e.clientX-b.left)*cv.width/b.width,py:(e.clientY-b.top)*cv.height/b.height}}
+/* which camera frame the playhead is on: the start, the end, a key, or a new key made where it stands */
+/* a camera frame stays on its painting (no black edges), unless the painting is smaller than the frame */
+function inPainting(f,s){const b=ART.ready.get(s.painting)||ART.ready.get(s.plate);if(!b)return f;const pw=dimW(b),ph=dimH(b);f.w=r3(Math.min(f.w,pw,ph*AR));const h=f.w/AR;f.x=r3(clamp(f.x,0,pw-f.w));f.y=r3(clamp(f.y,0,ph-h));if(f.h!=null)f.h=r3(h);return f}
+function camTarget(x,t,make){const s=x.s,k=x.len>0?(t-x.at)/x.len:0;if(k<0.03)return{f:s.start,what:'start'};if(k>0.97)return{f:s.end,what:'end'};
+  for(const key of s.keys||[]){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);if(Math.abs(kt-t)<1.6/24)return{f:key,what:'key'}}
+  if(!make)return null;const f=frameAt(x,t),key={cue:anchorAt(t,true),at:0,x:r3(f.x),y:r3(f.y),w:r3(f.w)};(s.keys||(s.keys=[])).push(key);return{f:key,what:'new key'}}
 function pvInit(){const cv=pvCanvas();let drag=null;
-  cv.onpointerdown=e=>{if(PL.on||CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height;
+  cv.onpointerdown=e=>{if(PL.on||!CUT.doc)return;const {px,py}=pvPoint(e),T=T_();
+    if(CUT.pick){const P=CUT.pick,x=T.find(y=>y.s.id===P.shot);CUT.pick=null;cv.style.cursor='';if(!x)return;const l=x.s.layers[P.li],t=clamp(PL.t,x.at,x.end-0.001),fd=depthFrame(frameAt(x,t),x.s.start,l.depth||0),k=cv.width/fd.w;
+      cutChange(()=>{l.pivot={x:r3(fd.x+px/k),y:r3(fd.y+py/k)}},true);toast('Pivot set. Poses turn about that point.',3000);return}
+    if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T.find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside the selected shot to move its camera.');const undo=cutSnap(),tg=camTarget(x,PL.t,true);cv.setPointerCapture(e.pointerId);drag={cam:true,x,tg,px,py,f0:{x:tg.f.x,y:tg.f.y},undo};return}
+    if(CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;
     const corner=px>r.x+r.w-14&&px<r.x+r.w+10&&py>r.y+r.h-14&&py<r.y+r.h+10,inside=px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;if(!corner&&!inside)return;
     cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,undo:cutSnap()}};
-  cv.onpointermove=e=>{if(!drag)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height,dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
+  cv.onpointermove=e=>{if(!drag)return;const {px,py}=pvPoint(e);
+    if(drag.cam){const f=drag.tg.f,sc=(f.w)/cv.width;f.x=r3(drag.f0.x-(px-drag.px)*sc);f.y=r3(drag.f0.y-(py-drag.py)*sc);inPainting(f,drag.x.s);CUT.rev++;pvDraw();return}
+    const dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
     if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}CUT.rev++;pvDraw()};
-  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];drag=null;cutTouched(true)}}
+  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];const was=drag;drag=null;cutTouched(!was.cam)};
+  cv.addEventListener('wheel',e=>{if(!CUT.camEdit||CUT.sel.k!=='shot'||PL.on)return;const x=T_().find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return;e.preventDefault();
+    const undo=cutSnap(),tg=camTarget(x,PL.t,true),f=tg.f,cx=f.x+f.w/2,cy=f.y+f.w/AR/2,w=clamp(f.w*(e.deltaY>0?1.05:1/1.05),40,6000);f.w=r3(w);f.x=r3(cx-w/2);f.y=r3(cy-w/AR/2);inPainting(f,x.s);
+    CUT.undo.push(undo);CUT.redo=[];clearTimeout(CUT.wt2);CUT.rev++;pvDraw();CUT.wt2=setTimeout(()=>cutTouched(),400)},{passive:false})}
 function tcUi(){const a=$('#tc'),b=$('#tc2'),s=fmtTc(PL.t);if(a)a.textContent=s;if(b)b.textContent=s+' / '+fmtTc(cutEnd());const h=$('#tlHead');if(h)h.style.left=(PL.t*TLV.pps)+'px'}
 function fmtTc(t){const f=Math.round(t*24),s=Math.floor(f/24),m=Math.floor(s/60);return m+':'+pad2(s%60)+':'+pad2(f%24)}
 
 /* playing: the sound is the clock */
-async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
+async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file,...(l.talk&&l.talk.mouths?Object.values(l.talk.mouths):[])])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function play(from){if(PL.on)return stopPlay();if(!CUT.doc)return;const end=cutEnd();if(from==null)from=PL.t>=end-0.05?0:PL.t;await warm();PL.on=true;PL.end=null;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';sndPlay(from);loop()}
 function loop(){if(!PL.on)return;const t=sndNow();PL.t=t==null?PL.t:t;const end=PL.end!=null?PL.end:cutEnd();if(PL.t>=end){PL.t=end;stopPlay();return}pvDraw();PL.raf=requestAnimationFrame(loop)}
 function stopPlay(){if(!PL.on)return;PL.on=false;cancelAnimationFrame(PL.raf);sndStop();const b=$('#bPlay');if(b){b.classList.remove('on');b.textContent='▶ Play'}if(PL.res){const r=PL.res;PL.res=null;r()}pvDraw();renderInspTime()}
@@ -1482,7 +1633,7 @@ function renderInsp(){const el=$('#insp');if(!el||!CUT.doc)return;const s=CUT.se
   el.innerHTML=tabs+'<div class="ibody">'+body+'</div>';
   el.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{CUT.tab=b.dataset.tab;renderInsp()});
   wireInsp();if(tab==='check')renderQC();else qcBadge()}
-function renderInspTime(){if(CUT.tab&&CUT.tab!=='sel')return;if(CUT.sel.k==='shot'){const x=T_()[shotIndexAt(PL.t)];if(x&&x.s.id!==CUT.sel.id){CUT.sel={k:'shot',id:x.s.id};renderInsp();renderTl()}}}
+function renderInspTime(){if(CUT.tab&&CUT.tab!=='sel')return;if(CUT.sel.k==='shot'){const x=T_()[shotIndexAt(PL.t)];if(x&&x.s.id!==CUT.sel.id){CUT.sel={k:'shot',id:x.s.id};renderInsp();renderTl()}else if(x&&(x.s.layers||[]).length&&!(document.activeElement&&document.activeElement.closest('#insp')))renderInsp()}}
 function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||isVid(i.path)),f=flagsOf(x);
   return'<h3>Shot '+x.n+' <small>'+esc(shotName(s))+' · '+fmtLen(x.len)+'</small></h3>'+(f.length?'<p class="lbad">'+esc(f.join(' · '))+'</p>':'')+
    '<div class="g2">'+fld('Starts on','<select id="iCue">'+wordOpts(s.cue)+'</select>')+fld('Comes in with',sel_('iTrans',[['cut','A cut'],['flash','A flash'],['dip','Through black'],['whip','A whip pan']],s.trans||'cut'))+
@@ -1490,14 +1641,23 @@ function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||
    fld('Ease',sel_('iEase',EASES,s.ease||'smooth'))+'</div>'+
    '<div class="g2">'+fld('Start size','<input type="number" id="iZs" step="1" value="'+Math.round(zoomOf(s,s.start))+'">','% of the painting\'s width')+fld('End size','<input type="number" id="iZe" step="1" value="'+Math.round(zoomOf(s,s.end))+'">','smaller = closer')+'</div>'+
    '<label class="cb"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose (the check lets it hold)</label>'+
-   '<p class="hint">Frame the camera itself in <a href="../board/?short='+encodeURIComponent(SH.def.id)+'" id="iBoard">Board Room Magic</a>; bring the new board in from Review.</p>'+
+   '<h4>Camera</h4><label class="cb"><input type="checkbox" id="iCam"'+(CUT.camEdit?' checked':'')+'> Move the camera on the picture</label><p class="hint">Drag the picture to pan, wheel to size, at the playhead: on the start, the end, a key, or a new key where it stands. '+((s.keys||[]).length?(s.keys.length+' key'+(s.keys.length>1?'s':'')+' in this shot.'):'No keys yet: the camera runs start to end.')+'</p>'+
+   '<div class="row"><button id="iKey" title="Hold the camera\'s frame at this word; the move passes through it">Key the camera here</button>'+((s.keys||[]).length?'<button id="iKeyX">Remove the key here</button><button id="iKeysX">Clear the keys</button>':'')+'</div>'+
    ((s.layers||[]).length?'<h4>Layers</h4>'+s.layers.map((l,i)=>'<div class="lyr"><b>'+esc(lname(l.file))+'</b>'+sel_('iLife'+i,[['none','Still'],['breath','Breathes'],['sway','Sways'],['idle','Alive (both, never repeats)']],l.life||'none')+
      '<label>Depth <input type="number" min="0" max="10" step="0.5" id="iDep'+i+'" value="'+(l.depth||0)+'"></label>'+
      '<label class="cb" title="'+(l.blink?esc(l.blink):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-blink.png')+'"><input type="checkbox" id="iBl'+i+'"'+(l.blink?' checked':'')+(!l.blink&&!blinkFile(l)?' disabled':'')+'> Blinks</label>'+
-     '<label class="cb" title="'+(l.talk?esc(l.talk.file):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-mouth.png')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks with the read</label></div>').join(''):
+     '<label class="cb" title="'+(l.talk?esc(l.talk.mouths?Object.keys(l.talk.mouths).sort().join(' '):l.talk.file):'Needs '+esc(lname(l.file))+'-mouth-A.png to -mouth-X.png (or one -mouth.png)')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks'+(l.talk&&l.talk.mouths?' ('+Object.keys(l.talk.mouths).length+' mouths)':'')+'</label>'+
+     (l.talk&&l.talk.on&&speakers().length>1?sel_('iWho'+i,[['','on every line'],...speakers().map(w=>[w,'on '+w+'\'s lines'])],l.talk.who||''):'')+
+     '<div class="pose"><span>Pose here'+((l.keys||[]).length?' · '+l.keys.length+' key'+(l.keys.length>1?'s':''):'')+'</span>'+poseFields(l,i)+'<button id="iPiv'+i+'" title="Click the picture where this layer turns: a neck, a shoulder, a wrist">Pivot</button>'+((l.keys||[]).length?'<button id="iPoseX'+i+'" title="Remove every pose on this layer">Clear</button>':'')+'</div></div>').join(''):
      '<p class="hint">Flat painting: no plate or layers yet. When GPT paints them (<b>'+esc(parts(s.painting||'x.png').stem)+'_plate.png</b>, <b>_layer-name.png</b>, and <b>_layer-name-blink.png</b> for blinks) they come in on the board.</p>')+
    fld('Note','<input type="text" id="iNote" value="'+esc(s.note||'')+'">')+(s.why?'<p class="hint">Why: '+esc(s.why)+'</p>':'')+
    '<div class="row"><button id="iSplit" title="Split this shot at the word under the playhead (S)">Split here</button><button id="iDel" title="Remove this shot (Delete)">Remove</button></div>'}
+const speakers=()=>[...new Set(TM.lines.map(l=>l.who).filter(Boolean))];
+function poseFields(l,i){const p=poseAt(l,PL.t)||{rot:0,dx:0,dy:0,scale:1};return'<label>Turn <input type="number" step="1" id="iPr'+i+'" value="'+Math.round(p.rot)+'">°</label><label>→ <input type="number" step="2" id="iPx'+i+'" value="'+Math.round(p.dx)+'"></label><label>↓ <input type="number" step="2" id="iPy'+i+'" value="'+Math.round(p.dy)+'"></label><label>Size <input type="number" step="0.02" id="iPs'+i+'" value="'+r3(p.scale)+'"></label>'+(l.blink?'<label class="cb"><input type="checkbox" id="iPe'+i+'"'+(p.eyes==='shut'?' checked':'')+'> Eyes shut</label>':'')}
+/* a pose goes on the word under the playhead, replacing any pose already on that word */
+function setPose(l,patch){const cue=anchorAt(PL.t,false);cutChange(()=>{l.keys=l.keys||[];let k=l.keys.find(k=>k.cue.line===cue.line&&k.cue.word===cue.word);const cur=poseAt(l,PL.t)||{rot:0,dx:0,dy:0,scale:1};
+  if(!k){k={cue,rot:r3(cur.rot),dx:r3(cur.dx),dy:r3(cur.dy),scale:r3(cur.scale)};if(cur.eyes)k.eyes=cur.eyes;l.keys.push(k)}Object.assign(k,patch);if(k.eyes!=='shut')delete k.eyes},true);
+  const L=lineOf(cue.line);toast('Pose on "'+(L&&L.words[cue.word-1]?L.words[cue.word-1].word:'')+'".',1800)}
 function zoomOf(s,f){const b=ART.ready.get(s.painting)||(ART.byPath.get(s.painting)||{});const pw=b.width||b.w||1024;return f?100*f.w/pw:100}
 function blinkFile(l){const st=l.file.replace(/\.(png|webp)$/i,'');const it=ART.items.find(i=>i.path.startsWith(st)&&/[-_]blink\.(png|webp)$/i.test(i.path));return it?it.path:null}
 function fxPanel(f){const r=fxTime(f),T=T_(),inShot=T.find(x=>r.at>=x.at&&r.at<x.end);
@@ -1515,7 +1675,7 @@ function textPanel(x){const r=textTime(x),T=T_();
    fld('Words','<textarea id="xText" rows="3">'+esc(x.text)+'</textarea>')+
    '<div class="g2">'+fld('Starts on','<select id="xCue">'+wordOpts(x.cue,x.cue?null:'At '+fmt(r.at))+'</select>')+fld('Ends','<select id="xUntil">'+wordOpts(x.until,x.dur==null&&x.shot?'With its shot':'After its length')+'</select>')+
    fld('Length','<input type="number" id="xDur" step="0.04" min="0.1" value="'+r3(r.dur)+'"'+(x.until?' disabled':'')+'>','seconds')+
-   fld('Shows',sel_('xRev',[['cut','All at once'],['fade','Fades in'],['type','Letter by letter'],['read','Word by word, as it\'s said']],x.reveal))+
+   fld('Shows',sel_('xRev',[['cut','All at once'],['fade','Fades in'],['type','Letter by letter'],['read','Word by word, as it\'s said'],['pop','Each word lands as it\'s said (kinetic)']],x.reveal))+
    fld('Font',sel_('xFont',FONTS,x.font))+fld('Size','<input type="number" id="xSize" step="2" placeholder="fits the box" value="'+(x.size||'')+'">','blank: fills the box')+
    fld('Colour','<input type="color" id="xCol" value="'+(x.color||'#ffffff')+'">')+fld('Align',sel_('xAlign',[['left','Left'],['center','Centre'],['right','Right']],x.align))+'</div>'+
    '<label class="cb"><input type="checkbox" id="xEdge"'+(x.edge?' checked':'')+'> Dark edge</label>'+
@@ -1538,7 +1698,7 @@ function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound|
    '<h3>Beat</h3><p class="hint">'+(beatsOf()?'From '+(beatsOf().src==='found'?'the sound':'the beats file')+' · '+(beatsOf().bpm||'?')+' BPM · '+beatsOf().beats.length+' beats. Shots and effects snap to beats as well as words.':'For music videos: find the beat in the sound, or the Hub writes '+esc(SH.def.titleId)+'_beats.json from Suno.')+'</p><div class="row"><button id="bBeat">'+(beatsOf()?'Find it again':'Find the beat')+'</button>'+(beatsOf()?'<button id="bBeatX">Clear</button>':'')+'</div>'+
    '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
    (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
-   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at -14 LUFS with peaks under -1 dB">Level it for the phone apps</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
+   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?fld('Loudness for',sel_('sTarget',LOUD.map(l=>[l[0],l[1]]),loudOf()[0]))+'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at the target with peaks under the ceiling">Level it</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
 function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
   if(CUT.tab==='add'){on('aLetter','onclick',()=>addText('painting'));on('aScreen','onclick',()=>addText('screen'));on('aNote','onclick',()=>typeNote());$$('#insp [data-fx]').forEach(b=>b.onclick=()=>addFx(b.dataset.fx));return}
   if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(+e.target.value||3,1,8)},true));
@@ -1547,7 +1707,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
     on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
     on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
-    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sNorm','onclick',()=>{const g=Math.round(Math.min(-14-SND.lufs,-1-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(-14-SND.lufs>g+0.05?' The peaks hold it under -14; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sTarget','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.target=+e.target.value}));on('sNorm','onclick',()=>{const LT=loudOf(),g=Math.round(Math.min(LT[0]-SND.lufs,LT[2]-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(LT[0]-SND.lufs>g+0.05?' The peaks hold it under '+LT[0]+'; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
   if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
     on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
     on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));
@@ -1555,6 +1715,15 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('iZs','onchange',e=>rez('start',+e.target.value));on('iZe','onchange',e=>rez('end',+e.target.value));
     (sh.layers||[]).forEach((l,i)=>{on('iLife'+i,'onchange',e=>cutChange(()=>{l.life=e.target.value},true));on('iDep'+i,'onchange',e=>cutChange(()=>{l.depth=clamp(+e.target.value||0,0,10)},true));
       on('iBl'+i,'onchange',e=>cutChange(()=>{l.blink=e.target.checked?blinkFile(l):null},true));on('iTk'+i,'onchange',e=>cutChange(()=>{if(l.talk)l.talk.on=e.target.checked},true))});
+    on('iCam','onchange',e=>{CUT.camEdit=e.target.checked;pvDraw()});
+    on('iKey','onclick',()=>{if(PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside this shot.');const undo=cutSnap();const tg=camTarget(x,PL.t,true);if(tg.what!=='new key')return toast('The camera already has a frame here: the '+tg.what+'.');CUT.undo.push(undo);CUT.redo=[];cutTouched();toast('Keyed the camera here. Tick "Move the camera on the picture" to reframe it.',4000)});
+    on('iKeyX','onclick',()=>{const tg=camTarget(x,PL.t,false);if(!tg||tg.what!=='key')return toast('No key under the playhead.');cutChange(()=>{sh.keys=sh.keys.filter(k=>k!==tg.f)})});
+    on('iKeysX','onclick',()=>cutChange(()=>{sh.keys=[]}));
+    (sh.layers||[]).forEach((l,i)=>{on('iWho'+i,'onchange',e=>cutChange(()=>{l.talk.who=e.target.value||null},true));
+      for(const [id,k,f] of [['iPr','rot',v=>clamp(v,-180,180)],['iPx','dx',v=>v],['iPy','dy',v=>v],['iPs','scale',v=>clamp(v||1,0.2,5)]])on(id+i,'onchange',e=>setPose(l,{[k]:f(+e.target.value||0)}));
+      on('iPe'+i,'onchange',e=>setPose(l,{eyes:e.target.checked?'shut':undefined}));
+      on('iPiv'+i,'onclick',()=>{CUT.pick={shot:sh.id,li:i};pvCanvas().style.cursor='crosshair';toast('Click the picture where this layer turns.',3000)});
+      on('iPoseX'+i,'onclick',()=>cutChange(()=>{l.keys=[]},true))});
     on('iSplit','onclick',()=>splitCut(PL.t));on('iDel','onclick',()=>removeSel());return}
   if(s.k==='fx'){const f=d.fx.find(y=>y.id===s.id);if(!f)return;
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
@@ -1636,19 +1805,20 @@ function renderReview(){const el=$('#rvBox');if(!el)return;const d=CUT.doc;if(!d
   el.innerHTML='<div class="panel"><h2>'+esc(d.short)+' · cut v'+CUT.ver+'</h2><p class="lede">'+fmt(cutEnd())+' · '+T_().length+' shots · '+d.fx.length+' effects · '+d.texts.length+' lettering · captions '+(d.captions.on?'on':'off')+' · '+(SND.buf?(SND.scratch?'scratch sound (the read)':esc(SND.name)):'no sound')+'</p>'+
     '<div class="row"><span class="chip '+(fix?'warn':look?'est':'ok')+'">'+(fix?fix+' to fix':look?look+' to look at':'Passes the house check')+'</span><span class="chip'+(open?' warn':'')+'">'+(notes.length?open+' open note'+(open===1?'':'s')+' of '+notes.length:'No notes')+'</span><span class="chip'+(d.status==='approved'?' ok':'')+'">'+({draft:'Draft','for-author':'For the author',approved:'Approved'})[d.status]+(d.approved&&d.approved.at?' · '+new Date(d.approved.at).toLocaleDateString():'')+'</span></div></div>'+
     '<div class="panel"><h2>Render</h2><p class="lede">The film, drawn frame by frame at full size and encoded in Chrome. Keep this tab in front while it works.</p>'+
-    '<div class="row"><button id="rvPub" class="primary">Render the film (1080 × 1920)</button><button id="rvRev">Quick review copy (half size)</button><button id="rvStill">Still of this frame</button><button id="rvStop" hidden>Stop</button></div><p id="rvOut" class="hint'+(RV.bad?' lbad':'')+'" style="margin-top:12px">'+esc(RV.msg)+'</p>'+
+    '<div class="row"><button id="rvPub" class="primary">Render the film (1080 × 1920)</button><button id="rvRev">Quick review copy (half size)</button><button id="rvStill">Still of this frame</button><button id="rvStop" hidden>Stop</button></div>'+
+    '<div class="row" style="margin-top:10px"><button id="rvSq" title="1080 × 1080, the middle of the picture, for feeds">Square version</button><button id="rvWide" title="1920 × 1080, the picture in the middle with itself blurred behind, for YouTube">Wide version</button><button id="rvCap" title="SRT and WebVTT for the platforms, LRC for the lyrics">Caption files</button><button id="rvLong" title="Each shot rendered with handles, plus timelines for DaVinci Resolve (FCPXML, OTIO, EDL)">Hand off to Resolve</button></div><p id="rvOut" class="hint'+(RV.bad?' lbad':'')+'" style="margin-top:12px">'+esc(RV.msg)+'</p>'+
     ((d.renders||[]).length?'<table class="rt"><tr><th>File</th><th>Length</th><th>Size</th><th>When</th><th>Check</th></tr>'+d.renders.slice().reverse().map(r=>'<tr><td>'+esc(r.file)+'</td><td>'+fmt(r.seconds)+'</td><td>'+(r.bytes/1048576).toFixed(1)+' MB</td><td>'+new Date(r.at).toLocaleString([],{dateStyle:'short',timeStyle:'short'})+'</td><td>'+(r.qcFix?r.qcFix+' to fix':'clean')+(r.dark&&r.dark.length?' · '+r.dark.length+' dark':'')+'</td></tr>').join('')+'</table>':'')+'</div>'+
     '<div class="panel"><h2>Notes</h2>'+(notes.length?'<ul class="nl">'+notes.map((n,i)=>'<li class="'+(n.done?'done':'')+'"><label><input type="checkbox" data-nd="'+i+'"'+(n.done?' checked':'')+'> <button class="linkish" data-nt="'+i+'">'+fmt(n.at)+'</button> '+esc(n.text||'voice note')+'</label>'+(n.reply?'<div class="reply">'+esc(n.replyBy||'')+': '+esc(n.reply)+'</div>':'')+'</li>').join('')+'</ul>':'<p class="hint">No notes yet. N on the Cut page pins one at the playhead.</p>')+'</div>'+
     '<div class="panel"><h2>Approval</h2><p class="lede">Approving locks this version: the next change starts the next one. Nothing goes to the Screening Room that isn\'t finished.</p><div class="row">'+
     (d.status!=='approved'?'<button id="rvFor">Mark for the author</button><button id="rvOk" class="primary">Approve v'+CUT.ver+'</button>':'<span class="ok">Approved'+(d.approved&&d.approved.words?': "'+esc(d.approved.words)+'"':'')+'</span>')+'</div></div>';
-  $('#rvPub').onclick=()=>doRender('publish');$('#rvRev').onclick=()=>doRender('review');$('#rvStill').onclick=()=>saveStill(PL.t);$('#rvStop').onclick=()=>{REND.stop=true};
+  $('#rvPub').onclick=()=>doRender('publish');$('#rvRev').onclick=()=>doRender('review');$('#rvSq').onclick=()=>doRender('square');$('#rvWide').onclick=()=>doRender('wide');$('#rvCap').onclick=()=>saveCaptionFiles();$('#rvLong').onclick=()=>doRender('handoff');$('#rvStill').onclick=()=>saveStill(PL.t);$('#rvStop').onclick=()=>{REND.stop=true};
   el.querySelectorAll('[data-nd]').forEach(b=>b.onchange=()=>cutChange(()=>{d.notes[+b.dataset.nd].done=b.checked},true));
   el.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{go('cut');seek(d.notes[+b.dataset.nt].at+0.001)});
   const f=$('#rvFor');if(f)f.onclick=()=>cutChange(()=>{d.status='for-author'},true);
   const ok=$('#rvOk');if(ok)ok.onclick=async()=>{const w=await askText('Approve cut v'+CUT.ver,'Your words go in the file with the date. Leave it blank to approve without words.');cutChange(()=>{d.status='approved';d.approved={at:new Date().toISOString(),words:w||''}});saveCut()}}
 async function doRender(kind){const out=v=>{RV.msg=v;const o=$('#rvOut');if(o)o.textContent=v},bad=(v,b)=>{RV.bad=!!b;out(v);const o=$('#rvOut');if(o)o.classList.toggle('lbad',!!b)};
-  runQC();const fix=QC.last.items.filter(i=>i.level==='fix');if(fix.length&&kind==='publish'&&!await ask('The check has '+fix.length+' thing'+(fix.length>1?'s':'')+' to fix','First: '+fix[0].text+' Render anyway?','Render anyway'))return;
-  $('#rvStop').hidden=false;RV.bad=false;await renderFilm(kind,bad);const s=$('#rvStop');if(s)s.hidden=true;renderReview()}
+  runQC();const fix=QC.last.items.filter(i=>i.level==='fix');if(fix.length&&kind!=='review'&&!await ask('The check has '+fix.length+' thing'+(fix.length>1?'s':'')+' to fix','First: '+fix[0].text+' Render anyway?','Render anyway'))return;
+  $('#rvStop').hidden=false;RV.bad=false;if(kind==='handoff')await handOffLong(bad);else await renderFilm(kind,bad);const s=$('#rvStop');if(s)s.hidden=true;renderReview()}
 
 /* keys */
 const KEYS=[['Playing',[['Space','Play / stop'],['K','Stop'],['J  L','Back / ahead a second'],['← →','A frame'],['Shift ← →','A second'],['Home End','Start / end'],['F','Full screen']]],
@@ -1688,6 +1858,7 @@ async function boot(){
   $$('#nav [data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));$('#bKeys').onclick=keysSheet;$('#keysX').onclick=()=>$('#keys').hidden=true;$('#bMenu').onclick=()=>document.body.classList.toggle('nav-open');
   $('#bPlay').onclick=()=>play();$('#bStart').onclick=()=>seek(0);$('#bBack').onclick=()=>step(-1);$('#bFwd').onclick=()=>step(1);$('#bSafe').onclick=()=>{PL.safe=!PL.safe;$('#bSafe').classList.toggle('on',PL.safe);pvDraw()};$('#bFull').onclick=full;$('#bStill').onclick=()=>saveStill(PL.t);
   $('#bFromPaint').onclick=startFromPaintings;$('#shortSel').onchange=e=>openShort(e.target.value);
+  {const dr=$('#driveRoot');dr.value=driveRoot();dr.onchange=()=>{LS.set('driveRoot',dr.value.trim());toast('Saved.',1200)}}
   const pv=$('#pvSize');pv.value=LS.get('pvw',540);pv.onchange=()=>{LS.set('pvw',+pv.value);PVW=+pv.value;const cv=pvCanvas();cv.width=PVW;cv.height=PVW*16/9;pvDraw()};PVW=+pv.value;{const cv=pvCanvas();cv.width=PVW;cv.height=PVW*16/9}
   pvInit();tlInit();document.addEventListener('keydown',onKey);addEventListener('resize',()=>{if(CUT.doc)renderTl()});
   addEventListener('beforeunload',e=>{if(REND.on){e.preventDefault();e.returnValue=''}else if(CUT.dirty)saveCut()});

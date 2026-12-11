@@ -7,7 +7,7 @@ function files(opts={}){
   const f={'rec/scripts/the-accountant.md':b64(FX+'the-accountant.md'),'rec/the-accountant/mix/scene-01.mix.json':b64(FX+'scene-01.mix.json'),'rec/the-accountant/mix/scene-01.read.wav':b64(FX+'scene-01.read.wav'),
     'titles/the-accountant/board/the-accountant_board_v1.board.json':Buffer.from(JSON.stringify(board)).toString('base64')};
   for(const n of ['bin_night','paper_sort','porch_client','peel_fee'])f['titles/the-accountant/from-gpt/'+n+'.png']=b64(G+n+'.png');
-  for(const n of ['bin_night_plate.png','bin_night_layer-raccoon.png','bin_night_layer-raccoon-blink.png'])f['titles/the-accountant/from-gpt/'+n]=b64(FX+n);
+  for(const n of ['bin_night_plate.png','bin_night_layer-raccoon.png','bin_night_layer-raccoon-blink.png',...'ABCDEFGHX'.split('').map(k=>'bin_night_layer-raccoon-mouth-'+k+'.png')])f['titles/the-accountant/from-gpt/'+n]=b64(FX+n);
   if(opts.mix!==false){const d='titles/the-accountant/sound/2026-12-11_the-accountant_s01_mix_v1/2026-12-11_the-accountant_s01_mix_v1';f[d+'.wav']=b64(FX+'mix.wav');f[d+'.mix.json']=b64(FX+'mix.mix.json')}
   return f}
 async function open(opts={}){const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const p=await b.newPage({viewport:{width:opts.w||1700,height:opts.h||1100}});const errs=[];

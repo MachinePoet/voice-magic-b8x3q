@@ -796,7 +796,7 @@ const parts=path=>{const i=path.lastIndexOf('/'),dir=i<0?'':path.slice(0,i+1),fi
 function partsOf(paint){ // its plate and layers, by the naming rule: <stem>_plate.png, <stem>_layer-<name>.png
   const {dir,stem}=parts(paint),pl=[],ly=[];
   for(const it of ART.items){if(it.path===paint)continue;const p=parts(it.path);if(p.dir!==dir)continue;const f=p.stem.toLowerCase(),s=stem.toLowerCase();
-    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if(f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))ly.push(it)}
+    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Slice Magic, not the board
   return{plate:pl[0]||null,layers:ly};
 }
 const lname=path=>{const s=parts(path).stem,m=s.match(/_layer[-_](.+)$/i);return m?m[1].replace(/[-_]+/g,' '):s};

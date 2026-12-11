@@ -31,8 +31,8 @@ function runQC(){
   if(!SND.buf)add('fix',null,'No sound. Hand the mix off from Voice Magic (Mix page, Hand off).',{k:'look'});
   else if(SND.scratch)add('look',null,'Only the read so far: no mix from Voice Magic yet.',{k:'look'});
   else{const g=(d.sound&&d.sound.gain)||0,L=SND.lufs+g,P=SND.peak+g;
-    if(L<-16||L>-12)add('look',null,'The mix measures '+L.toFixed(1)+' LUFS. Shorts sit near -14.',{k:'look'});
-    if(P>-1)add('fix',null,'The mix peaks at '+P.toFixed(1)+' dB, over -1. Turn it down in Look, or fix it in Voice Magic.',{k:'look'});
+    const LT=loudOf();if(Math.abs(L-LT[0])>(LT[0]<=-23?1:2))add('look',null,'The mix measures '+L.toFixed(1)+' LUFS; '+LT[1].replace(/ \(.*/,'')+' wants '+LT[0]+'.',{k:'look'});
+    if(P>LT[2])add('fix',null,'The mix peaks at '+P.toFixed(1)+' dB, over '+LT[2]+'. Level it in Look & sound, or fix it in Voice Magic.',{k:'look'});
     const sEnd=SND.startsAt+SND.buf.duration;if(sEnd<end-0.3)add('look',sEnd,'The mix ends '+fmtLen(end-sEnd)+' before the picture.',{k:'look'})}
   items.sort((a,b)=>(a.level==='fix'?0:1)-(b.level==='fix'?0:1)||(a.at==null?-1:a.at)-(b.at==null?-1:b.at));
   QC.last={at:new Date().toISOString(),items};return QC.last}

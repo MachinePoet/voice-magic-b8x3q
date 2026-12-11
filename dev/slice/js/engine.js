@@ -31,7 +31,6 @@ function lifeXform(g,l,t,bx,by,bw,bh){
   if(l.life==='breath'||l.life==='idle'){const v=l.life==='idle'?0.009*Math.sin((t+seed*6)*2*Math.PI/3.5345)+0.004*Math.sin((t+seed*3)*2*Math.PI/6.5345):0.012*Math.sin(t*2*Math.PI/3.6);g.translate(ax,ay);g.scale(1+v*0.4,1+v);g.translate(-ax,-ay)}
   if(l.life==='sway'||l.life==='idle'){const a=l.life==='idle'?0.006*Math.sin((t+seed*9)*2*Math.PI/4.7345)+0.003*Math.sin((t+seed*2)*2*Math.PI/15.5345):0.011*Math.sin(t*2*Math.PI/4.2);g.translate(ax,ay);g.rotate(a);g.translate(-ax,-ay)}}
 function blinkShut(l,t){if(!l.blink)return false;const r=rng(hash(l.file));let x=0.6+r()*1.6;while(x<=t+0.2){if(t>=x&&t<x+0.125)return true;x+=2+r()*4}return false}
-function talking(l,t){if(!l.talk||!l.talk.on||!SND.envRead)return false;const i=Math.floor(t*24);return SND.envRead[i]>0}
 
 /* a picture the engine needs: paintings, plates and layers come from the art; videos are decoded on demand */
 const dimW=m=>m.videoWidth||m.width||m.displayWidth||1,dimH=m=>m.videoHeight||m.height||m.displayHeight||1;
@@ -60,9 +59,9 @@ function drawShotAt(g,W,H,x,t,c,want){
     if(it.l){const l=it.l,bm=pic(l.file,want,local);if(!bm){ok=false;g.restore();continue}
       const bb=bboxOf(l.file,bm),bx=bb.x*pw/dimW(bm),by=bb.y*ph/dimH(bm),bw=bb.w*pw/dimW(bm),bh=bb.h*ph/dimH(bm);
       if(l.move){const dx=(l.move.dx||0)*e,dy=(l.move.dy||0)*e,ds=1+((l.move.scale||1)-1)*e,ax=bx+bw/2,ay=by+bh/2;g.translate(ax+dx,ay+dy);g.scale(ds,ds);g.translate(-ax,-ay)}
-      lifeXform(g,l,t,bx,by,bw,bh);g.drawImage(bm,0,0,pw,ph);
-      if(blinkShut(l,t)){const b2=pic(l.blink,want);if(b2)g.drawImage(b2,0,0,pw,ph);else ok=false}
-      if(talking(l,t)){const m=pic(l.talk.file,want);if(m)g.drawImage(m,0,0,pw,ph);else ok=false}}
+      const pose=poseXform(g,l,t,bx,by,bw,bh);lifeXform(g,l,t,bx,by,bw,bh);g.drawImage(bm,0,0,pw,ph);
+      if(l.blink&&((pose&&pose.eyes==='shut')||blinkShut(l,t))){const b2=pic(l.blink,want);if(b2)g.drawImage(b2,0,0,pw,ph);else ok=false}
+      const mp=mouthFor(l,t);if(mp){const m=pic(mp,want);if(m)g.drawImage(m,0,0,pw,ph);else ok=false}}
     else drawText(g,it.tx,t,1);
     g.restore()}
   g.restore();return ok}
@@ -111,14 +110,18 @@ function drawText(g,tx,t,scale){const r=textTime(tx);if(t<r.at||t>=r.end)return;
   const b=tx.box,font=tx.font||'Archivo',fit=fitText(g,tx,font,b),u=t-r.at;let alpha=1,shown=null,chars=null;
   if(tx.reveal==='fade')alpha=Math.min(1,u/0.25,(r.end-t)/0.25);
   else if(tx.reveal==='type'){const tot=tx.text.length,dur=Math.min(1.2,Math.max(0.3,r.dur*0.4));chars=Math.floor(tot*Math.min(1,u/dur))}
-  else if(tx.reveal==='read'){const ws=TM.words.filter(w=>w.at>=r.at-0.02);shown=0;const n=tx.text.split(/\s+/).filter(Boolean).length;for(let i=0;i<n;i++){const w=ws[i];if(!w||w.at<=t)shown=i+1;else break}}
+  let wt=null;if(tx.reveal==='read'||tx.reveal==='pop'){const ws=TM.words.filter(w=>w.at>=r.at-0.02);shown=0;wt=[];const n=tx.text.split(/\s+/).filter(Boolean).length;for(let i=0;i<n;i++){const w=ws[i];wt.push(w?w.at:r.at);if(!w||w.at<=t)shown=i+1;else break}}
   g.save();g.translate(b.x+b.w/2,b.y+b.h/2);if(b.rot)g.rotate(b.rot*Math.PI/180);g.globalAlpha*=alpha;
   g.font=(font==='Archivo'?'800 ':'')+fit.sz+'px "'+font+'"';g.textBaseline='middle';g.textAlign=tx.align||'center';
   const lh=fit.sz*1.18,y0=-((fit.lines.length-1)*lh)/2,x0=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2:0;let wi=0,ci=0;
   for(let i=0;i<fit.lines.length;i++){let line=fit.lines[i];const lw=line.split(' ');
     if(shown!=null){const keep=Math.max(0,Math.min(lw.length,shown-wi));wi+=lw.length;if(!keep)continue;line=lw.slice(0,keep).join(' ');
       // keep the words where they'll sit when the line is whole
-      if(tx.align!=='left'){const full=g.measureText(fit.lines[i]).width,part=g.measureText(line).width;g.textAlign='left';const xl=tx.align==='right'?b.w/2-full:-full/2;drawLine(g,line,xl,y0+i*lh,tx,fit.sz);g.textAlign=tx.align||'center';continue}}
+      const full=g.measureText(fit.lines[i]).width,xl=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2-full:-full/2;g.textAlign='left';
+      if(tx.reveal==='pop'){// each word lands as it's said: big, then settles
+        let xx=xl;const sp=g.measureText(' ').width;lw.slice(0,keep).forEach((w,k)=>{const at=wt[wi-lw.length+k]||r.at,age=t-at,sc=age<0.16?1.45-0.45*EASE.out(age/0.16):1,ww=g.measureText(w).width;g.save();g.translate(xx+ww/2,y0+i*lh);g.scale(sc,sc);g.globalAlpha*=Math.min(1,0.3+age/0.08);drawLine(g,w,-ww/2,0,tx,fit.sz);g.restore();xx+=ww+sp})}
+      else drawLine(g,line,xl,y0+i*lh,tx,fit.sz);
+      g.textAlign=tx.align||'center';continue}
     if(chars!=null){const keep=Math.max(0,Math.min(line.length,chars-ci));ci+=line.length+1;if(!keep)continue;if(keep<line.length){const full=g.measureText(line).width;g.textAlign='left';const xl=tx.align==='left'?-b.w/2:tx.align==='right'?b.w/2-full:-full/2;drawLine(g,line.slice(0,keep),xl,y0+i*lh,tx,fit.sz);g.textAlign=tx.align||'center';continue}}
     drawLine(g,line,x0,y0+i*lh,tx,fit.sz)}
   g.restore()}
@@ -129,7 +132,7 @@ let CAPC={rev:-1,src:'',list:[]};
 function capChunks(){const c=CUT.doc.captions,key=CUT.rev+'|'+TM.words.length+'|'+(TM.words[0]?TM.words[0].at:0);if(CAPC.src===key)return CAPC.list;
   const ws=TM.words.filter(w=>!c.skip.includes(w.line)),out=[];let cur=null;
   for(const w of ws){const end=/[.,!?;:—]$/.test(w.word);if(!cur||cur.ws.length>=c.words||cur.line!==w.line||w.at-cur.ws[cur.ws.length-1].end>0.5){cur={line:w.line,ws:[]};out.push(cur)}cur.ws.push(w);if(end)cur.full=true;if(end)cur=null}
-  out.forEach((ch,i)=>{ch.at=ch.ws[0].at;const nx=out[i+1],last=ch.ws[ch.ws.length-1];ch.end=nx&&nx.at-last.end<0.7?nx.at:last.end+0.35});
+  out.forEach(ch=>{ch.at=ch.ws[0].at});out.forEach((ch,i)=>{const nx=out[i+1],last=ch.ws[ch.ws.length-1];ch.end=nx&&nx.at-last.end<0.7?nx.at:last.end+0.35});
   CAPC={src:key,list:out};return out}
 function drawCaptions(g,W,H,t){const c=CUT.doc.captions;if(!c||!c.on||!TM.words.length)return;const ch=capChunks().find(x=>t>=x.at&&t<x.end);if(!ch)return;
   const s=W/1080,sz=c.size*s,y=H*c.y,words=ch.ws.map(w=>c.upper?w.word.toUpperCase():w.word);g.save();g.font='800 '+sz+'px "Archivo"';g.textBaseline='middle';
@@ -149,7 +152,7 @@ function drawCaptions(g,W,H,t){const c=CUT.doc.captions;if(!c||!c.on||!TM.words.
 /* ---------- the whole frame ---------- */
 function drawFrame(g,W,H,t,want){
   want=want||(()=>{});const T=T_();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.filter='none';g.fillStyle='#000';g.fillRect(0,0,W,H);
-  if(!T.length||!CUT.doc)return true;const i=shotIndexAt(t),x=T[i];if(!x)return true;
+  if(!T.length||!CUT.doc)return true;const i=FORCE?Math.max(0,T.findIndex(y=>y.s.id===FORCE)):shotIndexAt(t),x=T[i];if(!x)return true;
   const c=camAt(x,t,W);let ok=true;
   if(c){if(c.blur>0.02)g.filter='blur('+(c.blur*14*W/1080).toFixed(1)+'px)';ok=drawShotAt(g,W,H,x,t,c,want);g.filter='none'}
   const act=fxAt(t);

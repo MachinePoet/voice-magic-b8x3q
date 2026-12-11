@@ -14,8 +14,8 @@ head='''<!doctype html>
 '''
 # the shared engine comes from Board Room Magic: the same timing, the same camera, the same depth
 shared='\n'.join(r('js/'+f,BR) for f in ['core.js','data.js','board.js','layers.js'])
-shared+='\nfunction frameAt(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>0?clamp((t-x.at)/x.len,0,1):0;return lerpFrame(s.start,s.end,(EASE[s.ease||\'smooth\']||EASE.smooth)(k))}\n'
-own='\n'.join(r('js/'+f) for f in ['model.js','engine.js','sound.js','check.js','render.js','propose.js','ui.js','app.js'])
+shared+='\nfunction frameAt(x,t){return keyedFrame(x,t)}\n'
+own='\n'.join(r('js/'+f) for f in ['model.js','life.js','engine.js','sound.js','check.js','render.js','handoff.js','propose.js','ui.js','app.js'])
 out=head+'<style>\n'+r('base.css')+'\n'+r('style.css')+'\n</style>\n</head>\n'+r('body.html').rstrip()+'\n<script>\n'+shared+'\n'+own+'\n</script>\n</body>\n</html>\n'
 os.makedirs(os.path.join(B,'out'),exist_ok=True)
 open(os.path.join(B,'out','index.html'),'w',encoding='utf-8').write(out)

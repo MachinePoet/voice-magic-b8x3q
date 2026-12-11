@@ -13,6 +13,7 @@ function pvDraw(){const cv=pvCanvas();if(!cv)return;const g=cv.getContext('2d'),
 let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;pvDraw()})}
 function pvOverlay(g,W,H){const s=W/1080;g.save();
   if(PL.safe){g.strokeStyle='rgba(255,210,63,.9)';g.setLineDash([8*s,6*s]);g.lineWidth=2*s;g.strokeRect(W*0.06,H*0.14,W*0.88,H*0.60);g.setLineDash([]);g.fillStyle='rgba(255,210,63,.9)';g.font='600 '+(22*s)+'px Archivo';g.fillText('safe area',W*0.06+6*s,H*0.14+26*s)}
+  if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T_().find(y=>y.s.id===CUT.sel.id);if(x&&PL.t>=x.at&&PL.t<x.end){const tg=camTarget(x,PL.t,false);g.fillStyle='rgba(22,168,154,.92)';g.font='700 '+(22*s)+'px Archivo';const lab='Camera: '+(tg?tg.what==='key'?'this key':tg.what==='start'?'the start':'the end':'drag to add a key here')+' · drag to move, wheel to size';const tw=g.measureText(lab).width;g.fillRect(10*s,10*s,tw+20*s,34*s);g.fillStyle='#fff';g.fillText(lab,20*s,34*s)}}
   const sel=CUT.sel;if(sel.k==='text'){const x=CUT.doc&&CUT.doc.texts.find(y=>y.id===sel.id);if(x){const r=pvTextRect(x);if(r){g.strokeStyle='#5b93f5';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(r.x,r.y,r.w,r.h);g.setLineDash([]);g.fillStyle='#5b93f5';g.fillRect(r.x+r.w-7,r.y+r.h-7,14,14)}}}
   g.restore()}
 /* where a text's box sits on the preview (painting lettering goes through its shot's camera) */
@@ -20,18 +21,34 @@ function pvTextRect(x){const cv=pvCanvas(),W=cv.width,H=cv.height;
   if(x.place==='screen'){const k=W/1080;return{x:x.box.x*k,y:x.box.y*k,w:x.box.w*k,h:x.box.h*k}}
   const T=T_(),sh=T.find(y=>y.s.id===x.shot);if(!sh)return null;const t=clamp(PL.t,sh.at,sh.end-0.001),c=camAt(sh,t,W);if(!c)return null;const f0=sh.s.start,cam0=frameAt(sh,t),fd=depthFrame(cam0,f0,x.depth||0),k=W/fd.w;
   return{x:(x.box.x-fd.x)*k,y:(x.box.y-fd.y)*k,w:x.box.w*k,h:x.box.h*k,k,fd}}
+function pvPoint(e){const cv=pvCanvas(),b=cv.getBoundingClientRect();return{px:(e.clientX-b.left)*cv.width/b.width,py:(e.clientY-b.top)*cv.height/b.height}}
+/* which camera frame the playhead is on: the start, the end, a key, or a new key made where it stands */
+/* a camera frame stays on its painting (no black edges), unless the painting is smaller than the frame */
+function inPainting(f,s){const b=ART.ready.get(s.painting)||ART.ready.get(s.plate);if(!b)return f;const pw=dimW(b),ph=dimH(b);f.w=r3(Math.min(f.w,pw,ph*AR));const h=f.w/AR;f.x=r3(clamp(f.x,0,pw-f.w));f.y=r3(clamp(f.y,0,ph-h));if(f.h!=null)f.h=r3(h);return f}
+function camTarget(x,t,make){const s=x.s,k=x.len>0?(t-x.at)/x.len:0;if(k<0.03)return{f:s.start,what:'start'};if(k>0.97)return{f:s.end,what:'end'};
+  for(const key of s.keys||[]){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);if(Math.abs(kt-t)<1.6/24)return{f:key,what:'key'}}
+  if(!make)return null;const f=frameAt(x,t),key={cue:anchorAt(t,true),at:0,x:r3(f.x),y:r3(f.y),w:r3(f.w)};(s.keys||(s.keys=[])).push(key);return{f:key,what:'new key'}}
 function pvInit(){const cv=pvCanvas();let drag=null;
-  cv.onpointerdown=e=>{if(PL.on||CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height;
+  cv.onpointerdown=e=>{if(PL.on||!CUT.doc)return;const {px,py}=pvPoint(e),T=T_();
+    if(CUT.pick){const P=CUT.pick,x=T.find(y=>y.s.id===P.shot);CUT.pick=null;cv.style.cursor='';if(!x)return;const l=x.s.layers[P.li],t=clamp(PL.t,x.at,x.end-0.001),fd=depthFrame(frameAt(x,t),x.s.start,l.depth||0),k=cv.width/fd.w;
+      cutChange(()=>{l.pivot={x:r3(fd.x+px/k),y:r3(fd.y+py/k)}},true);toast('Pivot set. Poses turn about that point.',3000);return}
+    if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T.find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside the selected shot to move its camera.');const undo=cutSnap(),tg=camTarget(x,PL.t,true);cv.setPointerCapture(e.pointerId);drag={cam:true,x,tg,px,py,f0:{x:tg.f.x,y:tg.f.y},undo};return}
+    if(CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;
     const corner=px>r.x+r.w-14&&px<r.x+r.w+10&&py>r.y+r.h-14&&py<r.y+r.h+10,inside=px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;if(!corner&&!inside)return;
     cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,undo:cutSnap()}};
-  cv.onpointermove=e=>{if(!drag)return;const b=cv.getBoundingClientRect(),px=(e.clientX-b.left)*cv.width/b.width,py=(e.clientY-b.top)*cv.height/b.height,dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
+  cv.onpointermove=e=>{if(!drag)return;const {px,py}=pvPoint(e);
+    if(drag.cam){const f=drag.tg.f,sc=(f.w)/cv.width;f.x=r3(drag.f0.x-(px-drag.px)*sc);f.y=r3(drag.f0.y-(py-drag.py)*sc);inPainting(f,drag.x.s);CUT.rev++;pvDraw();return}
+    const dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
     if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}CUT.rev++;pvDraw()};
-  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];drag=null;cutTouched(true)}}
+  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];const was=drag;drag=null;cutTouched(!was.cam)};
+  cv.addEventListener('wheel',e=>{if(!CUT.camEdit||CUT.sel.k!=='shot'||PL.on)return;const x=T_().find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return;e.preventDefault();
+    const undo=cutSnap(),tg=camTarget(x,PL.t,true),f=tg.f,cx=f.x+f.w/2,cy=f.y+f.w/AR/2,w=clamp(f.w*(e.deltaY>0?1.05:1/1.05),40,6000);f.w=r3(w);f.x=r3(cx-w/2);f.y=r3(cy-w/AR/2);inPainting(f,x.s);
+    CUT.undo.push(undo);CUT.redo=[];clearTimeout(CUT.wt2);CUT.rev++;pvDraw();CUT.wt2=setTimeout(()=>cutTouched(),400)},{passive:false})}
 function tcUi(){const a=$('#tc'),b=$('#tc2'),s=fmtTc(PL.t);if(a)a.textContent=s;if(b)b.textContent=s+' / '+fmtTc(cutEnd());const h=$('#tlHead');if(h)h.style.left=(PL.t*TLV.pps)+'px'}
 function fmtTc(t){const f=Math.round(t*24),s=Math.floor(f/24),m=Math.floor(s/60);return m+':'+pad2(s%60)+':'+pad2(f%24)}
 
 /* playing: the sound is the clock */
-async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
+async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file,...(l.talk&&l.talk.mouths?Object.values(l.talk.mouths):[])])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function play(from){if(PL.on)return stopPlay();if(!CUT.doc)return;const end=cutEnd();if(from==null)from=PL.t>=end-0.05?0:PL.t;await warm();PL.on=true;PL.end=null;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';sndPlay(from);loop()}
 function loop(){if(!PL.on)return;const t=sndNow();PL.t=t==null?PL.t:t;const end=PL.end!=null?PL.end:cutEnd();if(PL.t>=end){PL.t=end;stopPlay();return}pvDraw();PL.raf=requestAnimationFrame(loop)}
 function stopPlay(){if(!PL.on)return;PL.on=false;cancelAnimationFrame(PL.raf);sndStop();const b=$('#bPlay');if(b){b.classList.remove('on');b.textContent='▶ Play'}if(PL.res){const r=PL.res;PL.res=null;r()}pvDraw();renderInspTime()}
@@ -99,7 +116,7 @@ function renderInsp(){const el=$('#insp');if(!el||!CUT.doc)return;const s=CUT.se
   el.innerHTML=tabs+'<div class="ibody">'+body+'</div>';
   el.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{CUT.tab=b.dataset.tab;renderInsp()});
   wireInsp();if(tab==='check')renderQC();else qcBadge()}
-function renderInspTime(){if(CUT.tab&&CUT.tab!=='sel')return;if(CUT.sel.k==='shot'){const x=T_()[shotIndexAt(PL.t)];if(x&&x.s.id!==CUT.sel.id){CUT.sel={k:'shot',id:x.s.id};renderInsp();renderTl()}}}
+function renderInspTime(){if(CUT.tab&&CUT.tab!=='sel')return;if(CUT.sel.k==='shot'){const x=T_()[shotIndexAt(PL.t)];if(x&&x.s.id!==CUT.sel.id){CUT.sel={k:'shot',id:x.s.id};renderInsp();renderTl()}else if(x&&(x.s.layers||[]).length&&!(document.activeElement&&document.activeElement.closest('#insp')))renderInsp()}}
 function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||isVid(i.path)),f=flagsOf(x);
   return'<h3>Shot '+x.n+' <small>'+esc(shotName(s))+' · '+fmtLen(x.len)+'</small></h3>'+(f.length?'<p class="lbad">'+esc(f.join(' · '))+'</p>':'')+
    '<div class="g2">'+fld('Starts on','<select id="iCue">'+wordOpts(s.cue)+'</select>')+fld('Comes in with',sel_('iTrans',[['cut','A cut'],['flash','A flash'],['dip','Through black'],['whip','A whip pan']],s.trans||'cut'))+
@@ -107,14 +124,23 @@ function shotPanel(x){const s=x.s,arts=ART.items.filter(i=>i.kind==='painting'||
    fld('Ease',sel_('iEase',EASES,s.ease||'smooth'))+'</div>'+
    '<div class="g2">'+fld('Start size','<input type="number" id="iZs" step="1" value="'+Math.round(zoomOf(s,s.start))+'">','% of the painting\'s width')+fld('End size','<input type="number" id="iZe" step="1" value="'+Math.round(zoomOf(s,s.end))+'">','smaller = closer')+'</div>'+
    '<label class="cb"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose (the check lets it hold)</label>'+
-   '<p class="hint">Frame the camera itself in <a href="../board/?short='+encodeURIComponent(SH.def.id)+'" id="iBoard">Board Room Magic</a>; bring the new board in from Review.</p>'+
+   '<h4>Camera</h4><label class="cb"><input type="checkbox" id="iCam"'+(CUT.camEdit?' checked':'')+'> Move the camera on the picture</label><p class="hint">Drag the picture to pan, wheel to size, at the playhead: on the start, the end, a key, or a new key where it stands. '+((s.keys||[]).length?(s.keys.length+' key'+(s.keys.length>1?'s':'')+' in this shot.'):'No keys yet: the camera runs start to end.')+'</p>'+
+   '<div class="row"><button id="iKey" title="Hold the camera\'s frame at this word; the move passes through it">Key the camera here</button>'+((s.keys||[]).length?'<button id="iKeyX">Remove the key here</button><button id="iKeysX">Clear the keys</button>':'')+'</div>'+
    ((s.layers||[]).length?'<h4>Layers</h4>'+s.layers.map((l,i)=>'<div class="lyr"><b>'+esc(lname(l.file))+'</b>'+sel_('iLife'+i,[['none','Still'],['breath','Breathes'],['sway','Sways'],['idle','Alive (both, never repeats)']],l.life||'none')+
      '<label>Depth <input type="number" min="0" max="10" step="0.5" id="iDep'+i+'" value="'+(l.depth||0)+'"></label>'+
      '<label class="cb" title="'+(l.blink?esc(l.blink):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-blink.png')+'"><input type="checkbox" id="iBl'+i+'"'+(l.blink?' checked':'')+(!l.blink&&!blinkFile(l)?' disabled':'')+'> Blinks</label>'+
-     '<label class="cb" title="'+(l.talk?esc(l.talk.file):'Needs a picture named '+esc(l.file.replace(/\.png$/i,''))+'-mouth.png')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks with the read</label></div>').join(''):
+     '<label class="cb" title="'+(l.talk?esc(l.talk.mouths?Object.keys(l.talk.mouths).sort().join(' '):l.talk.file):'Needs '+esc(lname(l.file))+'-mouth-A.png to -mouth-X.png (or one -mouth.png)')+'"><input type="checkbox" id="iTk'+i+'"'+(l.talk&&l.talk.on?' checked':'')+(!l.talk?' disabled':'')+'> Talks'+(l.talk&&l.talk.mouths?' ('+Object.keys(l.talk.mouths).length+' mouths)':'')+'</label>'+
+     (l.talk&&l.talk.on&&speakers().length>1?sel_('iWho'+i,[['','on every line'],...speakers().map(w=>[w,'on '+w+'\'s lines'])],l.talk.who||''):'')+
+     '<div class="pose"><span>Pose here'+((l.keys||[]).length?' · '+l.keys.length+' key'+(l.keys.length>1?'s':''):'')+'</span>'+poseFields(l,i)+'<button id="iPiv'+i+'" title="Click the picture where this layer turns: a neck, a shoulder, a wrist">Pivot</button>'+((l.keys||[]).length?'<button id="iPoseX'+i+'" title="Remove every pose on this layer">Clear</button>':'')+'</div></div>').join(''):
      '<p class="hint">Flat painting: no plate or layers yet. When GPT paints them (<b>'+esc(parts(s.painting||'x.png').stem)+'_plate.png</b>, <b>_layer-name.png</b>, and <b>_layer-name-blink.png</b> for blinks) they come in on the board.</p>')+
    fld('Note','<input type="text" id="iNote" value="'+esc(s.note||'')+'">')+(s.why?'<p class="hint">Why: '+esc(s.why)+'</p>':'')+
    '<div class="row"><button id="iSplit" title="Split this shot at the word under the playhead (S)">Split here</button><button id="iDel" title="Remove this shot (Delete)">Remove</button></div>'}
+const speakers=()=>[...new Set(TM.lines.map(l=>l.who).filter(Boolean))];
+function poseFields(l,i){const p=poseAt(l,PL.t)||{rot:0,dx:0,dy:0,scale:1};return'<label>Turn <input type="number" step="1" id="iPr'+i+'" value="'+Math.round(p.rot)+'">°</label><label>→ <input type="number" step="2" id="iPx'+i+'" value="'+Math.round(p.dx)+'"></label><label>↓ <input type="number" step="2" id="iPy'+i+'" value="'+Math.round(p.dy)+'"></label><label>Size <input type="number" step="0.02" id="iPs'+i+'" value="'+r3(p.scale)+'"></label>'+(l.blink?'<label class="cb"><input type="checkbox" id="iPe'+i+'"'+(p.eyes==='shut'?' checked':'')+'> Eyes shut</label>':'')}
+/* a pose goes on the word under the playhead, replacing any pose already on that word */
+function setPose(l,patch){const cue=anchorAt(PL.t,false);cutChange(()=>{l.keys=l.keys||[];let k=l.keys.find(k=>k.cue.line===cue.line&&k.cue.word===cue.word);const cur=poseAt(l,PL.t)||{rot:0,dx:0,dy:0,scale:1};
+  if(!k){k={cue,rot:r3(cur.rot),dx:r3(cur.dx),dy:r3(cur.dy),scale:r3(cur.scale)};if(cur.eyes)k.eyes=cur.eyes;l.keys.push(k)}Object.assign(k,patch);if(k.eyes!=='shut')delete k.eyes},true);
+  const L=lineOf(cue.line);toast('Pose on "'+(L&&L.words[cue.word-1]?L.words[cue.word-1].word:'')+'".',1800)}
 function zoomOf(s,f){const b=ART.ready.get(s.painting)||(ART.byPath.get(s.painting)||{});const pw=b.width||b.w||1024;return f?100*f.w/pw:100}
 function blinkFile(l){const st=l.file.replace(/\.(png|webp)$/i,'');const it=ART.items.find(i=>i.path.startsWith(st)&&/[-_]blink\.(png|webp)$/i.test(i.path));return it?it.path:null}
 function fxPanel(f){const r=fxTime(f),T=T_(),inShot=T.find(x=>r.at>=x.at&&r.at<x.end);
@@ -132,7 +158,7 @@ function textPanel(x){const r=textTime(x),T=T_();
    fld('Words','<textarea id="xText" rows="3">'+esc(x.text)+'</textarea>')+
    '<div class="g2">'+fld('Starts on','<select id="xCue">'+wordOpts(x.cue,x.cue?null:'At '+fmt(r.at))+'</select>')+fld('Ends','<select id="xUntil">'+wordOpts(x.until,x.dur==null&&x.shot?'With its shot':'After its length')+'</select>')+
    fld('Length','<input type="number" id="xDur" step="0.04" min="0.1" value="'+r3(r.dur)+'"'+(x.until?' disabled':'')+'>','seconds')+
-   fld('Shows',sel_('xRev',[['cut','All at once'],['fade','Fades in'],['type','Letter by letter'],['read','Word by word, as it\'s said']],x.reveal))+
+   fld('Shows',sel_('xRev',[['cut','All at once'],['fade','Fades in'],['type','Letter by letter'],['read','Word by word, as it\'s said'],['pop','Each word lands as it\'s said (kinetic)']],x.reveal))+
    fld('Font',sel_('xFont',FONTS,x.font))+fld('Size','<input type="number" id="xSize" step="2" placeholder="fits the box" value="'+(x.size||'')+'">','blank: fills the box')+
    fld('Colour','<input type="color" id="xCol" value="'+(x.color||'#ffffff')+'">')+fld('Align',sel_('xAlign',[['left','Left'],['center','Centre'],['right','Right']],x.align))+'</div>'+
    '<label class="cb"><input type="checkbox" id="xEdge"'+(x.edge?' checked':'')+'> Dark edge</label>'+
@@ -155,7 +181,7 @@ function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound|
    '<h3>Beat</h3><p class="hint">'+(beatsOf()?'From '+(beatsOf().src==='found'?'the sound':'the beats file')+' · '+(beatsOf().bpm||'?')+' BPM · '+beatsOf().beats.length+' beats. Shots and effects snap to beats as well as words.':'For music videos: find the beat in the sound, or the Hub writes '+esc(SH.def.titleId)+'_beats.json from Suno.')+'</p><div class="row"><button id="bBeat">'+(beatsOf()?'Find it again':'Find the beat')+'</button>'+(beatsOf()?'<button id="bBeatX">Clear</button>':'')+'</div>'+
    '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
    (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
-   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at -14 LUFS with peaks under -1 dB">Level it for the phone apps</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
+   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?fld('Loudness for',sel_('sTarget',LOUD.map(l=>[l[0],l[1]]),loudOf()[0]))+'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at the target with peaks under the ceiling">Level it</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
 function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
   if(CUT.tab==='add'){on('aLetter','onclick',()=>addText('painting'));on('aScreen','onclick',()=>addText('screen'));on('aNote','onclick',()=>typeNote());$$('#insp [data-fx]').forEach(b=>b.onclick=()=>addFx(b.dataset.fx));return}
   if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(+e.target.value||3,1,8)},true));
@@ -164,7 +190,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
     on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
     on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
-    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sNorm','onclick',()=>{const g=Math.round(Math.min(-14-SND.lufs,-1-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(-14-SND.lufs>g+0.05?' The peaks hold it under -14; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sTarget','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.target=+e.target.value}));on('sNorm','onclick',()=>{const LT=loudOf(),g=Math.round(Math.min(LT[0]-SND.lufs,LT[2]-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(LT[0]-SND.lufs>g+0.05?' The peaks hold it under '+LT[0]+'; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
   if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
     on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
     on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));
@@ -172,6 +198,15 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('iZs','onchange',e=>rez('start',+e.target.value));on('iZe','onchange',e=>rez('end',+e.target.value));
     (sh.layers||[]).forEach((l,i)=>{on('iLife'+i,'onchange',e=>cutChange(()=>{l.life=e.target.value},true));on('iDep'+i,'onchange',e=>cutChange(()=>{l.depth=clamp(+e.target.value||0,0,10)},true));
       on('iBl'+i,'onchange',e=>cutChange(()=>{l.blink=e.target.checked?blinkFile(l):null},true));on('iTk'+i,'onchange',e=>cutChange(()=>{if(l.talk)l.talk.on=e.target.checked},true))});
+    on('iCam','onchange',e=>{CUT.camEdit=e.target.checked;pvDraw()});
+    on('iKey','onclick',()=>{if(PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside this shot.');const undo=cutSnap();const tg=camTarget(x,PL.t,true);if(tg.what!=='new key')return toast('The camera already has a frame here: the '+tg.what+'.');CUT.undo.push(undo);CUT.redo=[];cutTouched();toast('Keyed the camera here. Tick "Move the camera on the picture" to reframe it.',4000)});
+    on('iKeyX','onclick',()=>{const tg=camTarget(x,PL.t,false);if(!tg||tg.what!=='key')return toast('No key under the playhead.');cutChange(()=>{sh.keys=sh.keys.filter(k=>k!==tg.f)})});
+    on('iKeysX','onclick',()=>cutChange(()=>{sh.keys=[]}));
+    (sh.layers||[]).forEach((l,i)=>{on('iWho'+i,'onchange',e=>cutChange(()=>{l.talk.who=e.target.value||null},true));
+      for(const [id,k,f] of [['iPr','rot',v=>clamp(v,-180,180)],['iPx','dx',v=>v],['iPy','dy',v=>v],['iPs','scale',v=>clamp(v||1,0.2,5)]])on(id+i,'onchange',e=>setPose(l,{[k]:f(+e.target.value||0)}));
+      on('iPe'+i,'onchange',e=>setPose(l,{eyes:e.target.checked?'shut':undefined}));
+      on('iPiv'+i,'onclick',()=>{CUT.pick={shot:sh.id,li:i};pvCanvas().style.cursor='crosshair';toast('Click the picture where this layer turns.',3000)});
+      on('iPoseX'+i,'onclick',()=>cutChange(()=>{l.keys=[]},true))});
     on('iSplit','onclick',()=>splitCut(PL.t));on('iDel','onclick',()=>removeSel());return}
   if(s.k==='fx'){const f=d.fx.find(y=>y.id===s.id);if(!f)return;
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
