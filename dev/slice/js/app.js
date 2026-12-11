@@ -13,7 +13,7 @@ async function openShort(id){
   PL.t=0;ART.bmp.clear();ART.ready.clear();ART.thumbs.clear();BBOX.clear();VID.clear();PROP.cur=null;showProposal();
   await scanArt(true);VIDLIST=ART.items.filter(i=>isVid(i.path));await scanVids();
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
-  await loadTiming();
+  await loadTiming();await loadLyrics();
   const had=await loadCut();
   if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
@@ -92,7 +92,11 @@ async function boot(){
   pvInit();tlInit();document.addEventListener('keydown',onKey);addEventListener('resize',()=>{if(CUT.doc)renderTl()});
   addEventListener('beforeunload',e=>{if(REND.on){e.preventDefault();e.returnValue=''}else if(CUT.dirty)saveCut()});
   await foldersLoad();go(LS.get('slicePage','cut')==='settings'?'settings':LS.get('slicePage','cut'));await boot2();setInterval(poll,4000)}
-async function boot2(){await loadShorts();shortsSelect();const q=new URLSearchParams(location.search).get('short'),want=q||LS.get('short',null);
+/* titles with no script in Voice Magic (a music video, say) still open if they have a board, a cut or lyrics */
+async function moreTitles(){if(!F.titlesOk)return;try{for await(const [n,h] of F.titles.entries()){if(h.kind!=='directory'||/^(board-tests|cut-tests|_|\.)/.test(n)||SH.list.some(d=>d.titleId===n||d.id===n))continue;
+    let ok=false;for await(const [m,x] of h.entries()){if((x.kind==='directory'&&(m==='board'||m==='cut'))||(x.kind==='file'&&/_lyrics\.json$/i.test(m))){ok=true;break}}
+    if(ok)SH.list.push({id:n,titleId:n,title:n.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),note:'',group:'',order:999,status:'',body:''})}}catch(e){}}
+async function boot2(){await loadShorts();await moreTitles();shortsSelect();const q=new URLSearchParams(location.search).get('short'),want=q||LS.get('short',null);
   if(SH.list.length)await openShort(SH.list.some(d=>d.id===want)?want:SH.list[0].id);else{CUT.doc=null;renderCut()}
   cutSavedUi()}
 window.LZS={CUT,SND,PL,QC,PROP,T_,drawFrame,renderFilm,runQC,fxTime,cutEnd,openShort,select,addFx,addText,seek,play,stopPlay,cutChange,keepProposal,checkProposals,normCut,syncBoard,saveCut,TM,ART};

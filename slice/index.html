@@ -954,6 +954,7 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
 - **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
+- **lyrics**: for a music video with no read, \`<short>_lyrics.json\` in the short's folder (Suno's lyric alignment, or {lines:[{words:[{word, at, end}]}]}) gives the timeline its words: cues, captions and snapping then run on the song.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB.
 - **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
 - **notes**: the author's notes, pinned to a moment (**at**). Answer one by putting the same note (same id) with **reply** and **done** in a proposal.
@@ -1222,6 +1223,20 @@ function normBeats(o,src){if(!o)return null;const raw=Array.isArray(o.beats)?o.b
   let down=0;const i1=raw.findIndex(b=>b&&typeof b==='object'&&(+b.bar_position===1||+b.bar===1||b.downbeat===true));if(i1>=0)down=i1%4;
   return{src:o.src||src,bpm:+o.bpm||Math.round(6000/((beats[beats.length-1]-beats[0])/(beats.length-1))/100*10)/10||null,beats,down,sections:Array.isArray(o.sections)?o.sections.filter(s=>s&&isFinite(+s.start)).map(s=>({label:String(s.label||s.name||''),start:+s.start,end:+s.end})):[]}}
 const beatsOf=()=>CUT.doc&&CUT.doc.beats&&CUT.doc.beats.beats.length?CUT.doc.beats:null;
+
+/* ---------- lyrics: for a music video with no read, the song's words become the timeline's words ----------
+   <short>_lyrics.json in the short's folder: Suno's lyric alignment ([{word, start_s, end_s, success}]) or
+   {lines:[{text, start, end, words:[{word, at, end}]}]}. Captions then run karaoke-style on the song. */
+async function loadLyrics(){if(TM.src!=='none')return false;const td=await titleDir(SH.def);if(!td)return false;let o=null;
+  for(const p of [SH.def.titleId+'_lyrics.json','sound/'+SH.def.titleId+'_lyrics.json']){try{o=JSON.parse(await(await fileAt(td,p)).text());break}catch(e){}}if(!o)return false;
+  const raw=Array.isArray(o)?o:Array.isArray(o.aligned_words)?o.aligned_words:Array.isArray(o.words)?o.words:null;let lines=[];
+  if(raw){let cur=null,prevEnd=-9;for(const w of raw){const txt=String(w.word||w.text||'').replace(/\[.*?\]/g,''),at=+(w.start_s!=null?w.start_s:w.start!=null?w.start:w.at),end=+(w.end_s!=null?w.end_s:w.end!=null?w.end:at+0.3);if(!isFinite(at))continue;
+      const parts=txt.split('\n');parts.forEach((p,k)=>{const word=p.trim();if(k>0||!cur||at-prevEnd>1.2){cur={words:[]};lines.push(cur)}if(word)cur.words.push({word,at:r3(at),end:r3(end),low:w.success===false})});prevEnd=end}}
+  else if(Array.isArray(o.lines))lines=o.lines.map(l=>({words:(l.words||[]).map(w=>({word:String(w.word),at:+w.at,end:+(w.end!=null?w.end:+w.at+0.3)}))}));
+  lines=lines.filter(l=>l.words.length);if(!lines.length)return false;
+  TM.lines=lines.map((l,i)=>({line:i+1,who:'SONG',text:l.words.map(w=>w.word).join(' '),sfx:false,note:false,start:l.words[0].at,end:l.words[l.words.length-1].end,words:l.words,est:false}));
+  TM.words=[];for(const L of TM.lines)L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!w.low}));
+  TM.src='lyrics';TM.est=false;TM.end=r3(TM.lines[TM.lines.length-1].end+1.5);const c=$('#readChip');if(c){c.hidden=false;c.className='chip ok';c.textContent='Words from the lyrics'}return true}
 
 /* ---------- the house check: runs after every change and before every render ----------
    fix: it would go out wrong. look: worth a look before it goes out. */
@@ -1598,7 +1613,7 @@ async function openShort(id){
   PL.t=0;ART.bmp.clear();ART.ready.clear();ART.thumbs.clear();BBOX.clear();VID.clear();PROP.cur=null;showProposal();
   await scanArt(true);VIDLIST=ART.items.filter(i=>isVid(i.path));await scanVids();
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
-  await loadTiming();
+  await loadTiming();await loadLyrics();
   const had=await loadCut();
   if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
@@ -1677,7 +1692,11 @@ async function boot(){
   pvInit();tlInit();document.addEventListener('keydown',onKey);addEventListener('resize',()=>{if(CUT.doc)renderTl()});
   addEventListener('beforeunload',e=>{if(REND.on){e.preventDefault();e.returnValue=''}else if(CUT.dirty)saveCut()});
   await foldersLoad();go(LS.get('slicePage','cut')==='settings'?'settings':LS.get('slicePage','cut'));await boot2();setInterval(poll,4000)}
-async function boot2(){await loadShorts();shortsSelect();const q=new URLSearchParams(location.search).get('short'),want=q||LS.get('short',null);
+/* titles with no script in Voice Magic (a music video, say) still open if they have a board, a cut or lyrics */
+async function moreTitles(){if(!F.titlesOk)return;try{for await(const [n,h] of F.titles.entries()){if(h.kind!=='directory'||/^(board-tests|cut-tests|_|\.)/.test(n)||SH.list.some(d=>d.titleId===n||d.id===n))continue;
+    let ok=false;for await(const [m,x] of h.entries()){if((x.kind==='directory'&&(m==='board'||m==='cut'))||(x.kind==='file'&&/_lyrics\.json$/i.test(m))){ok=true;break}}
+    if(ok)SH.list.push({id:n,titleId:n,title:n.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),note:'',group:'',order:999,status:'',body:''})}}catch(e){}}
+async function boot2(){await loadShorts();await moreTitles();shortsSelect();const q=new URLSearchParams(location.search).get('short'),want=q||LS.get('short',null);
   if(SH.list.length)await openShort(SH.list.some(d=>d.id===want)?want:SH.list[0].id);else{CUT.doc=null;renderCut()}
   cutSavedUi()}
 window.LZS={CUT,SND,PL,QC,PROP,T_,drawFrame,renderFilm,runQC,fxTime,cutEnd,openShort,select,addFx,addText,seek,play,stopPlay,cutChange,keepProposal,checkProposals,normCut,syncBoard,saveCut,TM,ART};

@@ -79,3 +79,17 @@ function normBeats(o,src){if(!o)return null;const raw=Array.isArray(o.beats)?o.b
   let down=0;const i1=raw.findIndex(b=>b&&typeof b==='object'&&(+b.bar_position===1||+b.bar===1||b.downbeat===true));if(i1>=0)down=i1%4;
   return{src:o.src||src,bpm:+o.bpm||Math.round(6000/((beats[beats.length-1]-beats[0])/(beats.length-1))/100*10)/10||null,beats,down,sections:Array.isArray(o.sections)?o.sections.filter(s=>s&&isFinite(+s.start)).map(s=>({label:String(s.label||s.name||''),start:+s.start,end:+s.end})):[]}}
 const beatsOf=()=>CUT.doc&&CUT.doc.beats&&CUT.doc.beats.beats.length?CUT.doc.beats:null;
+
+/* ---------- lyrics: for a music video with no read, the song's words become the timeline's words ----------
+   <short>_lyrics.json in the short's folder: Suno's lyric alignment ([{word, start_s, end_s, success}]) or
+   {lines:[{text, start, end, words:[{word, at, end}]}]}. Captions then run karaoke-style on the song. */
+async function loadLyrics(){if(TM.src!=='none')return false;const td=await titleDir(SH.def);if(!td)return false;let o=null;
+  for(const p of [SH.def.titleId+'_lyrics.json','sound/'+SH.def.titleId+'_lyrics.json']){try{o=JSON.parse(await(await fileAt(td,p)).text());break}catch(e){}}if(!o)return false;
+  const raw=Array.isArray(o)?o:Array.isArray(o.aligned_words)?o.aligned_words:Array.isArray(o.words)?o.words:null;let lines=[];
+  if(raw){let cur=null,prevEnd=-9;for(const w of raw){const txt=String(w.word||w.text||'').replace(/\[.*?\]/g,''),at=+(w.start_s!=null?w.start_s:w.start!=null?w.start:w.at),end=+(w.end_s!=null?w.end_s:w.end!=null?w.end:at+0.3);if(!isFinite(at))continue;
+      const parts=txt.split('\n');parts.forEach((p,k)=>{const word=p.trim();if(k>0||!cur||at-prevEnd>1.2){cur={words:[]};lines.push(cur)}if(word)cur.words.push({word,at:r3(at),end:r3(end),low:w.success===false})});prevEnd=end}}
+  else if(Array.isArray(o.lines))lines=o.lines.map(l=>({words:(l.words||[]).map(w=>({word:String(w.word),at:+w.at,end:+(w.end!=null?w.end:+w.at+0.3)}))}));
+  lines=lines.filter(l=>l.words.length);if(!lines.length)return false;
+  TM.lines=lines.map((l,i)=>({line:i+1,who:'SONG',text:l.words.map(w=>w.word).join(' '),sfx:false,note:false,start:l.words[0].at,end:l.words[l.words.length-1].end,words:l.words,est:false}));
+  TM.words=[];for(const L of TM.lines)L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!w.low}));
+  TM.src='lyrics';TM.est=false;TM.end=r3(TM.lines[TM.lines.length-1].end+1.5);const c=$('#readChip');if(c){c.hidden=false;c.className='chip ok';c.textContent='Words from the lyrics'}return true}

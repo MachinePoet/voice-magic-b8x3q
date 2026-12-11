@@ -141,6 +141,7 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
 - **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
+- **lyrics**: for a music video with no read, \`<short>_lyrics.json\` in the short's folder (Suno's lyric alignment, or {lines:[{words:[{word, at, end}]}]}) gives the timeline its words: cues, captions and snapping then run on the song.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB.
 - **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
 - **notes**: the author's notes, pinned to a moment (**at**). Answer one by putting the same note (same id) with **reply** and **done** in a proposal.
