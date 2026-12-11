@@ -69,7 +69,7 @@ function full(){const b=$('#pvBox');if(document.fullscreenElement){document.exit
 document.addEventListener('fullscreenchange',()=>{const cv=pvCanvas(),fs=!!document.fullscreenElement;cv.width=fs?1080:PVW||540;cv.height=fs?1920:(PVW||540)*16/9;pvDraw()});
 
 /* the Lazarus switcher */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:'./'+q}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='slice'){m.hidden=true;return}if(CUT.dirty)await saveCut();location.href=appUrl(a.dataset.app)})}

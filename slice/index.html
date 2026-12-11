@@ -269,6 +269,7 @@ body.rendering .pv canvas{opacity:.4}
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
       <a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
       <a href="#" data-app="slice" class="on" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+      <a href="#" data-app="progress" role="menuitem">Progress<span>Every short, where it stands</span></a>
     </div>
   </div>
   <div class="side-story"><span class="side-lab">Short</span><select id="shortSel" aria-label="Short"></select></div>
@@ -1488,7 +1489,7 @@ function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound|
    [['grain','Grain'],['vignette','Vignette']].map(([k,t])=>fld(t,'<input type="range" min="0" max="1" step="0.02" data-fin="'+k+'" value="'+(f[k]||0)+'">')).join('')+
    '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
    (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
-   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'}
+   '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at -14 LUFS with peaks under -1 dB">Level it for the phone apps</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
 function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
   if(CUT.tab==='add'){on('aLetter','onclick',()=>addText('painting'));on('aScreen','onclick',()=>addText('screen'));on('aNote','onclick',()=>typeNote());$$('#insp [data-fx]').forEach(b=>b.onclick=()=>addFx(b.dataset.fx));return}
   if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(+e.target.value||3,1,8)},true));
@@ -1497,7 +1498,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
     on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
     on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
-    on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+    on('sNorm','onclick',()=>{const g=Math.round(Math.min(-14-SND.lufs,-1-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(-14-SND.lufs>g+0.05?' The peaks hold it under -14; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
   if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
     on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
     on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));
@@ -1619,7 +1620,7 @@ function full(){const b=$('#pvBox');if(document.fullscreenElement){document.exit
 document.addEventListener('fullscreenchange',()=>{const cv=pvCanvas(),fs=!!document.fullscreenElement;cv.width=fs?1080:PVW||540;cv.height=fs?1920:(PVW||540)*16/9;pvDraw()});
 
 /* the Lazarus switcher */
-function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:'./'+q}
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id):'';return app==='voice'?'../'+q+'#mix':app==='board'?'../board/'+q:app==='progress'?'../progress/':'./'+q}
 function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
   document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='slice'){m.hidden=true;return}if(CUT.dirty)await saveCut();location.href=appUrl(a.dataset.app)})}

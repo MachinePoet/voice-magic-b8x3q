@@ -1,0 +1,44 @@
+/* PROGRESS work: a glance at the whole slate. IDEA a production wall: one row per title, a light per stage, who has the ball */
+:root{--prog:#7a5cff}
+.brand{position:relative}
+.lz-sw{display:flex;align-items:center;gap:11px;border:0;background:none;min-height:0;text-align:left;width:100%;justify-content:flex-start;border-radius:12px;padding:6px}
+.lz-sw:hover{background:var(--panel2)}.lz-sw .caret{margin-left:auto;color:var(--mute);font-size:13px}
+.lz-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.3);padding:6px;z-index:60;display:flex;flex-direction:column}
+.lz-menu a{position:relative;display:flex;flex-direction:column;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px}
+.lz-menu a span{font-weight:500;font-size:12px;color:var(--mute)}
+.lz-menu a:hover,.lz-menu a.on{background:var(--panel2)}
+.lz-menu a.on::after{content:"✓";position:absolute;right:18px;color:var(--ok)}
+.lz-menu .lz-lab{font-size:11px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px 4px}
+.brand .mark.prog{background:var(--prog);box-shadow:inset 0 0 0 7px var(--side),0 0 0 1.5px var(--prog);border-radius:4px}
+main{max-width:none}
+.top .crumb small{font-weight:600;color:var(--mute);font-size:14px}
+.top-acts{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;color:var(--mute);white-space:nowrap}
+.chip.warn{border-color:var(--warn);color:var(--warn);font-weight:700}
+.seg2{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.seg2 button{border:0;border-radius:0;min-height:36px;padding:0 14px;font-size:13px;font-weight:700;background:var(--panel)}
+.seg2 button+button{border-left:1px solid var(--line2)}.seg2 button.on{background:var(--ink);color:var(--bg)}
+.pg-legend{padding:12px 18px;font-size:13.5px;color:var(--mute);display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.pg{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);overflow:auto}
+.pg-h,.pg-r{display:grid;grid-template-columns:minmax(200px,1.4fr) repeat(8,minmax(54px,.4fr)) minmax(240px,1.6fr);align-items:center;gap:0 6px;padding:0 16px;min-width:980px}
+.pg-h{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);height:40px;border-bottom:1px solid var(--line)}
+.pg-h span{text-align:center}.pg-h span:first-child,.pg-h span:last-child{text-align:left}
+.pg-r{border-bottom:1px solid var(--line);min-height:58px}
+.pg-r:hover{background:var(--panel2)}
+.pg-r.open{background:var(--panel2)}
+.pg-t{border:0;background:none;justify-content:flex-start;flex-direction:column;align-items:flex-start;gap:0;padding:8px 0;text-align:left}
+.pg-t b{font-size:15px}.pg-t small{color:var(--mute);font-size:12px;font-weight:500}
+.pg-c{display:inline-flex;justify-content:center}
+.pg-c i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);display:block}
+.pg-c.done i{background:var(--ok);border-color:var(--ok)}
+.pg-c.work i{background:linear-gradient(90deg,var(--warn) 50%,transparent 50%);border-color:var(--warn)}
+.pg-w{font-size:13.5px}
+.pg-w .who{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:2px 7px;margin-right:6px;background:var(--panel2);color:var(--mute)}
+.pg-w .who.author{background:var(--warn);color:#111}.pg-w .who.gpt{background:color-mix(in srgb,var(--ok) 25%,var(--panel2));color:var(--ink)}.pg-w .who.hub{background:color-mix(in srgb,var(--prog) 30%,var(--panel2));color:var(--ink)}
+.pg-d{grid-column:1/-1;padding:4px 0 16px;font-size:13.5px}
+.pg-d>div:not(.row){display:grid;grid-template-columns:90px 1fr;gap:12px;padding:4px 0}
+.pg-d b{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.pg-d span.none{color:var(--faint)}
+.btn{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:9px;padding:7px 14px;color:var(--ink);text-decoration:none;font-weight:700;font-size:13.5px;background:var(--panel)}
+.btn:hover{border-color:var(--ink)}
+.pg-c.na i{border-style:dotted;opacity:.5}

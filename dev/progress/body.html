@@ -1,0 +1,31 @@
+<body data-page="progress">
+<div class="app">
+<aside class="side" id="side" aria-label="Lazarus Progress">
+  <div class="brand" id="brand">
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" title="Switch between the Lazarus apps"><span class="mark prog" aria-hidden="true"></span><div class="bn">Progress<span>Lazarus</span></div><span class="caret">▾</span></button>
+    <div class="lz-menu" id="lzMenu" hidden role="menu">
+      <div class="lz-lab">Lazarus</div>
+      <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
+      <a href="#" data-app="board" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
+      <a href="#" data-app="slice" role="menuitem">Slice Magic<span>Cut it, letter it, bring it alive, render it</span></a>
+      <a href="#" data-app="progress" class="on" role="menuitem">Progress<span>Every short, where it stands</span></a>
+    </div>
+  </div>
+  <div class="side-foot">
+    <button id="bFolders" class="fold" hidden></button>
+    <div class="mrow"><span id="saved" class="saved grow"></span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button></span></div>
+  </div>
+</aside>
+<div class="stage">
+<div class="topbox"><header class="top">
+  <div class="crumb"><h1>Progress</h1><small id="pgState"></small></div>
+  <div class="top-acts"><span class="chip warn" id="pgMine"></span><div class="seg2" id="pgFilter"><button data-f="active">In the works</button><button data-f="done">Finished</button><button data-f="all">Everything</button></div><button id="pgAgain">Look again</button><button id="pgMd" title="Writes PROGRESS.md in the Titles folder for the Hub and GPT">Save for the Hub</button></div>
+</header></div>
+<main>
+  <div class="panel pg-legend"><span class="pg-c done"><i></i></span> done <span class="pg-c work"><i></i></span> under way <span class="pg-c none"><i></i></span> not started · Click a title for the detail and to open it in an app. It only reads the folders.</div>
+  <div class="pg" id="pgGrid"></div>
+  <div class="panel" id="pgSet" hidden><h2>Folders</h2><p class="lede">The same folders Voice Magic, Board Room and Slice use.</p><div id="fsRows"></div></div>
+</main>
+</div></div>
+<div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
+<div class="toast" id="toast" hidden></div>
