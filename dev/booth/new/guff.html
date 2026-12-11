@@ -109,7 +109,7 @@ async function recStop(discard){
   let n=0;for(const c of r.chunks)n+=c.length;const d=new Float32Array(n);let o=0;for(const c of r.chunks){d.set(c,o);o+=c.length}
   if(discard||n<4800){render();return}
   // trim the first 60 ms (the key press)
-  const data=d.subarray(Math.round(0.06*48000));const T=takesOf(r.key),id=r.key+'#'+Date.now();await put('takes',id,data);
+  const data=d.subarray(Math.round(0.06*48000));const T=takesOf(r.key),id=r.key+'#'+Date.now();if(!await put('takes',id,data)){toast('Couldn\'t keep that take in this browser. Press Save to folder… so takes go straight to a folder.',8000);return}
   T.list.push({id,dur:+(data.length/48000).toFixed(2),at:Date.now()});await saveState();await writeTake(r.key,T.list.length-1,data);render();
 }
 const wav24=(f,sr)=>{const n=f.length,b=new Uint8Array(44+n*3),v=new DataView(b.buffer),w=(o,s)=>{for(let i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n*3,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*3,true);v.setUint16(32,3,true);v.setUint16(34,24,true);w(36,'data');v.setUint32(40,n*3,true);for(let i=0,o=44;i<n;i++,o+=3){const x=Math.max(-1,Math.min(1,f[i]));let q=Math.round(x<0?x*8388608:x*8388607);if(q<0)q+=16777216;b[o]=q&255;b[o+1]=(q>>8)&255;b[o+2]=(q>>16)&255}return b};
@@ -156,7 +156,7 @@ function render(){
 function keysPanel(){return'<section class="panel"><h2>Keys</h2><dl class="keys"><dt><kbd>R</kbd></dt><dd>Record, and stop</dd><dt><kbd>Esc</kbd></dt><dd>While recording: throw that take away</dd><dt><kbd>Space</kbd></dt><dd>Play the last take</dd><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Play that take</dd><dt><kbd>K</kbd></dt><dd>Star the last take you played as the one</dd><dt><kbd>Enter</kbd> or <kbd>→</kbd></dt><dd>Next line</dd><dt><kbd>←</kbd></dt><dd>Back a line</dd><dt><kbd>G</kbd></dt><dd>Play the guide read, if there is one</dd></dl></section>'}
 async function go(k){if(!G.ses||G.rec)return;G.cur=Math.max(0,Math.min(G.ses.items.length-1,k));G.lastPlayed=null;await put('kv','cur:'+G.ses.id,G.cur);render();scrollTo({top:0,behavior:'smooth'})}
 addEventListener('keydown',async e=>{if(!G.ses||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement||{}).tagName))return;const k=e.key,x=it(),T=x&&takesOf(x.key);
-  if(k==='r'||k==='R'){e.preventDefault();G.rec?recStop():recStart()}
+  if(k==='r'||k==='R'){e.preventDefault();if(e.repeat)return;G.rec?recStop():recStart()}
   else if(k==='Escape'&&G.rec){recStop(true);toast('Take thrown away.')}
   else if(G.rec)return;
   else if(k===' '){e.preventDefault();if(G.playing){stopPlay();return}if(T.list.length){G.lastPlayed=T.list.length-1;play(T.list[G.lastPlayed].id)}}

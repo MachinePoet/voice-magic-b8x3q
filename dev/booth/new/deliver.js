@@ -124,21 +124,25 @@ async function importGuff(){
   let dir;try{dir=await showDirectoryPicker({id:'mp-guff',mode:'read'})}catch(e){return}
   let man;try{man=JSON.parse(await(await readIn(dir,'return.json')).text())}catch(e){try{for await(const [n,h] of dir.entries())if(h.kind==='directory'){try{man=JSON.parse(await(await readIn(h,'return.json')).text());dir=h;break}catch(_){}}}catch(_){}}
   if(!man||!Array.isArray(man.items))return toast('That folder has no return.json from Lucky Guff\'s page.',7000);
-  let placed=0,miss=0;const touched=new Set(),cur=S.story;
-  for(const it of man.items){const tk=(it.takes||[]);if(!tk.length)continue;const pick=tk[it.pick!=null?it.pick:tk.length-1]||tk[tk.length-1];const s=S.stories[it.storyId];if(!s){miss++;continue}
+  let placed=0,miss=0,dup=0;const touched=new Set(),cur=S.story;pushUndo();
+  const items=man.items.slice().sort((x,y)=>String(x.storyId).localeCompare(String(y.storyId))||(x.scene-y.scene)||(x.line-y.line));
+  for(const it of items){const tk=(it.takes||[]);if(!tk.length)continue;const pick=tk[it.pick!=null?it.pick:tk.length-1]||tk[tk.length-1];const s=S.stories[it.storyId];if(!s){miss++;continue}
     const si=it.scene-1,scn=s.scenes[si],P=(S.parsed[it.storyId]||[])[si];if(!scn||!P){miss++;continue}const li=it.line-1,l=P.lines[li];if(!l||l.text.trim()!==String(it.text).trim()){miss++;continue}
+    const gk=(man.id||'')+'|'+pick.file;if(scn.clips.some(c=>c.guffKey===gk)){dup++;continue} // already brought in
+    const tr=(scn.tracks||[]).find(t=>t.name===it.char);if(!tr){miss++;continue}
     let f;try{f=await readIn(dir,pick.file)}catch(e){miss++;continue}
     let buf;try{buf=await decode(await f.arrayBuffer())}catch(e){miss++;continue}
     const data=buf.getChannelData(0).slice(),sr=buf.sampleRate,id=uid();addTake(id,data,sr);await saveTake(id,data,sr);
-    const tr=(scn.tracks||[]).find(t=>t.name===it.char);if(!tr){miss++;continue}
-    const old=scn.clips.filter(c=>!c.muted&&c.cue===li&&c.trackId===tr.id);const start=old.length?Math.min(...old.map(c=>c.start)):null;for(const c of old)c.muted=true;
-    const dur=data.length/sr;scn.clips.push({id:uid(),trackId:tr.id,takeId:id,start:start!=null?start:0,in:0,out:+dur.toFixed(3),muted:false,cue:li,name:'Lucky Guff · line '+it.line,peak:0,fromGuff:true,at:Date.now()});
+    const old=scn.clips.filter(c=>!c.muted&&c.cue===li&&c.trackId===tr.id);const start=old.length?Math.min(...old.map(c=>c.start)):null,oldEnd=old.length?Math.max(...old.map(c=>c.start+c.out-c.in)):null;for(const c of old)c.muted=true;
+    const dur=data.length/sr;
+    if(start!=null){const shift=(start+dur)-oldEnd;if(Math.abs(shift)>0.01)for(const c of scn.clips)if(!old.includes(c)&&c.start>=oldEnd-0.01)c.start=Math.max(0,+(c.start+shift).toFixed(3))} // later lines move with his length
+    scn.clips.push({id:uid(),trackId:tr.id,takeId:id,start:start!=null?start:0,in:0,out:+dur.toFixed(3),muted:false,cue:li,name:'Lucky Guff · line '+it.line,peak:0,fromGuff:true,guffKey:gk,at:Date.now()});
     if(FS.state==='ok'){S.story=it.storyId;const path=takePath(it.storyId,si,it.char,'lucky-guff-line-'+it.line,Date.now());S.story=cur;try{FS.busy++;await fsWrite(path,wav24(data,sr));S.files[id]=path}catch(e){}finally{FS.busy--}}
     touched.add(it.storyId+'|'+si+'|'+(start==null?'x':''));placed++}
   for(const k of touched){const [sid,si,x]=k.split('|');if(x==='x'){const prev=S.story;S.story=sid;respace(+si);S.story=prev}}
   for(const sid of new Set([...touched].map(k=>k.split('|')[0]))){const prev=S.story;S.story=sid;const c=castOf(man.voice||'MACHINE POET');c.voiceName='Lucky Guff';c.voiceId='';c.convert=false;S.story=prev}
   DLGBUF.clear();markDirty();bgDirty=true;ui();renderGuff();
-  toast('Brought in '+placed+' of Lucky Guff\'s takes'+(miss?'; '+miss+' didn\'t match a line (the script changed, or a file is missing)':'')+'. Your earlier takes stay underneath, muted.',10000);
+  toast('Brought in '+placed+' of Lucky Guff\'s takes'+(dup?'; '+dup+' were already in':'')+(miss?'; '+miss+' didn\'t match a line (the script changed, or a file is missing)':'')+'. Your earlier takes stay underneath, muted.',10000);
 }
 
 /* ---------- wiring ---------- */

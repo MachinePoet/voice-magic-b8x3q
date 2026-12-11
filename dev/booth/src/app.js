@@ -83,6 +83,7 @@ function markDirty(){S.dirty=true;S.dseq=(S.dseq||0)+1;clearTimeout(saveT);saveT
 let saveQ=Promise.resolve();
 function saveState(){saveQ=saveQ.then(saveStateNow,saveStateNow);return saveQ}
 async function saveStateNow(){const seq0=S.dseq||0;
+  if(window.__lvmSecond){setSaved('Open in another tab: this one doesn\'t save',true);return}
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
   const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
@@ -309,6 +310,7 @@ function migrateClips(){
     for(const c of legacy){const k=c.trackId+'|'+c.cue;n[k]=(n[k]||0)+1;c.mode='line';c.cueEnd=c.cue;c.takeNo=n[k];c.name=clipLabel(c)}}
 }
 async function startRec(){
+  if(A.recording||A.saving)return;
   const mode=curMode(),tr=recTrackFor(mode);
   if(!tr){toast(mode==='scratch'?'This scene has no Scratch track.':'Pick who you\'re recording at the top first.');return}
   if(!A.stream&&!await connectMic())return;
@@ -336,6 +338,7 @@ function stepRec(d){
 }
 async function stopRec(){
   if(!A.recording)return;if(A.recMode==='punch')return stopPunch();A.recording=false;A.saving=true;const vfUsed=VF.used&&!VF.moved;vfStop();
+  const R_story=S.story,R_si=S.scene,R_s=sc();
   const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm;
   try{
   await capStop();A.capture=null;stopSources();A.playing=false;
@@ -350,7 +353,7 @@ async function stopRec(){
   const id=uid();addTake(id,data,sr);
   const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
-  const s=sc(),tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
+  const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
   pushUndo();
   const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
@@ -376,13 +379,13 @@ async function stopRec(){
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
     if(split){let p=p0;const where={};for(const c of kept){c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0}
-  for(const c of parts){delete c._o;stampLine(c,S.scene);s.clips.push(c)}
-  if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(S.scene,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
+  for(const c of parts){delete c._o;stampLine(c,R_si);s.clips.push(c)}
+  if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
   if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
   markDirty();ui();renderLines();scrollCue();
-  if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(S.story,S.scene,c))w=true;if(w)markDirty()}
+  if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
   const msgs=[],flubs=parts.filter(c=>c.muted);
   const lineTakes=(mode==='line'||mode==='dub')&&a!=null?s.clips.filter(c=>c.trackId===tid&&coversLine(c,a)).length:0;
   if((mode==='line'||mode==='dub')&&lineTakes>0){}
@@ -666,12 +669,12 @@ function ui(){
   renderHeads();renderPickers();bgDirty=true;draw();renderExport();renderTakes();updateBanner();
 }
 async function openScene(i){
-  if(A.recording)return toast('Stop recording first.');
-  stopPlay();S.scene=Math.max(0,Math.min(scenes().length-1,i));S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
+  if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
+  S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
   migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
   await loadTakes(s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
-async function openStory(id){if(A.recording)return toast('Stop recording first.');stopPlay();S.story=id;S.scene=0;initStory(id);await openScene(0)}
+async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
 $('#storySel').onchange=e=>openStory(e.target.value);
 $('#sceneSel').onchange=e=>openScene(+e.target.value);
 $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene(S.scene+1);
@@ -684,7 +687,13 @@ $('#bScriptApply').onclick=async()=>{
   const txt=$('#scriptTa').value;const p=parseScript(txt);const s=st();
   const lost=s.scenes.slice(p.length).filter(x=>x.clips.length).length;
   if(lost&&!await ask('Scenes with audio would drop off','The new script has fewer scenes. '+lost+' scene'+(lost>1?'s':'')+' with recorded clips at the end would be hidden (the audio stays in storage).','Apply anyway'))return;
-  s.script=txt;S.parsed[S.story]=p;while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
+  const was=S.parsed[S.story]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips)if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text});
+  let moved=0,lostT=0;p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
+      let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
+      if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else lostT++}});
+  s.script=txt;S.scene=Math.min(S.scene,p.length-1);S.cue=0;S.parsed[S.story]=p;p.forEach((q,i)=>{const sc_=s.scenes[i];if(sc_)for(const c of sc_.clips)if(c.cue!=null&&!c.lineId&&c.lineText)stampLine(c,i)});
+  if(moved||lostT)setTimeout(()=>toast((moved?moved+' take'+(moved>1?'s':'')+' followed '+(moved>1?'their lines':'its line')+' to the new place in the script. ':'')+(lostT?lostT+' take'+(lostT>1?'s are':' is')+' on lines whose words changed: check them on Tracks.':''),9000),300);
+  while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
 };
 
 /* tracks */
@@ -802,7 +811,7 @@ addEventListener('keydown',e=>{
   if(mod&&(k==='y'||k==='Y')){e.preventDefault();redo();return}
   if(mod||e.altKey)return;
   if(k===' '){e.preventDefault();spaceKey()}
-  else if(k==='r'||k==='R'){e.preventDefault();A.recording?stopRec():startRec()}
+  else if(k==='r'||k==='R'){e.preventDefault();if(e.repeat)return;A.recording?stopRec():startRec()}
   else if(k==='s'||k==='S'){e.preventDefault();if(!A.recording)split()}
   else if(k==='m'||k==='M'){if(!A.recording)toggleUse()}
   else if(k==='Delete'||k==='Backspace'){e.preventDefault();if(A.recording)againRec();else if(document.body.classList.contains('read'))toast('Nothing removed. ⌫ only works while you record: it starts the line again.',3500);else delClip()}

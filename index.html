@@ -1020,6 +1020,7 @@ function markDirty(){S.dirty=true;S.dseq=(S.dseq||0)+1;clearTimeout(saveT);saveT
 let saveQ=Promise.resolve();
 function saveState(){saveQ=saveQ.then(saveStateNow,saveStateNow);return saveQ}
 async function saveStateNow(){const seq0=S.dseq||0;
+  if(window.__lvmSecond){setSaved('Open in another tab: this one doesn\'t save',true);return}
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
   const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
@@ -1246,6 +1247,7 @@ function migrateClips(){
     for(const c of legacy){const k=c.trackId+'|'+c.cue;n[k]=(n[k]||0)+1;c.mode='line';c.cueEnd=c.cue;c.takeNo=n[k];c.name=clipLabel(c)}}
 }
 async function startRec(){
+  if(A.recording||A.saving)return;
   const mode=curMode(),tr=recTrackFor(mode);
   if(!tr){toast(mode==='scratch'?'This scene has no Scratch track.':'Pick who you\'re recording at the top first.');return}
   if(!A.stream&&!await connectMic())return;
@@ -1273,6 +1275,7 @@ function stepRec(d){
 }
 async function stopRec(){
   if(!A.recording)return;if(A.recMode==='punch')return stopPunch();A.recording=false;A.saving=true;const vfUsed=VF.used&&!VF.moved;vfStop();
+  const R_story=S.story,R_si=S.scene,R_s=sc();
   const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm;
   try{
   await capStop();A.capture=null;stopSources();A.playing=false;
@@ -1287,7 +1290,7 @@ async function stopRec(){
   const id=uid();addTake(id,data,sr);
   const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
-  const s=sc(),tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
+  const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
   pushUndo();
   const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
@@ -1313,13 +1316,13 @@ async function stopRec(){
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
     if(split){let p=p0;const where={};for(const c of kept){c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0}
-  for(const c of parts){delete c._o;stampLine(c,S.scene);s.clips.push(c)}
-  if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(S.scene,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
+  for(const c of parts){delete c._o;stampLine(c,R_si);s.clips.push(c)}
+  if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
   if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
   markDirty();ui();renderLines();scrollCue();
-  if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(S.story,S.scene,c))w=true;if(w)markDirty()}
+  if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
   const msgs=[],flubs=parts.filter(c=>c.muted);
   const lineTakes=(mode==='line'||mode==='dub')&&a!=null?s.clips.filter(c=>c.trackId===tid&&coversLine(c,a)).length:0;
   if((mode==='line'||mode==='dub')&&lineTakes>0){}
@@ -1603,12 +1606,12 @@ function ui(){
   renderHeads();renderPickers();bgDirty=true;draw();renderExport();renderTakes();updateBanner();
 }
 async function openScene(i){
-  if(A.recording)return toast('Stop recording first.');
-  stopPlay();S.scene=Math.max(0,Math.min(scenes().length-1,i));S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
+  if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
+  S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
   migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
   await loadTakes(s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
-async function openStory(id){if(A.recording)return toast('Stop recording first.');stopPlay();S.story=id;S.scene=0;initStory(id);await openScene(0)}
+async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
 $('#storySel').onchange=e=>openStory(e.target.value);
 $('#sceneSel').onchange=e=>openScene(+e.target.value);
 $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene(S.scene+1);
@@ -1621,7 +1624,13 @@ $('#bScriptApply').onclick=async()=>{
   const txt=$('#scriptTa').value;const p=parseScript(txt);const s=st();
   const lost=s.scenes.slice(p.length).filter(x=>x.clips.length).length;
   if(lost&&!await ask('Scenes with audio would drop off','The new script has fewer scenes. '+lost+' scene'+(lost>1?'s':'')+' with recorded clips at the end would be hidden (the audio stays in storage).','Apply anyway'))return;
-  s.script=txt;S.parsed[S.story]=p;while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
+  const was=S.parsed[S.story]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips)if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text});
+  let moved=0,lostT=0;p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
+      let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
+      if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else lostT++}});
+  s.script=txt;S.scene=Math.min(S.scene,p.length-1);S.cue=0;S.parsed[S.story]=p;p.forEach((q,i)=>{const sc_=s.scenes[i];if(sc_)for(const c of sc_.clips)if(c.cue!=null&&!c.lineId&&c.lineText)stampLine(c,i)});
+  if(moved||lostT)setTimeout(()=>toast((moved?moved+' take'+(moved>1?'s':'')+' followed '+(moved>1?'their lines':'its line')+' to the new place in the script. ':'')+(lostT?lostT+' take'+(lostT>1?'s are':' is')+' on lines whose words changed: check them on Tracks.':''),9000),300);
+  while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
 };
 
 /* tracks */
@@ -1739,7 +1748,7 @@ addEventListener('keydown',e=>{
   if(mod&&(k==='y'||k==='Y')){e.preventDefault();redo();return}
   if(mod||e.altKey)return;
   if(k===' '){e.preventDefault();spaceKey()}
-  else if(k==='r'||k==='R'){e.preventDefault();A.recording?stopRec():startRec()}
+  else if(k==='r'||k==='R'){e.preventDefault();if(e.repeat)return;A.recording?stopRec():startRec()}
   else if(k==='s'||k==='S'){e.preventDefault();if(!A.recording)split()}
   else if(k==='m'||k==='M'){if(!A.recording)toggleUse()}
   else if(k==='Delete'||k==='Backspace'){e.preventDefault();if(A.recording)againRec();else if(document.body.classList.contains('read'))toast('Nothing removed. ⌫ only works while you record: it starts the line again.',3500);else delClip()}
@@ -3062,9 +3071,9 @@ MX.addFile=async function(f,lane,t){
 MX.delSel=function(){const m=mixOf(),i=m.cues.findIndex(q=>q.id===this.sel);if(i<0)return;this.push();m.cues.splice(i,1);this.sel=null;this.dirty();this.renderTl();this.renderInsp()};
 
 /* undo for the mix: cues and line timing together */
-MX.snap=()=>JSON.stringify({clips:sc().clips,cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
+MX.snap=()=>JSON.stringify({starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
 MX.push=function(){this.undo.push(this.snap());if(this.undo.length>120)this.undo.shift();this.redo=[]};
-MX.restore=function(j){const o=JSON.parse(j),m=mixOf();sc().clips=o.clips;m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
+MX.restore=function(j){const o=JSON.parse(j),m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
 MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);this.redo.push(this.snap());this.restore(this.undo.pop())};
 MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);this.undo.push(this.snap());this.restore(this.redo.pop())};
 
@@ -3139,34 +3148,38 @@ MX.dirty=function(){const m=mixOf();m.updatedAt=Date.now();m.by='booth';markDirt
 MX.planTxt=function(){const e=$('#mxPlan');if(!e||!S.story||!st())return;const m=mixOf();
   e.textContent=FS.state==='ok'?'Plan: '+fsName()+'\\'+planPath().replace(/\//g,'\\')+(this.savedAt?' · saved '+new Date(this.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):'')+(m.by&&m.by!=='booth'?' · last change by '+m.by:''):'Choose a recordings folder in Settings so Claude and GPT can read and edit this mix.'};
 async function writePlan(si,force){
-  if(FS.state!=='ok')return false;si=si==null?S.scene:si;const path=planPath(si);
+  if(FS.state!=='ok'||window.__lvmSecond)return false;si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   try{FS.busy++;
     let f=null;try{f=await fsReadFile(path)}catch(e){}
     if(f&&!force&&(MX.known[path]==null||f.lastModified>MX.known[path]+1)){if(await pullPlan(si,f))return false} // someone else changed it first: theirs wins
+    if(S.story!==story)return false;
     const obj=planObj(si),txt=JSON.stringify(obj,null,2);
     if(f&&!force){try{if(planKey(JSON.parse(await f.text()))===planKey(obj)){MX.known[path]=f.lastModified;return true}}catch(e){}}
     await fsWrite(path,txt);const g=await fsReadFile(path);MX.known[path]=g.lastModified;if(si===S.scene){MX.savedAt=Date.now();MX.planTxt()}return true}
   catch(e){fsFail(e);return false}finally{FS.busy--}
 }
 async function pullProposal(si){
-  si=si==null?S.scene:si;const path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
+  si=si==null?S.scene:si;const story=S.story,path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
   let d;try{d=FS.dir;for(const p of dirp.split('/'))d=await d.getDirectoryHandle(p)}catch(e){return false}
   let best=null;for await(const [name,h] of d.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}
   if(!best)return false;const key=dirp+'/'+best.name;if(MX.known[key]!=null&&best.f.lastModified<=MX.known[key])return false;MX.known[key]=best.f.lastModified;
   if(MX.known[key+'#seen']==null&&MX.known['#boot'+si]==null){/* first look this session: only take it if it's newer than the scene's mix */}
   let o;try{o=JSON.parse(await best.f.text())}catch(e){toast(best.name+' isn\'t valid JSON, so the booth left the mix alone.',8000);return false}
+  if(S.story!==story){delete MX.known[key];return false}
   const m=mixOf(sceneOf(si));if(m.fromFile===best.name+'@'+best.f.lastModified)return false;
   if(best.f.lastModified<=(m.updatedAt||0)&&m.fromFile)return false;
   try{const r=applyPlan(o,si,o.updatedBy||best.name.replace(/^.*\.from-/,'').replace(/\.json$/i,''));m.fromFile=best.name+'@'+best.f.lastModified;toast('New sound plan from '+(o.updatedBy||'GPT')+' ('+best.name+'): '+r.cues+' sound'+(r.cues===1?'':'s')+'. Undo puts it back.',8000);await writePlan(si,true);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use '+best.name+': '+(e.message||e),8000);return false}
 }
 async function pullPlan(si,f){
-  si=si==null?S.scene:si;const path=planPath(si);
+  si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   if(!f){try{f=await fsReadFile(path)}catch(e){return false}}
   if(MX.known[path]!=null&&f.lastModified<=MX.known[path]+1)return false;
   let o;try{o=JSON.parse(await f.text())}catch(e){MX.known[path]=f.lastModified;toast('The mix plan file for this scene isn\'t valid JSON, so the booth left it alone: '+(e.message||e),8000);return false}
+  if(S.story!==story)return false;
   MX.known[path]=f.lastModified;
   if(MX.known[path+'#first']==null){MX.known[path+'#first']=1;const m=mixOf(sceneOf(si));if(planKey(o)===planKey(planObj(si)))return false;
+    if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own older file: this session's timing wins
     const fileT=Math.max(Date.parse(o.updatedAt)||0,f.lastModified||0);if(m.cues.length&&fileT<=(m.updatedAt||0)+3000)return false}
   else if(planKey(o)===planKey(planObj(si)))return false;
   try{const r=applyPlan(o,si);toast('Mix plan updated'+(o.updatedBy&&o.updatedBy!=='booth'?' by '+o.updatedBy:'')+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+'. Undo puts it back.',7000);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
@@ -3990,21 +4003,25 @@ async function importGuff(){
   let dir;try{dir=await showDirectoryPicker({id:'mp-guff',mode:'read'})}catch(e){return}
   let man;try{man=JSON.parse(await(await readIn(dir,'return.json')).text())}catch(e){try{for await(const [n,h] of dir.entries())if(h.kind==='directory'){try{man=JSON.parse(await(await readIn(h,'return.json')).text());dir=h;break}catch(_){}}}catch(_){}}
   if(!man||!Array.isArray(man.items))return toast('That folder has no return.json from Lucky Guff\'s page.',7000);
-  let placed=0,miss=0;const touched=new Set(),cur=S.story;
-  for(const it of man.items){const tk=(it.takes||[]);if(!tk.length)continue;const pick=tk[it.pick!=null?it.pick:tk.length-1]||tk[tk.length-1];const s=S.stories[it.storyId];if(!s){miss++;continue}
+  let placed=0,miss=0,dup=0;const touched=new Set(),cur=S.story;pushUndo();
+  const items=man.items.slice().sort((x,y)=>String(x.storyId).localeCompare(String(y.storyId))||(x.scene-y.scene)||(x.line-y.line));
+  for(const it of items){const tk=(it.takes||[]);if(!tk.length)continue;const pick=tk[it.pick!=null?it.pick:tk.length-1]||tk[tk.length-1];const s=S.stories[it.storyId];if(!s){miss++;continue}
     const si=it.scene-1,scn=s.scenes[si],P=(S.parsed[it.storyId]||[])[si];if(!scn||!P){miss++;continue}const li=it.line-1,l=P.lines[li];if(!l||l.text.trim()!==String(it.text).trim()){miss++;continue}
+    const gk=(man.id||'')+'|'+pick.file;if(scn.clips.some(c=>c.guffKey===gk)){dup++;continue} // already brought in
+    const tr=(scn.tracks||[]).find(t=>t.name===it.char);if(!tr){miss++;continue}
     let f;try{f=await readIn(dir,pick.file)}catch(e){miss++;continue}
     let buf;try{buf=await decode(await f.arrayBuffer())}catch(e){miss++;continue}
     const data=buf.getChannelData(0).slice(),sr=buf.sampleRate,id=uid();addTake(id,data,sr);await saveTake(id,data,sr);
-    const tr=(scn.tracks||[]).find(t=>t.name===it.char);if(!tr){miss++;continue}
-    const old=scn.clips.filter(c=>!c.muted&&c.cue===li&&c.trackId===tr.id);const start=old.length?Math.min(...old.map(c=>c.start)):null;for(const c of old)c.muted=true;
-    const dur=data.length/sr;scn.clips.push({id:uid(),trackId:tr.id,takeId:id,start:start!=null?start:0,in:0,out:+dur.toFixed(3),muted:false,cue:li,name:'Lucky Guff · line '+it.line,peak:0,fromGuff:true,at:Date.now()});
+    const old=scn.clips.filter(c=>!c.muted&&c.cue===li&&c.trackId===tr.id);const start=old.length?Math.min(...old.map(c=>c.start)):null,oldEnd=old.length?Math.max(...old.map(c=>c.start+c.out-c.in)):null;for(const c of old)c.muted=true;
+    const dur=data.length/sr;
+    if(start!=null){const shift=(start+dur)-oldEnd;if(Math.abs(shift)>0.01)for(const c of scn.clips)if(!old.includes(c)&&c.start>=oldEnd-0.01)c.start=Math.max(0,+(c.start+shift).toFixed(3))} // later lines move with his length
+    scn.clips.push({id:uid(),trackId:tr.id,takeId:id,start:start!=null?start:0,in:0,out:+dur.toFixed(3),muted:false,cue:li,name:'Lucky Guff · line '+it.line,peak:0,fromGuff:true,guffKey:gk,at:Date.now()});
     if(FS.state==='ok'){S.story=it.storyId;const path=takePath(it.storyId,si,it.char,'lucky-guff-line-'+it.line,Date.now());S.story=cur;try{FS.busy++;await fsWrite(path,wav24(data,sr));S.files[id]=path}catch(e){}finally{FS.busy--}}
     touched.add(it.storyId+'|'+si+'|'+(start==null?'x':''));placed++}
   for(const k of touched){const [sid,si,x]=k.split('|');if(x==='x'){const prev=S.story;S.story=sid;respace(+si);S.story=prev}}
   for(const sid of new Set([...touched].map(k=>k.split('|')[0]))){const prev=S.story;S.story=sid;const c=castOf(man.voice||'MACHINE POET');c.voiceName='Lucky Guff';c.voiceId='';c.convert=false;S.story=prev}
   DLGBUF.clear();markDirty();bgDirty=true;ui();renderGuff();
-  toast('Brought in '+placed+' of Lucky Guff\'s takes'+(miss?'; '+miss+' didn\'t match a line (the script changed, or a file is missing)':'')+'. Your earlier takes stay underneath, muted.',10000);
+  toast('Brought in '+placed+' of Lucky Guff\'s takes'+(dup?'; '+dup+' were already in':'')+(miss?'; '+miss+' didn\'t match a line (the script changed, or a file is missing)':'')+'. Your earlier takes stay underneath, muted.',10000);
 }
 
 /* ---------- wiring ---------- */
@@ -4022,6 +4039,8 @@ function deliverInit(){
    from Board Room Magic, and the read file the board times itself to.
    ==================================================================== */
 const LZ={sig:{},busy:false};
+// one booth at a time: a second tab would save its older copy over the first one's work
+try{if(navigator.locks)navigator.locks.request('lazarus-voice-magic',{ifAvailable:true},lock=>{if(!lock){window.__lvmSecond=true;const show=()=>{const o=document.createElement('div');o.className='modal';o.innerHTML='<div class="box"><h3 style="margin:0 0 10px">Voice Magic is open in another tab</h3><p class="hint" style="margin:0">Use that one. This tab won\'t save anything, so it can\'t overwrite your work. Close this tab, or close the other one and reload here.</p><div class="row" style="margin-top:16px;justify-content:flex-end"><button class="primary" onclick="location.reload()">Reload here</button></div></div>';document.body.appendChild(o)};if(document.body)show();else addEventListener('DOMContentLoaded',show);return}return new Promise(()=>{})})}catch(e){}
 function lzShortId(){const d=S.story&&storyDef(S.story);return d&&d.ext?d.titleId:''}
 function lzUrl(){const id=lzShortId();return 'board/'+(id?'?short='+encodeURIComponent(id)+'&scene='+(S.scene+1):'')+'#board'}
 function lazarusInit(){
@@ -4035,7 +4054,7 @@ function lazarusInit(){
     b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
     document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('.brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
     m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='voice'){m.hidden=true;return}
-      if(A.recording)return toast('Stop recording first.');try{await lzWriteRead(S.scene,true)}catch(_){}location.href=lzUrl()});
+      if(A.recording)return toast('Stop recording first.');try{await lzWriteRead(S.scene,true)}catch(_){}try{clearTimeout(saveT);await saveState()}catch(_){}S.dirty=false;location.href=lzUrl()});
   }
   // a short sent over from the board: ?short=<id>&scene=<n>
   const q=new URLSearchParams(location.search),want=q.get('short');
@@ -4050,7 +4069,7 @@ function lazarusInit(){
 /* the read: the scene's dialogue as one small mono file beside the mix plan, for the board and for agents */
 function lzSig(si){const conv=$('#mxConv')?$('#mxConv').checked:true;return JSON.stringify([conv,dlgItems(si).filter(it=>!it.off).map(it=>[it.c.id,it.c.takeId,it.c.conv&&it.c.conv.takeId,r3(it.start),r3(it.c.in),r3(it.c.out),it.tr.vol])])}
 async function lzWriteRead(si,now){
-  if(FS.state!=='ok'||!S.story||LZ.busy||A.recording)return;si=si==null?S.scene:si;
+  if(FS.state!=='ok'||!S.story||LZ.busy||A.recording||A.saving||window.__lvmSecond)return;si=si==null?S.scene:si;const story=S.story;
   const s=sceneOf(si);if(!s||!s.clips||!s.clips.some(c=>!c.muted))return;
   const path=planPath(si).replace(/\.mix\.json$/,'.read.wav'),key=S.story+'|'+si,sig=lzSig(si);
   if(LZ.sig[key]===sig)return;
@@ -4059,11 +4078,11 @@ async function lzWriteRead(si,now){
   try{const conv=$('#mxConv')?$('#mxConv').checked:true;await loadTakes(s.clips.filter(c=>!c.muted).flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));
     const items=dlgItems(si),end=dlgEnd(items)+0.5,sr=24000,ctx=new OfflineAudioContext(1,Math.ceil(end*sr),sr);
     const {bus}=buildMix(ctx,{from:0,until:end,when:0,conv},si);bus.dlg.connect(ctx.destination);
-    const out=(await ctx.startRendering()).getChannelData(0);
+    const out=(await ctx.startRendering()).getChannelData(0);if(S.story!==story)return;
     let pk=0;for(let i=0;i<out.length;i++)pk=Math.max(pk,Math.abs(out[i]));if(pk>0.98){const k=0.98/pk;for(let i=0;i<out.length;i++)out[i]*=k}
-    FS.busy++;try{await fsWrite(path,wav16(out,sr))}finally{FS.busy--}
     LZ.sig[key]=sig;
-  }catch(e){}finally{LZ.busy=false}
+    FS.busy++;try{await fsWrite(path,wav16(out,sr))}finally{FS.busy--}
+  }catch(e){LZ.sig[key]=sig;if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))fsFail(e)}finally{LZ.busy=false}
 }
 
 /* ---------- boot ---------- */

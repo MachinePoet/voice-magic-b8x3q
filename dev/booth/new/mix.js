@@ -486,9 +486,9 @@ MX.addFile=async function(f,lane,t){
 MX.delSel=function(){const m=mixOf(),i=m.cues.findIndex(q=>q.id===this.sel);if(i<0)return;this.push();m.cues.splice(i,1);this.sel=null;this.dirty();this.renderTl();this.renderInsp()};
 
 /* undo for the mix: cues and line timing together */
-MX.snap=()=>JSON.stringify({clips:sc().clips,cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
+MX.snap=()=>JSON.stringify({starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
 MX.push=function(){this.undo.push(this.snap());if(this.undo.length>120)this.undo.shift();this.redo=[]};
-MX.restore=function(j){const o=JSON.parse(j),m=mixOf();sc().clips=o.clips;m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
+MX.restore=function(j){const o=JSON.parse(j),m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
 MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);this.redo.push(this.snap());this.restore(this.undo.pop())};
 MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);this.undo.push(this.snap());this.restore(this.redo.pop())};
 
@@ -563,34 +563,38 @@ MX.dirty=function(){const m=mixOf();m.updatedAt=Date.now();m.by='booth';markDirt
 MX.planTxt=function(){const e=$('#mxPlan');if(!e||!S.story||!st())return;const m=mixOf();
   e.textContent=FS.state==='ok'?'Plan: '+fsName()+'\\'+planPath().replace(/\//g,'\\')+(this.savedAt?' · saved '+new Date(this.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):'')+(m.by&&m.by!=='booth'?' · last change by '+m.by:''):'Choose a recordings folder in Settings so Claude and GPT can read and edit this mix.'};
 async function writePlan(si,force){
-  if(FS.state!=='ok')return false;si=si==null?S.scene:si;const path=planPath(si);
+  if(FS.state!=='ok'||window.__lvmSecond)return false;si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   try{FS.busy++;
     let f=null;try{f=await fsReadFile(path)}catch(e){}
     if(f&&!force&&(MX.known[path]==null||f.lastModified>MX.known[path]+1)){if(await pullPlan(si,f))return false} // someone else changed it first: theirs wins
+    if(S.story!==story)return false;
     const obj=planObj(si),txt=JSON.stringify(obj,null,2);
     if(f&&!force){try{if(planKey(JSON.parse(await f.text()))===planKey(obj)){MX.known[path]=f.lastModified;return true}}catch(e){}}
     await fsWrite(path,txt);const g=await fsReadFile(path);MX.known[path]=g.lastModified;if(si===S.scene){MX.savedAt=Date.now();MX.planTxt()}return true}
   catch(e){fsFail(e);return false}finally{FS.busy--}
 }
 async function pullProposal(si){
-  si=si==null?S.scene:si;const path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
+  si=si==null?S.scene:si;const story=S.story,path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
   let d;try{d=FS.dir;for(const p of dirp.split('/'))d=await d.getDirectoryHandle(p)}catch(e){return false}
   let best=null;for await(const [name,h] of d.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}
   if(!best)return false;const key=dirp+'/'+best.name;if(MX.known[key]!=null&&best.f.lastModified<=MX.known[key])return false;MX.known[key]=best.f.lastModified;
   if(MX.known[key+'#seen']==null&&MX.known['#boot'+si]==null){/* first look this session: only take it if it's newer than the scene's mix */}
   let o;try{o=JSON.parse(await best.f.text())}catch(e){toast(best.name+' isn\'t valid JSON, so the booth left the mix alone.',8000);return false}
+  if(S.story!==story){delete MX.known[key];return false}
   const m=mixOf(sceneOf(si));if(m.fromFile===best.name+'@'+best.f.lastModified)return false;
   if(best.f.lastModified<=(m.updatedAt||0)&&m.fromFile)return false;
   try{const r=applyPlan(o,si,o.updatedBy||best.name.replace(/^.*\.from-/,'').replace(/\.json$/i,''));m.fromFile=best.name+'@'+best.f.lastModified;toast('New sound plan from '+(o.updatedBy||'GPT')+' ('+best.name+'): '+r.cues+' sound'+(r.cues===1?'':'s')+'. Undo puts it back.',8000);await writePlan(si,true);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use '+best.name+': '+(e.message||e),8000);return false}
 }
 async function pullPlan(si,f){
-  si=si==null?S.scene:si;const path=planPath(si);
+  si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   if(!f){try{f=await fsReadFile(path)}catch(e){return false}}
   if(MX.known[path]!=null&&f.lastModified<=MX.known[path]+1)return false;
   let o;try{o=JSON.parse(await f.text())}catch(e){MX.known[path]=f.lastModified;toast('The mix plan file for this scene isn\'t valid JSON, so the booth left it alone: '+(e.message||e),8000);return false}
+  if(S.story!==story)return false;
   MX.known[path]=f.lastModified;
   if(MX.known[path+'#first']==null){MX.known[path+'#first']=1;const m=mixOf(sceneOf(si));if(planKey(o)===planKey(planObj(si)))return false;
+    if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own older file: this session's timing wins
     const fileT=Math.max(Date.parse(o.updatedAt)||0,f.lastModified||0);if(m.cues.length&&fileT<=(m.updatedAt||0)+3000)return false}
   else if(planKey(o)===planKey(planObj(si)))return false;
   try{const r=applyPlan(o,si);toast('Mix plan updated'+(o.updatedBy&&o.updatedBy!=='booth'?' by '+o.updatedBy:'')+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+'. Undo puts it back.',7000);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
