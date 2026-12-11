@@ -29,7 +29,7 @@ function newCut(def,board){
     for(const l of n.layers||[])lifeParts(l);return n});
   return{format:'lazarus-cut/1',help:'Read CUT-GUIDE.md in the cut folder. Shots, effects and words start on a word of the read (cue: line, word, offset).',
     short:def.title,shortId:def.id,titleId:def.titleId,version:1,status:'draft',size:{w:OUT.w,h:OUT.h,fps:OUT.fps},
-    from:{board:board?{file:BD.file,version:BD.ver,status:board.status||'draft'}:null},
+    from:{board:board?{file:BD.file,version:BD.ver,status:board.status||'draft',updatedAt:board.updatedAt||null}:null},
     sound:null,length:null,shots,fx:[],texts:[],
     captions:{on:true,style:'bold',y:0.70,words:3,size:68,upper:false,skip:[]},
     finish:{exposure:0,contrast:0,saturation:0,warmth:0,grain:0.22,vignette:0.25},
