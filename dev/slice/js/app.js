@@ -15,7 +15,7 @@ async function openShort(id){
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
   await loadTiming();
   const had=await loadCut();
-  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;await saveCut();toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Everything here builds on it.',6000)}
+  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
 async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}

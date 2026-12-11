@@ -1,7 +1,7 @@
 /* ---------- proposals: agents write a whole cut beside the real one; the author keeps it change by change ---------- */
 const PROP={seen:new Map(),cur:null,keep:new Set()};
 async function checkProposals(){
-  if(!CUT.dir||!CUT.doc||REND.on)return;const def=SH.def,re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut\\.from-([a-z0-9]+)-v(\\d+)\\.json$','i');
+  if(!CUT.doc||REND.on||!F.titlesOk)return;if(!CUT.dir){try{CUT.dir=await dirAt(F.titles,cutDirPath(SH.def))}catch(e){return}}const def=SH.def,re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut\\.from-([a-z0-9]+)-v(\\d+)\\.json$','i');
   const done=CUT.doc.proposals||{};let found=null;
   try{for await(const [name,h] of CUT.dir.entries()){const m=h.kind==='file'&&name.match(re);if(!m)continue;const f=await h.getFile(),key=name+'@'+f.lastModified;
       if(done[key]||PROP.seen.get(name)===f.lastModified)continue;PROP.seen.set(name,f.lastModified);

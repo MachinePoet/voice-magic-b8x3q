@@ -1,0 +1,13 @@
+const {open,files}=require('./common');const fs=require('fs');
+(async()=>{const {b,p,errs}=await open({});
+  await p.evaluate(([clip,sig])=>{const u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));__FS['titles/the-accountant/from-gpt/clip.mp4']={data:u(clip),mod:Date.now()};__FS['titles/boss/sig.png']={data:u(sig),mod:Date.now()};__DIRS.add('titles/boss')},[fs.readFileSync(__dirname+'/fx/clip.mp4').toString('base64'),fs.readFileSync(__dirname+'/fx/sig.png').toString('base64')]);
+  await p.evaluate(()=>LZS.openShort('the-accountant'));await p.waitForTimeout(1500);
+  await p.evaluate(()=>{const d=LZS.CUT.doc;LZS.cutChange(()=>{d.shots[6].painting='from-gpt/clip.mp4';d.shots[6].start={x:0,y:0,w:864,h:1536};d.shots[6].end={x:100,y:100,w:700,h:1244.444};d.shots[6].layers=[];d.shots[6].plate=null;
+    d.fx.push({id:'sig',type:'overlay',file:'/boss/sig.png',blend:'screen',reveal:'wipe',cue:{line:1,word:1,offset:0},dur:2.5,amount:1,box:{x:140,y:240,w:800}});
+    d.fx.push({id:'pn',type:'punch',cue:{line:5,word:9,offset:0},dur:0.5,amount:0.7});d.fx.push({id:'rn',type:'rain',cue:{line:7,word:1},dur:2,amount:0.6});d.fx.push({id:'gl',type:'glow',cue:{line:1,word:1},dur:3,amount:0.7});d.fx.push({id:'ch',type:'chroma',cue:{line:6,word:1},dur:0.5,amount:0.8});
+    d.finish.warmth=0.3;d.finish.grain=0.3})});
+  await p.waitForTimeout(500);
+  console.log('qc',JSON.stringify(await p.evaluate(()=>LZS.runQC().items.map(i=>i.level+': '+i.text))));
+  const t0=Date.now();const r=await p.evaluate(()=>LZS.renderFilm('publish',m=>window.__last=m));console.log('render',JSON.stringify(r),'took',(Date.now()-t0)/1000,'s',await p.evaluate(()=>window.__last));
+  const mp=await p.evaluate(()=>Object.keys(__FS).find(k=>k.endsWith('.mp4')&&k.includes('/renders/')));const data=await p.evaluate(k=>{let s='';const u=__FS[k].data;for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)},mp);fs.writeFileSync(__dirname+'/shots/publish.mp4',Buffer.from(data,'base64'));
+  console.log('ERR',errs.join('\n')||'none');await b.close()})().catch(e=>{console.error('FAIL',e);process.exit(1)});

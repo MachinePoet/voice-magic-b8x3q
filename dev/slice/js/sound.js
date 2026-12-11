@@ -48,7 +48,7 @@ async function soundForRender(len){if(!SND.buf)return null;const sr=48000,n=Math
 
 /* ---------- video sources (a clip as a shot, the signature, a card): decoded frame-accurately for the render, played for the preview ---------- */
 const VID=new Map();let MB=null;
-async function mediabunny(){if(MB)return MB;MB=await import(window.__MB_URL||'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');return MB}
+async function mediabunny(){if(MB)return MB;let err;for(const u of [window.__MB_URL,'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs','https://unpkg.com/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs'].filter(Boolean)){try{MB=await import(u);return MB}catch(e){err=e}}throw new Error('couldn\'t load the video writer (it needs the internet once): '+(err&&err.message||err))}
 function vidFrame(path,t,want){let v=VID.get(path);if(!v){v={state:'new',el:null,sink:null,frame:null,ft:-1,dur:0};VID.set(path,v);openVid(path,v)}
   if(v.state!=='ready'){want(path);return null}
   t=clamp(t,0,Math.max(0,v.dur-0.001));

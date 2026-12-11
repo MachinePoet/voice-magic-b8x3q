@@ -4,7 +4,7 @@
 const REND={on:false,stop:false};
 async function allPictures(){const need=new Set();for(const s of CUT.doc.shots){if(s.painting)need.add(s.painting);if(s.plate)need.add(s.plate);for(const l of s.layers||[]){need.add(l.file);if(l.blink)need.add(l.blink);if(l.talk&&l.talk.file)need.add(l.talk.file)}}
   for(const f of CUT.doc.fx)if(f.file)need.add(f.file);ART.hold=true;const miss=[];
-  for(const p of need){if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
+  for(const p of need){if(p[0]==='/'){extPic(p,()=>{});for(let i=0;i<100&&!EXT.get(p).b&&!EXT.get(p).bad;i++)await new Promise(r=>setTimeout(r,50));if(!EXT.get(p).b)miss.push(p);continue}if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function fontsReady(){const fams=new Set(['Archivo']);for(const x of CUT.doc.texts)fams.add(x.font||'Archivo');try{await Promise.all([...fams].map(f=>document.fonts.load((f==='Archivo'?'800 ':'')+'40px "'+f+'"')));await document.fonts.ready}catch(e){}}
 async function sha256(blob){const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 function today(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
@@ -25,7 +25,7 @@ async function renderFilm(kind,progress){
     await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now();
     for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=i/fps;
       for(let tries=0;tries<6;tries++){const want=new Set();drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
-        for(const p of want){if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
+        for(const p of want){if(p.startsWith('ext:')){await new Promise(r=>setTimeout(r,60))}else if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
       lg.drawImage(cv,0,0,16,28);const px=lg.getImageData(0,0,16,28).data;let y=0;for(let k=0;k<px.length;k+=4)y+=0.2126*px[k]+0.7152*px[k+1]+0.0722*px[k+2];y/=px.length/4;
       if(y<10){darkRun++}else{if(darkRun>3)dark.push({at:(i-darkRun)/fps,frames:darkRun});darkRun=0}
       await vs.add(t,1/fps);

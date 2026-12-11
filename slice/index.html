@@ -913,7 +913,7 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
       name:typeof s.name==='string'?s.name.slice(0,60):'',autoName:s.autoName!==false,hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):'',trans:['cut','flash','dip','whip'].includes(s.trans)?s.trans:'cut',vin:num(s.vin,0),why:typeof s.why==='string'?s.why.slice(0,300):undefined})});
   if(!d.shots.length)errs.push({path:'shots',code:'no_shots',msg:'a cut needs at least one shot'});
   (Array.isArray(o.fx)?o.fx:[]).forEach((f,i)=>{const p='fx['+i+']';if(!f||!FX_DEF[f.type]){errs.push({path:p+'.type',code:'bad_type',msg:'type must be one of '+Object.keys(FX_DEF).join(', ')});return}
-    d.fx.push({id:typeof f.id==='string'&&f.id?f.id.slice(0,40):uid(),type:f.type,cue:cue(f.cue,p+'.cue'),until:cue(f.until,p+'.until'),shot:typeof f.shot==='string'?f.shot:null,at:num(f.at,0),dur:f.dur==null?null:Math.max(0.04,num(f.dur,FX_DEF[f.type].dur||1)),amount:clamp(num(f.amount,FX_DEF[f.type].amount),0,1),color:typeof f.color==='string'?f.color:undefined,file:typeof f.file==='string'?f.file:undefined,blend:['screen','multiply','normal','lighter'].includes(f.blend)?f.blend:undefined,box:f.box&&typeof f.box==='object'?{x:num(f.box.x,0),y:num(f.box.y,0),w:num(f.box.w,1080)}:undefined,why:typeof f.why==='string'?f.why.slice(0,300):undefined})});
+    d.fx.push({id:typeof f.id==='string'&&f.id?f.id.slice(0,40):uid(),type:f.type,cue:cue(f.cue,p+'.cue'),until:cue(f.until,p+'.until'),shot:typeof f.shot==='string'?f.shot:null,at:num(f.at,0),dur:f.dur==null?null:Math.max(0.04,num(f.dur,FX_DEF[f.type].dur||1)),amount:clamp(num(f.amount,FX_DEF[f.type].amount),0,1),color:typeof f.color==='string'?f.color:undefined,file:typeof f.file==='string'?f.file:undefined,blend:['screen','multiply','normal','lighter'].includes(f.blend)?f.blend:undefined,reveal:f.reveal==='wipe'?'wipe':undefined,box:f.box&&typeof f.box==='object'?{x:num(f.box.x,0),y:num(f.box.y,0),w:num(f.box.w,1080)}:undefined,why:typeof f.why==='string'?f.why.slice(0,300):undefined})});
   (Array.isArray(o.texts)?o.texts:[]).forEach((x,i)=>{const p='texts['+i+']';if(!x||typeof x.text!=='string'||!x.text.trim()){errs.push({path:p+'.text',code:'no_text',msg:'a text needs words'});return}
     const place=x.place==='painting'?'painting':'screen';if(place==='painting'&&!x.shot)errs.push({path:p+'.shot',code:'no_shot',msg:'lettering on the painting needs the id of its shot'});
     d.texts.push({id:typeof x.id==='string'&&x.id?x.id.slice(0,40):uid(),text:x.text.slice(0,400),place,shot:typeof x.shot==='string'?x.shot:null,cue:cue(x.cue,p+'.cue'),until:cue(x.until,p+'.until'),at:num(x.at,0),dur:x.dur==null?null:Math.max(0.1,num(x.dur,2)),
@@ -939,7 +939,7 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
 - **shots**: the board's shots (same fields as the board: painting, start and end frames in painting pixels, 9:16, ease, cue, plate, layers). A shot runs until the next one starts.
   - **trans**: how the shot comes in: cut, flash (a white flash on the cut), dip (through black) or whip (a fast blur pan).
   - Each layer may have **life**: none, breath, sway or idle (breath and sway at uneven rates, so it never visibly repeats); **blink**: a picture of the same layer with its eyes shut (\`<layer>-blink.png\`), shown for 3 frames every 2 to 6 seconds; **talk**: {file, on}: a picture with the mouth open (\`<layer>-mouth.png\`), shown while the read is loud.
-- **fx**: effects. Each: **type** (${CUT_FX.map(f=>f[0]).join(', ')}), **cue** (when it starts) or **shot** + **at** (seconds into that shot), **dur** in seconds (leave it out to run to the end of the shot), **until** (a cue where it ends), **amount** 0 to 1, **color** for flash and dip, **file**, **blend** (screen, multiply, normal) and **box** {x, y, w} in output pixels for overlay.
+- **fx**: effects. Each: **type** (${CUT_FX.map(f=>f[0]).join(', ')}), **cue** (when it starts) or **shot** + **at** (seconds into that shot), **dur** in seconds (leave it out to run to the end of the shot), **until** (a cue where it ends), **amount** 0 to 1, **color** for flash and dip, **file**, **blend** (screen, multiply, normal), **box** {x, y, w} in output pixels and **reveal** (wipe: it writes on from the left, for a signature) for overlay. A file starting with / is read from the Titles folder itself, for pictures shared across shorts.
 - **texts**: every word on screen. GPT paints no words, so all lettering is here.
   - **place**: screen (in output pixels, 1080 by 1920) or painting (in the painting's pixels, on the shot named in **shot**, moving with the camera at **depth**).
   - **box** {x, y, w, h, rot}: where it sits. The words are fitted to the box unless **size** is set.
@@ -1000,7 +1000,9 @@ function talking(l,t){if(!l.talk||!l.talk.on||!SND.envRead)return false;const i=
 /* a picture the engine needs: paintings, plates and layers come from the art; videos are decoded on demand */
 const dimW=m=>m.videoWidth||m.width||m.displayWidth||1,dimH=m=>m.videoHeight||m.height||m.displayHeight||1;
 const isVid=p=>/\.(mp4|webm|mov|m4v)$/i.test(p||'');
-function pic(path,want,t){if(!path)return null;if(isVid(path))return vidFrame(path,t,want);const b=ART.ready.get(path);if(!b)want(path);return b||null}
+function pic(path,want,t){if(!path)return null;if(isVid(path))return vidFrame(path,t,want);if(path[0]==='/')return extPic(path,want);const b=ART.ready.get(path);if(!b)want(path);return b||null}
+/* a picture shared across shorts, named from the Titles folder: /<folder>/<file>.png (the opening signature, the website card) */
+const EXT=new Map();function extPic(path,want){const e=EXT.get(path);if(e&&e.b)return e.b;if(!e){const n={b:null};EXT.set(path,n);(async()=>{try{n.b=await createImageBitmap(await fileAt(F.titles,path.slice(1)))}catch(err){n.bad=true}if(typeof pvSoon==='function')pvSoon()})()}want('ext:'+path);return null}
 
 /* one shot, in painting space through camera c */
 function drawShotAt(g,W,H,x,t,c,want){
@@ -1119,7 +1121,7 @@ function drawFrame(g,W,H,t,want){
   let gl=0,cr=0;for(const a of act){if(a.f.type==='glow')gl=Math.max(gl,a.f.amount*edgeFade(a));if(a.f.type==='chroma')cr=Math.max(cr,a.f.amount*Math.sin(Math.PI*Math.min(1,a.k)))}
   glow(g,W,H,gl);chroma(g,W,H,cr);
   for(const a of act)if(a.f.type==='overlay'&&a.f.file){const m=pic(a.f.file,want,a.u);if(!m){ok=false;continue}const b=a.f.box||{x:0,y:0,w:1080},s=W/1080,mw=dimW(m),mh=dimH(m);
-    g.save();g.globalCompositeOperation=a.f.blend==='multiply'?'multiply':a.f.blend==='normal'?'source-over':a.f.blend==='lighter'?'lighter':'screen';g.globalAlpha=a.f.amount*Math.min(1,a.u/0.2,(a.r.end-t)/0.2);g.drawImage(m,b.x*s,b.y*s,b.w*s,b.w*s*mh/mw);g.restore()}
+    g.save();g.globalCompositeOperation=a.f.blend==='multiply'?'multiply':a.f.blend==='normal'?'source-over':a.f.blend==='lighter'?'lighter':'screen';g.globalAlpha=a.f.amount*Math.min(1,a.u/0.2,(a.r.end-t)/0.2);const dh=b.w*s*mh/mw;if(a.f.reveal==='wipe'){const k=clamp(a.u/Math.max(0.2,a.r.dur*0.6),0,1);g.beginPath();g.rect(b.x*s,b.y*s-2,b.w*s*k,dh+4);g.clip()}g.drawImage(m,b.x*s,b.y*s,b.w*s,dh);g.restore()}
   finish(g,W,H,t);
   // flashes and dips, and the transitions that are flashes and dips
   for(const a of act){if(a.f.type==='flash'){g.save();g.globalAlpha=a.f.amount*Math.pow(1-a.k,2);g.fillStyle=a.f.color||'#fff';g.fillRect(0,0,W,H);g.restore()}
@@ -1182,7 +1184,7 @@ async function soundForRender(len){if(!SND.buf)return null;const sr=48000,n=Math
 
 /* ---------- video sources (a clip as a shot, the signature, a card): decoded frame-accurately for the render, played for the preview ---------- */
 const VID=new Map();let MB=null;
-async function mediabunny(){if(MB)return MB;MB=await import(window.__MB_URL||'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');return MB}
+async function mediabunny(){if(MB)return MB;let err;for(const u of [window.__MB_URL,'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs','https://unpkg.com/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs'].filter(Boolean)){try{MB=await import(u);return MB}catch(e){err=e}}throw new Error('couldn\'t load the video writer (it needs the internet once): '+(err&&err.message||err))}
 function vidFrame(path,t,want){let v=VID.get(path);if(!v){v={state:'new',el:null,sink:null,frame:null,ft:-1,dur:0};VID.set(path,v);openVid(path,v)}
   if(v.state!=='ready'){want(path);return null}
   t=clamp(t,0,Math.max(0,v.dur-0.001));
@@ -1240,7 +1242,7 @@ function runQC(){
 const REND={on:false,stop:false};
 async function allPictures(){const need=new Set();for(const s of CUT.doc.shots){if(s.painting)need.add(s.painting);if(s.plate)need.add(s.plate);for(const l of s.layers||[]){need.add(l.file);if(l.blink)need.add(l.blink);if(l.talk&&l.talk.file)need.add(l.talk.file)}}
   for(const f of CUT.doc.fx)if(f.file)need.add(f.file);ART.hold=true;const miss=[];
-  for(const p of need){if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
+  for(const p of need){if(p[0]==='/'){extPic(p,()=>{});for(let i=0;i<100&&!EXT.get(p).b&&!EXT.get(p).bad;i++)await new Promise(r=>setTimeout(r,50));if(!EXT.get(p).b)miss.push(p);continue}if(isVid(p)){vidFrame(p,0,()=>{});for(let i=0;i<150&&VID.get(p).state==='new';i++)await new Promise(r=>setTimeout(r,100));if(VID.get(p).state!=='ready')miss.push(p);continue}const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
 async function fontsReady(){const fams=new Set(['Archivo']);for(const x of CUT.doc.texts)fams.add(x.font||'Archivo');try{await Promise.all([...fams].map(f=>document.fonts.load((f==='Archivo'?'800 ':'')+'40px "'+f+'"')));await document.fonts.ready}catch(e){}}
 async function sha256(blob){const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 function today(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
@@ -1261,7 +1263,7 @@ async function renderFilm(kind,progress){
     await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now();
     for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=i/fps;
       for(let tries=0;tries<6;tries++){const want=new Set();drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
-        for(const p of want){if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
+        for(const p of want){if(p.startsWith('ext:')){await new Promise(r=>setTimeout(r,60))}else if(p.startsWith('vid:')){const m=p.match(/^vid:(.*)@([\d.]+)$/);await vidExact(m[1],+m[2])}else if(!isVid(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}else await new Promise(r=>setTimeout(r,50))}}
       lg.drawImage(cv,0,0,16,28);const px=lg.getImageData(0,0,16,28).data;let y=0;for(let k=0;k<px.length;k+=4)y+=0.2126*px[k]+0.7152*px[k+1]+0.0722*px[k+2];y/=px.length/4;
       if(y<10){darkRun++}else{if(darkRun>3)dark.push({at:(i-darkRun)/fps,frames:darkRun});darkRun=0}
       await vs.add(t,1/fps);
@@ -1288,7 +1290,7 @@ async function saveStill(t){await allPictures();await fontsReady();const cv=new 
 /* ---------- proposals: agents write a whole cut beside the real one; the author keeps it change by change ---------- */
 const PROP={seen:new Map(),cur:null,keep:new Set()};
 async function checkProposals(){
-  if(!CUT.dir||!CUT.doc||REND.on)return;const def=SH.def,re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut\\.from-([a-z0-9]+)-v(\\d+)\\.json$','i');
+  if(!CUT.doc||REND.on||!F.titlesOk)return;if(!CUT.dir){try{CUT.dir=await dirAt(F.titles,cutDirPath(SH.def))}catch(e){return}}const def=SH.def,re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut\\.from-([a-z0-9]+)-v(\\d+)\\.json$','i');
   const done=CUT.doc.proposals||{};let found=null;
   try{for await(const [name,h] of CUT.dir.entries()){const m=h.kind==='file'&&name.match(re);if(!m)continue;const f=await h.getFile(),key=name+'@'+f.lastModified;
       if(done[key]||PROP.seen.get(name)===f.lastModified)continue;PROP.seen.set(name,f.lastModified);
@@ -1344,7 +1346,7 @@ function renderArt(){} function renderAll(){renderCut()}
 function pvCanvas(){return $('#pv')}
 let PVW=0;
 function pvDraw(){const cv=pvCanvas();if(!cv)return;const g=cv.getContext('2d'),W=cv.width,H=cv.height;
-  const ok=drawFrame(g,W,H,PL.t,p=>{if(p.startsWith('vid:'))return;if(isVid(p))return void setTimeout(pvSoon,120);picBitmap(p).then(b=>{if(b){ART.ready.set(p,b);pvSoon()}})});
+  const ok=drawFrame(g,W,H,PL.t,p=>{if(p.startsWith('vid:')||p.startsWith('ext:'))return;if(isVid(p))return void setTimeout(pvSoon,120);picBitmap(p).then(b=>{if(b){ART.ready.set(p,b);pvSoon()}})});
   if(!PL.on)pvOverlay(g,W,H);tcUi()}
 let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;pvDraw()})}
 function pvOverlay(g,W,H){const s=W/1080;g.save();
@@ -1455,7 +1457,7 @@ function fxPanel(f){const r=fxTime(f),T=T_(),inShot=T.find(x=>r.at>=x.at&&r.at<x
    fld('Ends','<select id="fUntil">'+wordOpts(f.until,f.dur==null&&f.shot?'With its shot':'After its length')+'</select>')+fld('Length','<input type="number" id="fDur" step="0.04" min="0.04" value="'+r3(r.dur)+'"'+(f.until?' disabled':'')+'>','seconds')+'</div>'+
    fld('Amount','<input type="range" id="fAmt" min="0" max="1" step="0.01" value="'+f.amount+'">')+
    (['flash','dip'].includes(f.type)?fld('Colour','<input type="color" id="fCol" value="'+(f.color||(f.type==='flash'?'#ffffff':'#000000'))+'">'):'')+
-   (f.type==='overlay'?fld('Picture or video','<select id="fFile"><option value="">Pick one…</option>'+ART.items.concat(VIDS()).map(i=>'<option value="'+esc(i.path)+'"'+(i.path===f.file?' selected':'')+'>'+esc(i.path)+'</option>').join('')+'</select>')+fld('Blend',sel_('fBlend',[['screen','Light on dark (screen)'],['multiply','Dark on light (multiply)'],['normal','As it is']],f.blend||'screen'))+
+   (f.type==='overlay'?fld('Picture or video','<select id="fFile"><option value="">Pick one…</option>'+ART.items.concat(VIDS()).map(i=>'<option value="'+esc(i.path)+'"'+(i.path===f.file?' selected':'')+'>'+esc(i.path)+'</option>').join('')+'</select>')+fld('Or a shared file','<input type="text" id="fPath" placeholder="/boss/BOSS_589_Opening_Signature.png" value="'+esc(f.file&&f.file[0]==='/'?f.file:'')+'">','a path from the Titles folder, for the signature or the card')+fld('Blend',sel_('fBlend',[['screen','Light on dark (screen)'],['multiply','Dark on light (multiply)'],['normal','As it is']],f.blend||'screen'))+fld('Comes in',sel_('fRev',[['','Fades in'],['wipe','Writes on from the left']],f.reveal||''))+
      '<div class="g3">'+fld('Left','<input type="number" id="fBx" value="'+((f.box&&f.box.x)||0)+'">')+fld('Top','<input type="number" id="fBy" value="'+((f.box&&f.box.y)||0)+'">')+fld('Width','<input type="number" id="fBw" value="'+((f.box&&f.box.w)||1080)+'">')+'</div>':'')+
    (f.why?'<p class="hint">Why: '+esc(f.why)+'</p>':'')+'<div class="row"><button id="fDel">Remove</button></div>'}
 function VIDS(){return(VIDLIST||[])}let VIDLIST=[];
@@ -1508,7 +1510,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
     on('fUntil','onchange',e=>cutChange(()=>{f.until=cueOf(e.target.value)}));on('fDur','onchange',e=>cutChange(()=>{f.dur=Math.max(0.04,+e.target.value||0.5)}));
     on('fAmt','oninput',e=>{f.amount=+e.target.value;CUT.rev++;pvDraw()});on('fAmt','onchange',e=>cutChange(()=>{f.amount=+e.target.value},true));on('fCol','onchange',e=>cutChange(()=>{f.color=e.target.value},true));
-    on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));
+    on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));on('fRev','onchange',e=>cutChange(()=>{f.reveal=e.target.value||undefined},true));on('fPath','onchange',e=>cutChange(()=>{const v=e.target.value.trim().replace(/\\/g,'/');f.file=v?(v[0]==='/'?v:'/'+v):undefined},true));
     for(const [id,k] of [['fBx','x'],['fBy','y'],['fBw','w']])on(id,'onchange',e=>cutChange(()=>{f.box=f.box||{x:0,y:0,w:1080};f.box[k]=+e.target.value||0},true));
     on('fDel','onclick',()=>removeSel());return}
   if(s.k==='text'){const x=d.texts.find(y=>y.id===s.id);if(!x)return;
@@ -1563,7 +1565,7 @@ async function openShort(id){
   const hasBoard=await loadBoard();CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
   await loadTiming();
   const had=await loadCut();
-  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;await saveCut();toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Everything here builds on it.',6000)}
+  if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));CUT.rev++;CUT.dirty=false;toast('The cut starts from the board (v'+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000)}
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
 async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}

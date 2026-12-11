@@ -8,7 +8,7 @@ function renderArt(){} function renderAll(){renderCut()}
 function pvCanvas(){return $('#pv')}
 let PVW=0;
 function pvDraw(){const cv=pvCanvas();if(!cv)return;const g=cv.getContext('2d'),W=cv.width,H=cv.height;
-  const ok=drawFrame(g,W,H,PL.t,p=>{if(p.startsWith('vid:'))return;if(isVid(p))return void setTimeout(pvSoon,120);picBitmap(p).then(b=>{if(b){ART.ready.set(p,b);pvSoon()}})});
+  const ok=drawFrame(g,W,H,PL.t,p=>{if(p.startsWith('vid:')||p.startsWith('ext:'))return;if(isVid(p))return void setTimeout(pvSoon,120);picBitmap(p).then(b=>{if(b){ART.ready.set(p,b);pvSoon()}})});
   if(!PL.on)pvOverlay(g,W,H);tcUi()}
 let PVQ=0;function pvSoon(){if(PVQ)return;PVQ=requestAnimationFrame(()=>{PVQ=0;pvDraw()})}
 function pvOverlay(g,W,H){const s=W/1080;g.save();
@@ -119,7 +119,7 @@ function fxPanel(f){const r=fxTime(f),T=T_(),inShot=T.find(x=>r.at>=x.at&&r.at<x
    fld('Ends','<select id="fUntil">'+wordOpts(f.until,f.dur==null&&f.shot?'With its shot':'After its length')+'</select>')+fld('Length','<input type="number" id="fDur" step="0.04" min="0.04" value="'+r3(r.dur)+'"'+(f.until?' disabled':'')+'>','seconds')+'</div>'+
    fld('Amount','<input type="range" id="fAmt" min="0" max="1" step="0.01" value="'+f.amount+'">')+
    (['flash','dip'].includes(f.type)?fld('Colour','<input type="color" id="fCol" value="'+(f.color||(f.type==='flash'?'#ffffff':'#000000'))+'">'):'')+
-   (f.type==='overlay'?fld('Picture or video','<select id="fFile"><option value="">Pick one…</option>'+ART.items.concat(VIDS()).map(i=>'<option value="'+esc(i.path)+'"'+(i.path===f.file?' selected':'')+'>'+esc(i.path)+'</option>').join('')+'</select>')+fld('Blend',sel_('fBlend',[['screen','Light on dark (screen)'],['multiply','Dark on light (multiply)'],['normal','As it is']],f.blend||'screen'))+
+   (f.type==='overlay'?fld('Picture or video','<select id="fFile"><option value="">Pick one…</option>'+ART.items.concat(VIDS()).map(i=>'<option value="'+esc(i.path)+'"'+(i.path===f.file?' selected':'')+'>'+esc(i.path)+'</option>').join('')+'</select>')+fld('Or a shared file','<input type="text" id="fPath" placeholder="/boss/BOSS_589_Opening_Signature.png" value="'+esc(f.file&&f.file[0]==='/'?f.file:'')+'">','a path from the Titles folder, for the signature or the card')+fld('Blend',sel_('fBlend',[['screen','Light on dark (screen)'],['multiply','Dark on light (multiply)'],['normal','As it is']],f.blend||'screen'))+fld('Comes in',sel_('fRev',[['','Fades in'],['wipe','Writes on from the left']],f.reveal||''))+
      '<div class="g3">'+fld('Left','<input type="number" id="fBx" value="'+((f.box&&f.box.x)||0)+'">')+fld('Top','<input type="number" id="fBy" value="'+((f.box&&f.box.y)||0)+'">')+fld('Width','<input type="number" id="fBw" value="'+((f.box&&f.box.w)||1080)+'">')+'</div>':'')+
    (f.why?'<p class="hint">Why: '+esc(f.why)+'</p>':'')+'<div class="row"><button id="fDel">Remove</button></div>'}
 function VIDS(){return(VIDLIST||[])}let VIDLIST=[];
@@ -172,7 +172,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
     on('fUntil','onchange',e=>cutChange(()=>{f.until=cueOf(e.target.value)}));on('fDur','onchange',e=>cutChange(()=>{f.dur=Math.max(0.04,+e.target.value||0.5)}));
     on('fAmt','oninput',e=>{f.amount=+e.target.value;CUT.rev++;pvDraw()});on('fAmt','onchange',e=>cutChange(()=>{f.amount=+e.target.value},true));on('fCol','onchange',e=>cutChange(()=>{f.color=e.target.value},true));
-    on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));
+    on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));on('fRev','onchange',e=>cutChange(()=>{f.reveal=e.target.value||undefined},true));on('fPath','onchange',e=>cutChange(()=>{const v=e.target.value.trim().replace(/\\/g,'/');f.file=v?(v[0]==='/'?v:'/'+v):undefined},true));
     for(const [id,k] of [['fBx','x'],['fBy','y'],['fBw','w']])on(id,'onchange',e=>cutChange(()=>{f.box=f.box||{x:0,y:0,w:1080};f.box[k]=+e.target.value||0},true));
     on('fDel','onclick',()=>removeSel());return}
   if(s.k==='text'){const x=d.texts.find(y=>y.id===s.id);if(!x)return;

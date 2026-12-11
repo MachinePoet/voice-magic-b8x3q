@@ -36,7 +36,9 @@ function talking(l,t){if(!l.talk||!l.talk.on||!SND.envRead)return false;const i=
 /* a picture the engine needs: paintings, plates and layers come from the art; videos are decoded on demand */
 const dimW=m=>m.videoWidth||m.width||m.displayWidth||1,dimH=m=>m.videoHeight||m.height||m.displayHeight||1;
 const isVid=p=>/\.(mp4|webm|mov|m4v)$/i.test(p||'');
-function pic(path,want,t){if(!path)return null;if(isVid(path))return vidFrame(path,t,want);const b=ART.ready.get(path);if(!b)want(path);return b||null}
+function pic(path,want,t){if(!path)return null;if(isVid(path))return vidFrame(path,t,want);if(path[0]==='/')return extPic(path,want);const b=ART.ready.get(path);if(!b)want(path);return b||null}
+/* a picture shared across shorts, named from the Titles folder: /<folder>/<file>.png (the opening signature, the website card) */
+const EXT=new Map();function extPic(path,want){const e=EXT.get(path);if(e&&e.b)return e.b;if(!e){const n={b:null};EXT.set(path,n);(async()=>{try{n.b=await createImageBitmap(await fileAt(F.titles,path.slice(1)))}catch(err){n.bad=true}if(typeof pvSoon==='function')pvSoon()})()}want('ext:'+path);return null}
 
 /* one shot, in painting space through camera c */
 function drawShotAt(g,W,H,x,t,c,want){
@@ -155,7 +157,7 @@ function drawFrame(g,W,H,t,want){
   let gl=0,cr=0;for(const a of act){if(a.f.type==='glow')gl=Math.max(gl,a.f.amount*edgeFade(a));if(a.f.type==='chroma')cr=Math.max(cr,a.f.amount*Math.sin(Math.PI*Math.min(1,a.k)))}
   glow(g,W,H,gl);chroma(g,W,H,cr);
   for(const a of act)if(a.f.type==='overlay'&&a.f.file){const m=pic(a.f.file,want,a.u);if(!m){ok=false;continue}const b=a.f.box||{x:0,y:0,w:1080},s=W/1080,mw=dimW(m),mh=dimH(m);
-    g.save();g.globalCompositeOperation=a.f.blend==='multiply'?'multiply':a.f.blend==='normal'?'source-over':a.f.blend==='lighter'?'lighter':'screen';g.globalAlpha=a.f.amount*Math.min(1,a.u/0.2,(a.r.end-t)/0.2);g.drawImage(m,b.x*s,b.y*s,b.w*s,b.w*s*mh/mw);g.restore()}
+    g.save();g.globalCompositeOperation=a.f.blend==='multiply'?'multiply':a.f.blend==='normal'?'source-over':a.f.blend==='lighter'?'lighter':'screen';g.globalAlpha=a.f.amount*Math.min(1,a.u/0.2,(a.r.end-t)/0.2);const dh=b.w*s*mh/mw;if(a.f.reveal==='wipe'){const k=clamp(a.u/Math.max(0.2,a.r.dur*0.6),0,1);g.beginPath();g.rect(b.x*s,b.y*s-2,b.w*s*k,dh+4);g.clip()}g.drawImage(m,b.x*s,b.y*s,b.w*s,dh);g.restore()}
   finish(g,W,H,t);
   // flashes and dips, and the transitions that are flashes and dips
   for(const a of act){if(a.f.type==='flash'){g.save();g.globalAlpha=a.f.amount*Math.pow(1-a.k,2);g.fillStyle=a.f.color||'#fff';g.fillRect(0,0,W,H);g.restore()}
