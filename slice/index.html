@@ -666,7 +666,7 @@ const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
 function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
 function undo(){if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
 function redo(){if(!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
-function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.25)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.25)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
+function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.35)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.35)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
 function fileObj(){
   const d=JSON.parse(snap());
   for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}

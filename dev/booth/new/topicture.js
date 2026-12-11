@@ -1,0 +1,113 @@
+/* ====================================================================
+   v24: record to picture. The board gives each line a place on the
+   picture. Pick a line and press R: the picture rolls a few seconds
+   before the place, three beeps count you in, a streamer crosses the
+   frame, and you read on the fourth beat, watching the picture. The
+   take lands where you spoke it. The board never retimes itself.
+   ==================================================================== */
+const TP={places:null,key:'',sig:'',file:null,ver:0,run:null,raf:0,scanAt:0,noAccess:false,shown:''};
+const TP_TAIL=1.0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const tpOn=()=>curMode()==='pic';
+function tpPlace(i){if(!TP.places||i==null)return null;return TP.places.find(p=>p.line===i+1)||null}
+async function tpScan(force,ask){
+  const def=S.story&&storyDef(S.story);if(!def||!def.titleId){TP.places=null;TP.key='';return}
+  const k=S.story+':'+S.scene;if(!force&&TP.key===k&&performance.now()-TP.scanAt<4000)return;TP.scanAt=performance.now();
+  let h=null;try{h=window.__LVM_TITLES||await titlesDir(!!ask)}catch(e){}
+  if(!h){TP.noAccess=true;if(TP.key!==k){TP.places=null;TP.sig=''}TP.key=k;tpRender(true);return}
+  TP.noAccess=false;let best=null;
+  for(const path of [def.titleId+'/board','board-tests/'+def.titleId]){let d=h;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
+    for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}
+    if(best)break}
+  if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;tpRender(true);return}
+  try{const f=await best.fh.getFile(),sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig)return;
+    const o=JSON.parse(await f.text());TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
+    TP.places=Array.isArray(o.place)?o.place.filter(p=>p&&(+p.scene||1)===S.scene+1&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({line:+p.line,start:+p.start,end:Math.max(+p.start,+p.end)})):null;
+    if(TP.places&&!TP.places.length)TP.places=null}catch(e){TP.places=null;TP.key=k}
+  tpRender(true);
+}
+/* the picture: the same file the Mix page plays */
+async function tpLoadPic(){const v=$('#tpVideo');if(!v)return;try{await picLoad()}catch(e){}
+  const p=picOf();if(p&&PIC.url&&!p.missing){if(v.dataset.u!==PIC.url){v.src=PIC.url;v.dataset.u=PIC.url;v.load()}}else if(v.dataset.u){v.removeAttribute('src');v.dataset.u='';v.load()}}
+function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res();return}const to=setTimeout(res,1200);v.onseeked=()=>{clearTimeout(to);v.onseeked=null;res()};try{v.currentTime=Math.max(0,Math.min((v.duration||1e9)-0.02,t))}catch(e){clearTimeout(to);res()}})}
+function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
+  o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
+async function tpGo(rec){
+  if(A.recording||A.saving)return;
+  const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
+  if(rec){if(!A.stream&&!await connectMic())return}else await ensureCtx();
+  if(A.playing)stopPlay();stopTake();
+  const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
+  await tpScan(false);await tpLoadPic();
+  const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:null,pre=clamp(+prefs.tpPre||3,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.5);
+  if(hasV)await tpSeek(v,playStart-off);
+  stopSources();A.playIn=null;
+  const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
+  schedule(playStart,Tplay,rec?tr.id:null);
+  if(prefs.tpBeeps!==false)for(const k of [3,2,1])if(s0-k>=playStart-0.01)tpBeep(Ts-k);
+  TP.run={rec,line:cue,s0,s1,playStart,Tplay,Ts,Tend:s1!=null?Tplay+(s1-playStart):null,off,hasV,placed:!!pl};
+  A.t0=Tplay;A.pos0=playStart;A.playing=true;S.cue=cue;
+  if(rec){A.recMode='dub';A.recCue=cue;A.marks=[{i:cue,at:Tcap}];A.recName=tr.name;A.recTrack=tr.id;A.recPos=capAt;A.recT0=Tcap;A.capture='take';L.msg=null;L.lastAct=performance.now();
+    capStart(Tcap);A.recording=true;VF.used=false;VF.moved=false}
+  if(hasV)setTimeout(()=>{if(TP.run&&TP.run.Tplay===Tplay)v.play().catch(()=>{})},Math.max(0,(Tplay-A.ctx.currentTime)*1000));
+  ui();renderLines();tpStick(true);tpLoop();
+}
+function tpStick(show){const bx=$('#tpPanel');if(!bx||bx.hidden)return;const tb=$('#topbox'),h=tb?tb.getBoundingClientRect().height:0,fit=innerHeight>=820;bx.classList.toggle('stick',fit);bx.style.top=fit?Math.round(h+8)+'px':'';
+  if(show){const r=bx.getBoundingClientRect();if(r.top<h||r.top>innerHeight*0.5)scrollBy({top:r.top-h-12,behavior:'smooth'})}}
+function tpLoop(){cancelAnimationFrame(TP.raf);
+  const step=()=>{const R=TP.run;if(!R)return;const live=R.rec?(A.recording||A.saving):A.playing;if(!live){tpEnd();return}
+    const t=A.ctx.currentTime,pos=R.playStart+(t-R.Tplay),v=$('#tpVideo');
+    if(R.hasV&&v&&!v.paused&&!A.saving){const want=pos-R.off;if(want>=0&&Math.abs(v.currentTime-want)>0.1)v.currentTime=want}
+    const to=R.Ts-t,st=$('#tpStreamer');if(st){if(to>0&&to<=2){st.style.display='block';st.style.left=((1-to/2)*100)+'%'}else st.style.display='none'}
+    const pu=$('#tpPunch');if(pu)pu.classList.toggle('on',to<=0&&to>-0.3);
+    const fill=$('#tpFill'),bar=$('#tpBar');if(fill&&R.s1!=null){const f=clamp((pos-R.s0)/Math.max(0.05,R.s1-R.s0),0,1);fill.style.width=(f*100)+'%';bar.classList.toggle('over',pos>R.s1)}
+    const tc=$('#tpTc');if(tc)tc.textContent=fmt(Math.max(0,pos-R.off));
+    if(R.Tend!=null&&t>R.Tend+TP_TAIL&&prefs.tpAuto!==false&&!A.saving){if(R.rec){if(A.recording){stopRec();}}else{stopPlay();tpEnd();return}}
+    TP.raf=requestAnimationFrame(step)};
+  TP.raf=requestAnimationFrame(step)}
+function tpEnd(){cancelAnimationFrame(TP.raf);const R=TP.run;TP.run=null;const v=$('#tpVideo');if(v&&!v.paused)v.pause();
+  const st=$('#tpStreamer');if(st)st.style.display='none';const pu=$('#tpPunch');if(pu)pu.classList.remove('on');const bar=$('#tpBar');if(bar)bar.classList.remove('over');
+  TP.shown='';tpRender(true)}
+/* the panel */
+function tpRender(force){
+  const box=$('#tpPanel');if(!box)return;const on=tpOn()&&!!S.story&&!!st();box.hidden=!on;if(!on)return;
+  if(TP.run&&!force)return;
+  const tr=recTrackFor('pic'),cue=tr?findLine(Math.max(0,S.cue),1,tr,'pic'):null,pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0;
+  const sig=[S.story,S.scene,cue,pl&&pl.start,pl&&pl.end,TP.sig,TP.noAccess,pic&&pic.name,pic&&pic.missing,off,tr&&tr.id,!!PIC.board].join('|');
+  if(!force&&sig===TP.shown)return;TP.shown=sig;
+  const ln=cue!=null?scenes()[S.scene].lines[cue]:null;
+  $('#tpLine').innerHTML=ln?'<b>Line '+(cue+1)+'</b> · '+esc(ln.speakers.join(' & '))+'<div class="tp-txt">'+esc(ln.text.replace(/\[[^\]]*\]\s*/g,''))+'</div>':(tr?'No '+esc(tr.name)+' lines from here.':'Pick who you\'re recording at the top.');
+  let info='';
+  if(cue==null)info='';
+  else if(pl)info='Its place on the picture: <b>'+fmt(pl.start)+'</b> to <b>'+fmt(pl.end)+'</b> ('+(pl.end-pl.start).toFixed(1)+' s). The bar fills as the place runs; it turns red if you run past it.';
+  else if(TP.noAccess)info='Voice Magic needs the 20 Titles folder to see the board\'s places. <button class="linkish" id="tpFind">Find the board</button>';
+  else if(!TP.file)info='No board for this short yet, so the line records at the playhead ('+fmt(S.playhead)+'), like an overdub.';
+  else info='The board (v'+TP.ver+') has no place for this line yet, so it records at the playhead ('+fmt(S.playhead)+'). Place it on the board\'s timeline in Board Room Magic.';
+  if(TP.file)info+='<div class="hint">Places from '+esc(TP.file)+'.</div>';
+  $('#tpInfo').innerHTML=info;
+  const none=$('#tpNone');
+  if(!pic||pic.missing){none.hidden=false;none.innerHTML=(pic&&pic.missing?'Can\'t find this scene\'s picture.':'No picture on this scene yet.')+(PIC.board&&!PIC.board.noAccess?'<br><button class="linkish" id="tpAnim">Use the board\'s animatic</button>':'<br>Load one on the Mix page.')}else none.hidden=true;
+  const a=$('#tpAnim');if(a)a.onclick=async()=>{await useBoardAnim();await tpLoadPic();tpRender(true)};
+  const fd=$('#tpFind');if(fd)fd.onclick=()=>tpScan(true,true);
+  $('#tpFill').style.width='0%';{const tc=$('#tpTc');if(tc)tc.textContent=pl?fmt(pl.start):''}tpStick(false);
+  const v=$('#tpVideo');if(v&&v.src&&pl)tpSeek(v,pl.start);
+}
+function tpInit(){
+  const stand=$('section.page[data-page="record"] .stand');if(!stand)return;
+  const box=document.createElement('div');box.id='tpPanel';box.className='tp-panel';box.hidden=true;box.setAttribute('aria-label','Record to picture');
+  box.innerHTML='<div class="tp-screen"><video id="tpVideo" playsinline muted preload="auto"></video><div class="tp-none" id="tpNone" hidden></div><div class="tp-streamer" id="tpStreamer"></div><div class="tp-punch" id="tpPunch"></div><span class="tp-tc" id="tpTc"></span></div>'+
+    '<div class="tp-side"><div class="tp-line" id="tpLine"></div><div class="tp-bar" id="tpBar" title="The line\'s place on the picture"><i id="tpFill"></i></div><div class="tp-info" id="tpInfo"></div>'+
+    '<div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
+    '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop a second after the place</label></div>'+
+    '<p class="hint tp-how">Headphones on. The picture rolls before the place, the beeps count three, and the streamer crosses the frame: read where the fourth beep would be. Every take lands where you spoke it and the earlier take of the line steps aside.</p></div>';
+  stand.prepend(box);
+  $('#tpPre').value=String(clamp(+prefs.tpPre||3,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
+  $('#tpBeeps').checked=prefs.tpBeeps!==false;$('#tpBeeps').onchange=e=>{prefs.tpBeeps=e.target.checked;savePrefs()};
+  $('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
+  $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
+  $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
+  $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});
+  setInterval(()=>{if(tpOn()&&curPage()==='record'&&!TP.run&&!document.hidden){tpScan(false);tpRender(false)}},1500);
+  addEventListener('resize',()=>tpStick(false));
+  if(tpOn())setTimeout(()=>{tpScan(true);tpLoadPic()},800);
+}

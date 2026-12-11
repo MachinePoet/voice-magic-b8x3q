@@ -602,6 +602,32 @@ details.fold-sec>summary h2{margin:0}
 .lz-menu a:hover,.lz-menu a.on{background:var(--panel2)}
 .lz-menu a.on::after{content:"✓";position:absolute;right:14px;top:10px;color:var(--ok)}
 .lz-menu .lz-lab{font-size:11px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px 4px}
+/* v24: record to picture */
+.tp-panel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:18px}
+.tp-panel[hidden]{display:none}
+.tp-panel.stick{position:sticky;z-index:12;box-shadow:0 10px 24px -14px rgba(0,0,0,.45)}
+.tp-screen{position:relative;background:#050505;border-radius:10px;overflow:hidden;height:min(38vh,420px);aspect-ratio:9/16}
+.tp-screen video{display:block;width:100%;height:100%;object-fit:contain;background:#050505}
+.tp-none{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;color:#bbb;font-size:13px;line-height:1.5;gap:6px}
+.tp-none[hidden]{display:none}
+.tp-none .linkish{color:#fff}
+.tp-streamer{display:none;position:absolute;top:0;bottom:0;width:7px;margin-left:-3px;background:linear-gradient(90deg,transparent,#ffd84a 30%,#fff 50%,#ffd84a 70%,transparent);box-shadow:0 0 14px #ffd84a;pointer-events:none}
+.tp-punch{position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%) scale(.6);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.95),rgba(255,216,74,.6) 45%,transparent 70%);opacity:0;pointer-events:none;transition:opacity .08s,transform .25s}
+.tp-punch.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.tp-tc{position:absolute;right:8px;bottom:8px;font:700 12px/1 ui-monospace,Consolas,monospace;color:#fff;background:rgba(0,0,0,.55);padding:4px 6px;border-radius:5px;font-variant-numeric:tabular-nums}
+.tp-tc:empty{display:none}
+.tp-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.tp-line{font-size:15px;color:var(--mute)}.tp-line b{color:var(--ink)}
+.tp-txt{font-size:clamp(19px,2.1vw,28px);line-height:1.3;color:var(--ink);margin-top:6px;font-weight:600}
+.tp-bar{height:12px;border-radius:9px;background:var(--panel2);border:1px solid var(--line2);overflow:hidden}
+.tp-bar i{display:block;height:100%;width:0;background:var(--ok)}
+.tp-bar.over i{background:var(--red)}
+.tp-info{font-size:13.5px;line-height:1.55;color:var(--mute)}.tp-info b{color:var(--ink)}
+.tp-ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:13.5px}
+.tp-ctl select{margin-left:6px}
+.tp-ctl button.rec{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.tp-how{margin:0}
+@media(max-width:820px){.tp-panel{grid-template-columns:minmax(0,1fr)}.tp-screen{margin:0 auto;height:min(52vh,480px)}}
 
 </style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -649,7 +675,7 @@ details.fold-sec>summary h2{margin:0}
   </div>
   <div class="ctx">
     <label class="armlab read-only">Who <select id="armSel" aria-label="Character to record"></select></label>
-    <label class="armlab" title="Line by line: one line per take. Straight through: one long take with ↓ at each new line.">Mode <select id="modeSel" aria-label="Recording mode"><option value="line">Line by line</option><option value="run">Straight through · one character</option><option value="scratch">Straight through · everyone (scratch)</option><option value="dub">Overdub at the playhead</option></select></label>
+    <label class="armlab" title="Line by line: one line per take. Straight through: one long take with ↓ at each new line.">Mode <select id="modeSel" aria-label="Recording mode"><option value="line">Line by line</option><option value="run">Straight through · one character</option><option value="scratch">Straight through · everyone (scratch)</option><option value="pic">To picture · the board's places</option><option value="dub">Overdub at the playhead</option></select></label>
     <button id="bFocus" class="read-only" title="Focus view: just the line (V)">⛶ Focus</button>
   </div>
   <div class="transport">
@@ -1226,7 +1252,7 @@ function seek(t){S.playhead=Math.max(0,t);if(A.playing&&!A.recording){const T0=A
 function lineFits(l,tr,mode){if(!l||l.note||!tr)return false;if(mode==='scratch'||tr.role==='scratch')return true;return l.speakers.includes(tr.name)}
 function findLine(from,dir,tr,mode){const ls=scenes()[S.scene].lines;for(let i=from;i>=0&&i<ls.length;i+=dir)if(lineFits(ls[i],tr,mode))return i;return null}
 function recTrackFor(mode){const s=sc();return mode==='scratch'?s.tracks.find(t=>t.role==='scratch'):s.tracks.find(t=>t.armed)}
-function curMode(){return['run','scratch','dub'].includes(prefs.mode)?prefs.mode:'line'}
+function curMode(){return['run','scratch','dub','pic'].includes(prefs.mode)?prefs.mode:'line'}
 const isScr=(s,c)=>{const tr=s.tracks.find(x=>x.id===c.trackId);return!!tr&&tr.role==='scratch'};
 function scriptPos(s,a,skip){let p=0;for(const c of s.clips){if(c===skip||c.muted||c.cue==null||isScr(s,c))continue;const cb=c.cueEnd!=null?c.cueEnd:c.cue;if(cb<a)p=Math.max(p,c.start+c.out-c.in+GAPV())}return p}
 function placeInScript(s,clip){
@@ -1253,6 +1279,7 @@ async function startRec(){
   if(A.recording||A.saving)return;
   const mode=curMode(),tr=recTrackFor(mode);
   if(!tr){toast(mode==='scratch'?'This scene has no Scratch track.':'Pick who you\'re recording at the top first.');return}
+  if(mode==='pic')return tpGo(true);
   if(!A.stream&&!await connectMic())return;
   if(A.playing)stopPlay();
   stopTake();
@@ -1279,7 +1306,7 @@ function stepRec(d){
 async function stopRec(){
   if(!A.recording)return;if(A.recMode==='punch')return stopPunch();A.recording=false;A.saving=true;const vfUsed=VF.used&&!VF.moved;vfStop();
   const R_story=S.story,R_si=S.scene,R_s=sc();
-  const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm;
+  const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm,picRec=!!(TP.run&&TP.run.rec);
   try{
   await capStop();A.capture=null;stopSources();A.playing=false;
   const data=capJoin(),sr=A.ctx.sampleRate;
@@ -1309,7 +1336,8 @@ async function stopRec(){
     let pj_=0;for(const c of parts){c.at=(c.at||Date.now())+(pj_++);const from0=c.in,d=sliceTake(data,sr,c.in,c.out),nid=uid();addTake(nid,d,sr);c.local=!!(await saveTake(nid,d,sr));c.takeId=nid;c._o=from0;c.out=d.length/sr;c.in=Math.min(onsetOf(d,sr),Math.max(0,c.out-0.3))}
     T.delete(id);
   }else{
-    const clip={...base,id:uid(),start,in:scriptPlace?Math.min(onset,Math.max(0,dur-0.3)):inPt,out:dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
+    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
+    if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec)clip.toPic=true;
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
   }
@@ -1338,7 +1366,7 @@ async function stopRec(){
   if(prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
-function againRec(){if(!A.recording||A.recCue==null||A.ctx.currentTime<A.recT0)return;if(A.recMode==='punch')return toast('Recording a pick-up. Press R to stop.',2500);markAt(A.recCue);if(A.recMode==='line'||A.recMode==='dub')toast('Take '+rollNo()+' rolling.',1500);else toast('Say it again. The booth keeps your last read.',2500)}
+function againRec(){if(!A.recording||A.recCue==null||A.ctx.currentTime<A.recT0)return;if(TP.run)return toast('Recording to picture: press R to stop, then R again for another take.',3000);if(A.recMode==='punch')return toast('Recording a pick-up. Press R to stop.',2500);markAt(A.recCue);if(A.recMode==='line'||A.recMode==='dub')toast('Take '+rollNo()+' rolling.',1500);else toast('Say it again. The booth keeps your last read.',2500)}
 function rollNo(){const i=A.recCue;if(i==null)return 1;const md=A.recMode==='dub'?'line':A.recMode;return sc().clips.filter(c=>c.trackId===A.recTrack&&!c.imported&&c.cue===i&&(c.mode||'line')===md).length+(A.marks||[]).filter(m=>m.i===i).length}
 
 /* ---------- timeline drawing ---------- */
@@ -1401,7 +1429,7 @@ function tick(){
   if(A.playing&&A.ctx){
     const p=curPos();
     if(A.recording){S.playhead=Math.max(A.recPos,p);const cd=A.recT0-A.ctx.currentTime;const tc=$('#tc');if(cd>0){tc.textContent=String(Math.ceil(cd));tc.classList.add('count')}else{tc.textContent=fmt(S.playhead);tc.classList.remove('count')}}
-    else{S.playhead=p;$('#tc').textContent=fmt(p);if(p>sceneEnd()+0.25){stopPlay();S.playhead=sceneEnd();if(SP.on&&!SP.busy){SP.busy=true;setTimeout(async()=>{try{if(SP.on)await storyNext()}finally{SP.busy=false}},1200)}}}
+    else{S.playhead=p;$('#tc').textContent=fmt(p);if(p>sceneEnd()+0.25&&!TP.run){stopPlay();S.playhead=sceneEnd();if(SP.on&&!SP.busy){SP.busy=true;setTimeout(async()=>{try{if(SP.on)await storyNext()}finally{SP.busy=false}},1200)}}}
     const x=S.playhead*S.pps-lanes.scrollLeft,W=lanes.clientWidth;
     if(x>W-40){lanes.scrollLeft=S.playhead*S.pps-W*0.25;bgDirty=true}
     if(S.playhead*S.pps>parseFloat($('#spacer').style.width)-200)layout();
@@ -1489,7 +1517,7 @@ function chips(i){
 function renderLines(){
   const p=scenes()[S.scene],armed=(sc().tracks.find(t=>t.armed)||{}).name,f=$('#follow').checked;
   $('#lines').innerHTML=p.lines.map((l,i)=>{const who=l.sfx?'SOUND':l.note?'NOTE':l.speakers.join(' & ');const col=l.speakers.length?lineColor(l.speakers[0]):'var(--mute)';const dim=f&&armed&&!l.speakers.includes(armed);return'<div class="ln'+(i===S.cue?' on':'')+(A.recording&&i===A.recCue?' rec':A.recording&&A.marks&&A.marks.some(m=>m.i===i)?' readin':'')+(dim?' dim':'')+(l.sfx?' sfx':'')+'" data-i="'+i+'" role="listitem"><span class="n">'+(i+1)+'</span><span class="who" style="color:'+col+'">'+esc(who)+(l.inferred?'<span class="tag" title="The story doesn\'t name the speaker here. Check it.">check speaker</span>':'')+(isPickup(S.scene,i)?'<span class="tag pk" title="Flagged for a retake">⚑ retake</span>':'')+'</span><span class="t">'+fmtText(l.text)+chips(i)+'</span></div>'}).join('')||'<p class="hint">This scene has no lines.</p>';
-  renderNow();
+  renderNow();if(typeof tpRender==='function')tpRender(false);
 }
 function fitNow(){
   const n=$('#now'),t=n&&n.querySelector('.tp-cur .txt');if(!t||!document.body.classList.contains('read'))return;
@@ -1828,10 +1856,11 @@ function lightState(){
   const now=performance.now(),on=!!A.stream;
   if(A.recording&&A.ctx){
     const cd=A.recT0-A.ctx.currentTime,who=esc(A.recName||''),ln=A.recCue,md=A.recMode||'line',nl=A.marks?new Set(A.marks.map(m=>m.i)).size:0;
-    const what=md==='run'?'Run · '+who:md==='scratch'?'Scratch read':md==='dub'?'Overdub · '+who:who;
+    const what=md==='run'?'Run · '+who:md==='scratch'?'Scratch read':md==='dub'?(TP.run&&TP.run.rec?'To picture · ':'Overdub · ')+who:who;
     const nextB=(md==='run'||md==='scratch'?'<button data-l="nextline">Next line <kbd>↓</kbd></button>':'');const againB=(md==='line'||md==='dub')?'<button data-l="again" title="Read the line again without stopping. Every take is kept.">↺ Another take <kbd>Enter</kbd></button>':'<button data-l="again" title="Flubbed it? Read the line again without stopping.">↺ Again <kbd>⌫</kbd></button>';const tries=A.marks&&ln!=null?A.marks.filter(m=>m.i===ln).length:0;
     if(md==='punch'){if(cd>0)return{cls:'count',l1:'Pick-up: listen… <span class="lbig">'+Math.ceil(cd)+'</span>',l2:'Come in when the light turns red, right where it stops. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Listen · Voice Magic',icon:'count'};return{cls:'rec',l1:'RECORDING&nbsp; Pick-up · '+who+(ln!=null?' · line '+(ln+1):'')+'<span class="ltime" id="lTime"></span>',l2:'Read on to the end of the line, then press R.',acts:'<button data-l="stop" class="stopbtn">■ Stop <kbd>R</kbd></button>',meter:1,title:'● REC pick-up · Voice Magic',icon:'rec',timer:1}}
     if(cd>0&&A.playIn!=null){const pl=scenes()[S.scene].lines[A.playIn];return{cls:'count',l1:'Listen: line '+(A.playIn+1)+' · '+esc(pl?pl.speakers.join(' & '):'')+' <span class="lbig">'+Math.ceil(cd)+'</span>',l2:'Then you: '+who+(ln!=null?' · line '+(ln+1):'')+'. Start when the light turns red. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Listen · Voice Magic',icon:'count'}}
+    if(cd>0&&TP.run&&TP.run.rec){const n=Math.ceil(Math.max(0,TP.run.Ts-A.ctx.currentTime));return{cls:'count',l1:'Watch the picture… <span class="lbig">'+n+'</span>',l2:(prefs.tpBeeps!==false?'Three beeps, then read ':'Read ')+who+(ln!=null?' · line '+(ln+1):'')+(prefs.tpBeeps!==false?' where the fourth would be. ':' when the streamer reaches the edge. ')+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Watch the picture · Voice Magic',icon:'count'}}
     if(cd>0)return{cls:'count',l1:'Get ready… <span class="lbig">'+Math.ceil(cd)+'</span>',l2:(md==='run'?'Running '+who+' from line '+(ln+1):md==='scratch'?'Scratch read from line '+(ln+1):'Recording '+who+(ln!=null?' · line '+(ln+1):''))+'. It starts at zero. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Get ready · Voice Magic',icon:'count'};
     return{cls:'rec',l1:'RECORDING&nbsp; '+what+(ln!=null?' · line '+(ln+1):'')+((md==='run'||md==='scratch')&&nl>1?' · '+nl+' lines so far':'')+((md==='line'||md==='dub')&&ln!=null?' · take '+rollNo():(tries>1?' · try '+tries:''))+'<span class="ltime" id="lTime"></span>',l2:(ln!=null?lineBit(ln,170):'No line picked: reading freely.')+' <span style="opacity:.8">· '+(md==='run'||md==='scratch'?(VF.rec?'<b>following your voice</b> · ↓ moves it yourself · ':'↓ next line · '):'')+((md==='line'||md==='dub')?'Slipped? Press Enter and read it again. The booth keeps rolling.':'flubbed it? Backspace and read it again')+'</span>',acts:againB+nextB+'<button data-l="stop" class="stopbtn">■ Stop <kbd>R</kbd></button>',meter:1,title:'● REC '+(A.recName||'')+' · Voice Magic',icon:'rec',timer:1};
   }
@@ -1847,6 +1876,7 @@ function lightState(){
   else if(nc==null){next='No more '+(mode==='scratch'?'':esc(tr.name)+' ')+'lines from here in this scene. Click any line to pick it.';how='';recLab='● Record'}
   else if(mode==='run'){next='Run <b>'+esc(tr.name)+'</b> from <b>line '+(nc+1)+'</b> '+lineBit(nc,70);how=vfOn()?'Press R and read straight through. The booth follows your voice and moves to the next '+esc(tr.name)+' line as you finish each one. ↓ moves it yourself. R stops.':'Press R and read straight through. Press ↓ as you start each new '+esc(tr.name)+' line, so the booth knows which line is which. R stops.';recLab='● Run from line '+(nc+1)}
   else if(mode==='scratch'){next='Scratch read from <b>line '+(nc+1)+'</b>: every character, onto the Scratch track. '+lineBit(nc,60);how=vfOn()?'Press R and read the whole scene. The booth follows your voice from line to line. ↓ moves it yourself. R stops.':'Press R and read the whole scene. Press ↓ at each new line. R stops.';recLab='● Scratch read from line '+(nc+1)}
+  else if(mode==='pic'){const pl=tpPlace(nc);next='To picture: <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> '+lineBit(nc,60);how=pl?'Its place: '+fmt(pl.start)+' to '+fmt(pl.end)+'. Press R: the picture rolls, the beeps count three, you read on the fourth.':'The board has no place for this line, so it records at the playhead.';recLab='● Line '+(nc+1)+' to picture'}
   else if(mode==='dub'){next='Overdub <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> at '+fmt(S.playhead)+' on the timeline. '+lineBit(nc,60);how='The other tracks play while you record, and the take lands at the playhead. For timing work in Mix.';recLab='● Overdub line '+(nc+1)}
   else{next='Next: <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> '+lineBit(nc,80);how='One line at a time: press R, read the line, press R.';recLab='● Record line '+(nc+1)}
   if(tr&&nc!=null&&(mode==='line'||mode==='run')){const pj=prevSpoken(nc,tr.name);if(pj!=null&&prefs.playIn!==false&&!lineAudio(S.scene,pj))how='Line '+(pj+1)+' isn\'t recorded yet, so nothing plays before yours. '+how}
@@ -3629,6 +3659,120 @@ function pictureInit(){
 }
 
 /* ====================================================================
+   v24: record to picture. The board gives each line a place on the
+   picture. Pick a line and press R: the picture rolls a few seconds
+   before the place, three beeps count you in, a streamer crosses the
+   frame, and you read on the fourth beat, watching the picture. The
+   take lands where you spoke it. The board never retimes itself.
+   ==================================================================== */
+const TP={places:null,key:'',sig:'',file:null,ver:0,run:null,raf:0,scanAt:0,noAccess:false,shown:''};
+const TP_TAIL=1.0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const tpOn=()=>curMode()==='pic';
+function tpPlace(i){if(!TP.places||i==null)return null;return TP.places.find(p=>p.line===i+1)||null}
+async function tpScan(force,ask){
+  const def=S.story&&storyDef(S.story);if(!def||!def.titleId){TP.places=null;TP.key='';return}
+  const k=S.story+':'+S.scene;if(!force&&TP.key===k&&performance.now()-TP.scanAt<4000)return;TP.scanAt=performance.now();
+  let h=null;try{h=window.__LVM_TITLES||await titlesDir(!!ask)}catch(e){}
+  if(!h){TP.noAccess=true;if(TP.key!==k){TP.places=null;TP.sig=''}TP.key=k;tpRender(true);return}
+  TP.noAccess=false;let best=null;
+  for(const path of [def.titleId+'/board','board-tests/'+def.titleId]){let d=h;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
+    for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}
+    if(best)break}
+  if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;tpRender(true);return}
+  try{const f=await best.fh.getFile(),sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig)return;
+    const o=JSON.parse(await f.text());TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
+    TP.places=Array.isArray(o.place)?o.place.filter(p=>p&&(+p.scene||1)===S.scene+1&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({line:+p.line,start:+p.start,end:Math.max(+p.start,+p.end)})):null;
+    if(TP.places&&!TP.places.length)TP.places=null}catch(e){TP.places=null;TP.key=k}
+  tpRender(true);
+}
+/* the picture: the same file the Mix page plays */
+async function tpLoadPic(){const v=$('#tpVideo');if(!v)return;try{await picLoad()}catch(e){}
+  const p=picOf();if(p&&PIC.url&&!p.missing){if(v.dataset.u!==PIC.url){v.src=PIC.url;v.dataset.u=PIC.url;v.load()}}else if(v.dataset.u){v.removeAttribute('src');v.dataset.u='';v.load()}}
+function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res();return}const to=setTimeout(res,1200);v.onseeked=()=>{clearTimeout(to);v.onseeked=null;res()};try{v.currentTime=Math.max(0,Math.min((v.duration||1e9)-0.02,t))}catch(e){clearTimeout(to);res()}})}
+function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
+  o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
+async function tpGo(rec){
+  if(A.recording||A.saving)return;
+  const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
+  if(rec){if(!A.stream&&!await connectMic())return}else await ensureCtx();
+  if(A.playing)stopPlay();stopTake();
+  const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
+  await tpScan(false);await tpLoadPic();
+  const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:null,pre=clamp(+prefs.tpPre||3,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.5);
+  if(hasV)await tpSeek(v,playStart-off);
+  stopSources();A.playIn=null;
+  const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
+  schedule(playStart,Tplay,rec?tr.id:null);
+  if(prefs.tpBeeps!==false)for(const k of [3,2,1])if(s0-k>=playStart-0.01)tpBeep(Ts-k);
+  TP.run={rec,line:cue,s0,s1,playStart,Tplay,Ts,Tend:s1!=null?Tplay+(s1-playStart):null,off,hasV,placed:!!pl};
+  A.t0=Tplay;A.pos0=playStart;A.playing=true;S.cue=cue;
+  if(rec){A.recMode='dub';A.recCue=cue;A.marks=[{i:cue,at:Tcap}];A.recName=tr.name;A.recTrack=tr.id;A.recPos=capAt;A.recT0=Tcap;A.capture='take';L.msg=null;L.lastAct=performance.now();
+    capStart(Tcap);A.recording=true;VF.used=false;VF.moved=false}
+  if(hasV)setTimeout(()=>{if(TP.run&&TP.run.Tplay===Tplay)v.play().catch(()=>{})},Math.max(0,(Tplay-A.ctx.currentTime)*1000));
+  ui();renderLines();tpStick(true);tpLoop();
+}
+function tpStick(show){const bx=$('#tpPanel');if(!bx||bx.hidden)return;const tb=$('#topbox'),h=tb?tb.getBoundingClientRect().height:0,fit=innerHeight>=820;bx.classList.toggle('stick',fit);bx.style.top=fit?Math.round(h+8)+'px':'';
+  if(show){const r=bx.getBoundingClientRect();if(r.top<h||r.top>innerHeight*0.5)scrollBy({top:r.top-h-12,behavior:'smooth'})}}
+function tpLoop(){cancelAnimationFrame(TP.raf);
+  const step=()=>{const R=TP.run;if(!R)return;const live=R.rec?(A.recording||A.saving):A.playing;if(!live){tpEnd();return}
+    const t=A.ctx.currentTime,pos=R.playStart+(t-R.Tplay),v=$('#tpVideo');
+    if(R.hasV&&v&&!v.paused&&!A.saving){const want=pos-R.off;if(want>=0&&Math.abs(v.currentTime-want)>0.1)v.currentTime=want}
+    const to=R.Ts-t,st=$('#tpStreamer');if(st){if(to>0&&to<=2){st.style.display='block';st.style.left=((1-to/2)*100)+'%'}else st.style.display='none'}
+    const pu=$('#tpPunch');if(pu)pu.classList.toggle('on',to<=0&&to>-0.3);
+    const fill=$('#tpFill'),bar=$('#tpBar');if(fill&&R.s1!=null){const f=clamp((pos-R.s0)/Math.max(0.05,R.s1-R.s0),0,1);fill.style.width=(f*100)+'%';bar.classList.toggle('over',pos>R.s1)}
+    const tc=$('#tpTc');if(tc)tc.textContent=fmt(Math.max(0,pos-R.off));
+    if(R.Tend!=null&&t>R.Tend+TP_TAIL&&prefs.tpAuto!==false&&!A.saving){if(R.rec){if(A.recording){stopRec();}}else{stopPlay();tpEnd();return}}
+    TP.raf=requestAnimationFrame(step)};
+  TP.raf=requestAnimationFrame(step)}
+function tpEnd(){cancelAnimationFrame(TP.raf);const R=TP.run;TP.run=null;const v=$('#tpVideo');if(v&&!v.paused)v.pause();
+  const st=$('#tpStreamer');if(st)st.style.display='none';const pu=$('#tpPunch');if(pu)pu.classList.remove('on');const bar=$('#tpBar');if(bar)bar.classList.remove('over');
+  TP.shown='';tpRender(true)}
+/* the panel */
+function tpRender(force){
+  const box=$('#tpPanel');if(!box)return;const on=tpOn()&&!!S.story&&!!st();box.hidden=!on;if(!on)return;
+  if(TP.run&&!force)return;
+  const tr=recTrackFor('pic'),cue=tr?findLine(Math.max(0,S.cue),1,tr,'pic'):null,pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0;
+  const sig=[S.story,S.scene,cue,pl&&pl.start,pl&&pl.end,TP.sig,TP.noAccess,pic&&pic.name,pic&&pic.missing,off,tr&&tr.id,!!PIC.board].join('|');
+  if(!force&&sig===TP.shown)return;TP.shown=sig;
+  const ln=cue!=null?scenes()[S.scene].lines[cue]:null;
+  $('#tpLine').innerHTML=ln?'<b>Line '+(cue+1)+'</b> · '+esc(ln.speakers.join(' & '))+'<div class="tp-txt">'+esc(ln.text.replace(/\[[^\]]*\]\s*/g,''))+'</div>':(tr?'No '+esc(tr.name)+' lines from here.':'Pick who you\'re recording at the top.');
+  let info='';
+  if(cue==null)info='';
+  else if(pl)info='Its place on the picture: <b>'+fmt(pl.start)+'</b> to <b>'+fmt(pl.end)+'</b> ('+(pl.end-pl.start).toFixed(1)+' s). The bar fills as the place runs; it turns red if you run past it.';
+  else if(TP.noAccess)info='Voice Magic needs the 20 Titles folder to see the board\'s places. <button class="linkish" id="tpFind">Find the board</button>';
+  else if(!TP.file)info='No board for this short yet, so the line records at the playhead ('+fmt(S.playhead)+'), like an overdub.';
+  else info='The board (v'+TP.ver+') has no place for this line yet, so it records at the playhead ('+fmt(S.playhead)+'). Place it on the board\'s timeline in Board Room Magic.';
+  if(TP.file)info+='<div class="hint">Places from '+esc(TP.file)+'.</div>';
+  $('#tpInfo').innerHTML=info;
+  const none=$('#tpNone');
+  if(!pic||pic.missing){none.hidden=false;none.innerHTML=(pic&&pic.missing?'Can\'t find this scene\'s picture.':'No picture on this scene yet.')+(PIC.board&&!PIC.board.noAccess?'<br><button class="linkish" id="tpAnim">Use the board\'s animatic</button>':'<br>Load one on the Mix page.')}else none.hidden=true;
+  const a=$('#tpAnim');if(a)a.onclick=async()=>{await useBoardAnim();await tpLoadPic();tpRender(true)};
+  const fd=$('#tpFind');if(fd)fd.onclick=()=>tpScan(true,true);
+  $('#tpFill').style.width='0%';{const tc=$('#tpTc');if(tc)tc.textContent=pl?fmt(pl.start):''}tpStick(false);
+  const v=$('#tpVideo');if(v&&v.src&&pl)tpSeek(v,pl.start);
+}
+function tpInit(){
+  const stand=$('section.page[data-page="record"] .stand');if(!stand)return;
+  const box=document.createElement('div');box.id='tpPanel';box.className='tp-panel';box.hidden=true;box.setAttribute('aria-label','Record to picture');
+  box.innerHTML='<div class="tp-screen"><video id="tpVideo" playsinline muted preload="auto"></video><div class="tp-none" id="tpNone" hidden></div><div class="tp-streamer" id="tpStreamer"></div><div class="tp-punch" id="tpPunch"></div><span class="tp-tc" id="tpTc"></span></div>'+
+    '<div class="tp-side"><div class="tp-line" id="tpLine"></div><div class="tp-bar" id="tpBar" title="The line\'s place on the picture"><i id="tpFill"></i></div><div class="tp-info" id="tpInfo"></div>'+
+    '<div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
+    '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop a second after the place</label></div>'+
+    '<p class="hint tp-how">Headphones on. The picture rolls before the place, the beeps count three, and the streamer crosses the frame: read where the fourth beep would be. Every take lands where you spoke it and the earlier take of the line steps aside.</p></div>';
+  stand.prepend(box);
+  $('#tpPre').value=String(clamp(+prefs.tpPre||3,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
+  $('#tpBeeps').checked=prefs.tpBeeps!==false;$('#tpBeeps').onchange=e=>{prefs.tpBeeps=e.target.checked;savePrefs()};
+  $('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
+  $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
+  $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
+  $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});
+  setInterval(()=>{if(tpOn()&&curPage()==='record'&&!TP.run&&!document.hidden){tpScan(false);tpRender(false)}},1500);
+  addEventListener('resize',()=>tpStick(false));
+  if(tpOn())setTimeout(()=>{tpScan(true);tpLoadPic()},800);
+}
+
+/* ====================================================================
    v24: what the agents need to see and hear.
    1. Voice notes pinned to a moment on the Mix page (N).
    2. The shot list, found from the picture, with a frame per shot.
@@ -4117,7 +4261,7 @@ async function lzWriteRead(si,now){
   S.story=sid;for(const s of DATA.stories)initStory(s.id);S.story=sid;
   await openScene(saved&&saved.story===sid?Math.min(saved.scene||0,scenes().length-1):0);
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
-  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();extrasInit();keysInit();deliverInit();lazarusInit();
+  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();tpInit();extrasInit();keysInit();deliverInit();lazarusInit();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
