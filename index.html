@@ -3026,6 +3026,18 @@ async function writePlan(si,force){
     await fsWrite(path,txt);const g=await fsReadFile(path);MX.known[path]=g.lastModified;if(si===S.scene){MX.savedAt=Date.now();MX.planTxt()}return true}
   catch(e){fsFail(e);return false}finally{FS.busy--}
 }
+async function pullProposal(si){
+  si=si==null?S.scene:si;const path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
+  let d;try{d=FS.dir;for(const p of dirp.split('/'))d=await d.getDirectoryHandle(p)}catch(e){return false}
+  let best=null;for await(const [name,h] of d.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}
+  if(!best)return false;const key=dirp+'/'+best.name;if(MX.known[key]!=null&&best.f.lastModified<=MX.known[key])return false;MX.known[key]=best.f.lastModified;
+  if(MX.known[key+'#seen']==null&&MX.known['#boot'+si]==null){/* first look this session: only take it if it's newer than the scene's mix */}
+  let o;try{o=JSON.parse(await best.f.text())}catch(e){toast(best.name+' isn\'t valid JSON, so the booth left the mix alone.',8000);return false}
+  const m=mixOf(sceneOf(si));if(m.fromFile===best.name+'@'+best.f.lastModified)return false;
+  if(best.f.lastModified<=(m.updatedAt||0)&&m.fromFile)return false;
+  try{const r=applyPlan(o,si,o.updatedBy||best.name.replace(/^.*\.from-/,'').replace(/\.json$/i,''));m.fromFile=best.name+'@'+best.f.lastModified;toast('New sound plan from '+(o.updatedBy||'GPT')+' ('+best.name+'): '+r.cues+' sound'+(r.cues===1?'':'s')+'. Undo puts it back.',8000);await writePlan(si,true);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
+  catch(e){toast('Couldn\'t use '+best.name+': '+(e.message||e),8000);return false}
+}
 async function pullPlan(si,f){
   si=si==null?S.scene:si;const path=planPath(si);
   if(!f){try{f=await fsReadFile(path)}catch(e){return false}}
@@ -3038,7 +3050,7 @@ async function pullPlan(si,f){
   try{const r=applyPlan(o,si);toast('Mix plan updated'+(o.updatedBy&&o.updatedBy!=='booth'?' by '+o.updatedBy:'')+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+'. Undo puts it back.',7000);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use the mix plan file: '+(e.message||e),8000);return false}
 }
-MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story)return;this.pullBusy=true;try{const got=await pullPlan();if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
+MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story)return;this.pullBusy=true;try{const got=(await pullProposal())||(await pullPlan());if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
 async function writeMissingPlans(){if(FS.state!=='ok')return;const s=st();for(let si=0;si<s.scenes.length;si++){if(si===S.scene)continue;const path=planPath(si);let f=null;try{f=await fsReadFile(path)}catch(e){}if(!f&&(s.scenes[si].clips.length||(s.scenes[si].mix&&s.scenes[si].mix.cues.length)))await writePlan(si,true)}}
 
 /* ---------- files for Claude and GPT ---------- */
@@ -3060,6 +3072,7 @@ This folder is the booth's recordings folder. The booth (index.html in Chrome) r
 | <titleId>/takes/ | One WAV per take, the moment it's recorded. | read only |
 | <titleId>/exports/ | Stems for ElevenLabs and Sound & Music, and listening copies. | read only |
 | <titleId>/mix/scene-NN.mix.json | The mix plan for scene NN. | read and edit |
+| <titleId>/mix/scene-NN.from-gpt-vN.json | A new mix plan from GPT, in the same format. GPT can't edit files in place, so it adds a new one each time; the booth takes the newest. | add |
 | <titleId>/mix/files/ | Music or sound files the mix uses that aren't in the library. | add files |
 | <titleId>/mixes/ | Finished mixes: stereo WAV, a stem per lane, a mix sheet. | read only |
 | <titleId>/casting/casting.json | The casting board: every role's brief, candidates, scores, notes and who's cast. | read only |
@@ -3298,20 +3311,24 @@ function xsParse(name,text){
   const fm=text.match(/^---\n([\s\S]*?)\n---\n?/);if(fm){for(const l of fm[1].split('\n')){const m=l.match(/^\s*([A-Za-z]+)\s*:\s*(.*)$/);if(m)meta[m[1].toLowerCase()]=m[2].trim()}text=text.slice(fm[0].length)}
   const base=name.replace(/\.(md|txt)$/i,'');const id=slug(meta.id||base);if(!id)return null;
   const title=meta.title||base.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
-  return{id:'x-'+id,title,titleId:id,script:text.trim()+'\n',group:meta.group||meta.kind||'Shorts',note:meta.note||'',order:isFinite(+meta.order)&&meta.order!==''?+meta.order:999,file:'scripts/'+name,ext:1};
+  return{id:'x-'+id,title,titleId:id,script:text.trim()+'\n',group:meta.group||meta.kind||'Shorts',note:meta.note||'',status:(meta.status||'').toLowerCase(),voice:meta.voice||'',order:isFinite(+meta.order)&&meta.order!==''?+meta.order:999,file:'scripts/'+name,ext:1};
 }
 function xsAdd(def){const i=DATA.stories.findIndex(s=>s.id===def.id);if(i>=0)DATA.stories[i]=def;else{const b=DATA.stories.findIndex(s=>s.id==='blank');if(b>=0)DATA.stories.splice(b,0,def);else DATA.stories.push(def)}}
 async function xsBoot(){const r=await idbGet('meta','xstories');if(r&&Array.isArray(r.defs)){XS.defs=r.defs;XS.at=r.at||0;for(const d of r.defs)xsAdd(d)}}
 async function xsScan(quiet){
   if(FS.state!=='ok'||XS.busy)return;XS.busy=true;const found=[];
   try{let dir;try{dir=await FS.dir.getDirectoryHandle('scripts')}catch(e){dir=null}
-    if(dir)for await(const [name,h] of dir.entries()){if(h.kind!=='file'||!/\.(md|txt)$/i.test(name)||/^(readme|_)/i.test(name))continue;try{const d=xsParse(name,await(await h.getFile()).text());if(d&&d.script.trim())found.push(d)}catch(e){}}
+    if(dir)for await(const [name,h] of dir.entries()){if(h.kind!=='file'||!/\.(md|txt)$/i.test(name)||/^(readme|_)/i.test(name))continue;try{const d=xsParse(name,await(await h.getFile()).text());if(d&&d.script.trim()&&!(d.status==='done'&&!(S.stories[d.id]&&S.stories[d.id].scenes.some(x=>x.clips.length))))found.push(d)}catch(e){}}
     found.sort((a,b)=>a.order-b.order||a.title.localeCompare(b.title));for(const d of found){const i=DATA.stories.findIndex(x=>x.id===d.id);if(i>=0)DATA.stories.splice(i,1)}
     const was=new Map(XS.defs.map(d=>[d.id,d])),added=[],changed=[];
     for(const d of found){const o=was.get(d.id);if(!o)added.push(d.title);else if(o.script!==d.script||o.title!==d.title)changed.push(d);xsAdd(d)}
     // a script edited in the folder replaces the booth's copy only while nothing is recorded for it
     for(const d of changed){const s=S.stories[d.id];if(!s)continue;const rec=s.scenes.some(x=>x.clips.length);if(!rec&&s.script!==d.script){s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1))}}
-    for(const d of found)if(!S.stories[d.id])initStory(d.id);
+    for(const d of found){if(!S.stories[d.id])initStory(d.id);
+      // voice: MACHINE POET = Lucy Guff; OTHER = Name  (fills an empty cast only)
+      if(d.voice){const st_=S.stories[d.id];for(const part of d.voice.split(';')){const m=part.match(/^\s*(.+?)\s*=\s*(.+?)\s*$/);if(!m)continue;const ch=m[1].toUpperCase();const prev=S.story;S.story=d.id;const c=castOf(ch);if(!c.voiceName){const tv=troupeFind(m[2]);c.voiceName=tv?tv.name:m[2];c.voiceId=(tv&&tv.id)||'';c.convert=!(tv&&tv.live)}S.story=prev}}}
+    // a script marked done leaves the picker unless it has recordings
+    for(const d of XS.defs)if(!found.some(f=>f.id===d.id)&&!(S.stories[d.id]&&S.stories[d.id].scenes.some(x=>x.clips.length))){const i=DATA.stories.findIndex(x=>x.id===d.id);if(i>=0)DATA.stories.splice(i,1)}
     XS.defs=found.concat(XS.defs.filter(d=>!found.some(f=>f.id===d.id)&&S.stories[d.id]&&S.stories[d.id].scenes.some(x=>x.clips.length)));XS.at=Date.now();
     await idbPut('meta','xstories',{at:XS.at,defs:XS.defs});
     if(S.story&&!storyDef(S.story))await openStory(DATA.stories[0].id);
@@ -3322,7 +3339,7 @@ async function xsScan(quiet){
 }
 function storyOptions(){
   const groups=[];const add=(g,s)=>{let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,list:[]});x.list.push(s)};
-  for(const s of DATA.stories)add(s.ext?(s.group||'Shorts'):s.id==='blank'?'Other':'Stories',s);
+  for(const s of DATA.stories)add(s.ext?(s.status==='working'?(s.group||'Shorts')+' · in the works':(s.group||'Shorts')):s.id==='blank'?'Other':'Stories',s);
   groups.sort((a,b)=>(a.g==='Other')-(b.g==='Other'));
   return groups.map(x=>'<optgroup label="'+esc(x.g)+'">'+x.list.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===S.story?' selected':'')+'>'+esc(s.title)+(s.note?' · Note '+esc(s.note):'')+'</option>').join('')+'</optgroup>').join('');
 }
