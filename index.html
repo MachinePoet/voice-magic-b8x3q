@@ -500,6 +500,33 @@ details.fold-sec>summary h2{margin:0}
 .cb-stars button.on{color:var(--gold)}
 .cb-add{display:flex;gap:8px}.cb-add input{flex:1;min-width:0}
 
+/* ---------- the picture on the Mix page ---------- */
+.mx-pic{display:grid;grid-template-columns:auto minmax(260px,1fr);gap:28px 36px;align-items:start}
+.mx-pic.drop{outline:2px dashed var(--blue);outline-offset:-8px}
+.mx-screen{position:relative;background:#050505;border-radius:var(--r);overflow:hidden;display:flex;align-items:center;justify-content:center;height:min(56vh,620px);aspect-ratio:9/16;max-width:100%}
+.mx-pic.has .mx-screen{aspect-ratio:auto;min-width:200px}
+.mx-screen video{display:block;height:100%;width:100%;object-fit:contain;background:#050505}
+.mx-pic:not(.has) .mx-screen video{display:none}
+.mx-noscreen{color:#6c6c6c;font-size:13px;letter-spacing:.05em;text-transform:uppercase;font-weight:700}
+.mx-pic.has .mx-noscreen{display:none}
+.mx-pic:not(.has) .mx-screen{height:220px}
+.mx-picinfo h2{margin:0 0 4px;overflow-wrap:anywhere}
+.mx-picinfo .hint{line-height:1.5}
+.mx-field{display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--mute);font-weight:600;margin:22px 0 8px;max-width:280px}
+.mx-picinfo label.cb{display:flex;gap:9px;align-items:center;margin-top:20px;font-size:14px}
+.mx-blk.pic{background:color-mix(in srgb,var(--ink) 10%,var(--panel));border-color:color-mix(in srgb,var(--ink) 35%,transparent);cursor:grab}
+.mx-grid>div>.panel+.panel{margin-top:var(--gap)}
+@media(max-width:760px){.mx-pic{grid-template-columns:minmax(0,1fr)}.mx-screen{height:min(62vh,560px);margin:0 auto}}
+/* big monitors: the picture stands in its own column and stays in view while you work the timeline */
+@media(min-width:1700px){
+  body[data-page=mix] main{max-width:none}
+  .mx-grid>div:has(.mx-pic.has){display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gap);align-items:start}
+  .mx-grid>div:has(.mx-pic.has)>.panel{grid-column:2;margin-top:0!important}
+  .mx-grid>div:has(.mx-pic.has)>.mx-pic{grid-column:1;grid-row:1 / span 5;position:sticky;top:calc(var(--hh,140px) + 20px);grid-template-columns:minmax(0,1fr);max-width:min(36vw,760px)}
+  .mx-grid>div:has(.mx-pic.has) .mx-screen{height:min(56vh,820px)}
+  .mx-grid{grid-template-columns:minmax(0,1fr) 380px}
+}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171a">
@@ -2700,9 +2727,9 @@ async function exportMix(){
   try{
     const conv=$('#mxConv').checked,miss=await prepareMix(conv,si);
     if(miss.length&&!await ask('Some sounds are missing',miss.length+' sound'+(miss.length>1?'s':'')+' won\'t be in the mix: '+miss.slice(0,6).join(', ')+(miss.length>6?'…':'')+'. Allow or choose the Sounds folder in Settings to bring them in.','Mix without them')){return}
-    const sr=48000,lead=0.5,tail=1.5,end=mixEnd(si),n=Math.ceil((end+lead+tail)*sr);
+    const pic=picOf(si),sr=48000,lead=pic?-(pic.offset||0):0.5,end=mixEnd(si),tail=pic?0:1.5,n=pic?Math.ceil(pic.dur*sr):Math.ceil((end+lead+tail)*sr);
     const oc=new OfflineAudioContext({numberOfChannels:8,length:n,sampleRate:sr});
-    const g=buildMix(oc,{from:-lead,when:0,until:end+tail,conv},si),mg=oc.createChannelMerger(8);
+    const g=buildMix(oc,{from:-lead,when:0,until:-lead+n/sr,conv},si),mg=oc.createChannelMerger(8);
     ['dlg','fx','amb','mus'].forEach((k,i)=>{const sp=oc.createChannelSplitter(2);g.bus[k].connect(sp);sp.connect(mg,0,i*2);sp.connect(mg,1,i*2+1)});
     oc.destination.channelCount=8;oc.destination.channelCountMode='explicit';oc.destination.channelInterpretation='discrete';mg.connect(oc.destination);
     const r=await oc.startRendering(),ch=k=>r.getChannelData(k);
@@ -2720,9 +2747,9 @@ async function exportMix(){
   finally{btn.disabled=false;btn.textContent='Export the mix'}
 }
 function mixSheet(x){
-  const{def,P,si,m,items,files,lead,n,sr,rms,pk,limS,conv,miss}=x,L=[];
+  const{def,P,si,m,items,files,lead,n,sr,rms,pk,limS,conv,miss}=x,L=[],pic=picOf(si);
   L.push('# '+def.title+': '+P.title+' mix','','Exported '+today()+' '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' from the Lazarus Voice Magic.','');
-  L.push('## Files','');for(const f of files)L.push('- '+f.name);L.push('','Mix and stems: stereo, 48 kHz, 24-bit WAV, '+fmtLen(n/sr)+' long, every file starting at 0:00 with '+lead+' s of lead-in, so they line up. Stems are the same levels as the mix, before the limiter.','');
+  L.push('## Files','');for(const f of files)L.push('- '+f.name);L.push('','Mix and stems: stereo, 48 kHz, 24-bit WAV, '+fmtLen(n/sr)+' long. '+(pic?'They line up with the picture '+pic.name+': 0:00 is its first frame, and they run exactly as long as it does.':'Every file starts at 0:00 with '+lead+' s of lead-in, so they line up.')+' Stems are the same levels as the mix, before the limiter.','');
   L.push('## Levels','','- Dialogue: '+(m.level?'every line levelled to an even volume, then 4 dB of make-up':'as recorded')+'; '+(conv?'converted voices where a take has one':'the author\'s own reads')+'.','- Music ducks '+m.duck.mus+' dB and ambience '+m.duck.amb+' dB under speech.','- Mix: '+rms.toFixed(1)+' dBFS RMS while sound plays, peak '+(20*Math.log10(pk+1e-9)).toFixed(1)+' dBFS, ceiling −1 dB'+(limS>0.05?'; the limiter worked for '+limS.toFixed(1)+' s.':'; the limiter barely touched it.'),'');
   if(miss.length)L.push('Missing from this mix: '+miss.join(', ')+'.','');
   L.push('## Cues','','| Time | Lane | Sound | Anchored to | Gain | Fades | Length |','|---|---|---|---|---|---|---|');
@@ -2739,6 +2766,7 @@ function planObj(si){
   const lines=P.lines.map((l,i)=>{const it=items.find(x=>x.line===i+1);const o={line:i+1};if(l.sfx)o.sfx=true;if(l.note)o.note=true;if(l.speakers&&l.speakers.length)o.who=l.speakers.join(' & ');o.text=l.text;o.start=it?r3(it.start):null;o.end=it?r3(it.end):null;return o});
   return{format:'lazarus-booth-mix/1',help:'Read BOOTH-GUIDE.md in the folder root. Change cues and settings, then save. The booth picks it up within seconds.',
     story:def.title,storyId:S.story,titleId:def.titleId,scene:si+1,sceneTitle:P.title,updatedAt:new Date(m.updatedAt||Date.now()).toISOString(),updatedBy:m.by||'booth',
+    picture:m.picture&&m.picture.dur?{name:m.picture.name,file:m.picture.path||null,startsAt:m.picture.offset||0,duration:r3(m.picture.dur)}:null,
     voice:m.translated?{translated:new Date(m.translated.at).toISOString(),voices:m.translated.voices||[]}:null,
     settings:{levelDialogue:!!m.level,duckMusicDb:m.duck.mus,duckAmbienceDb:m.duck.amb},
     lines,
@@ -3381,6 +3409,88 @@ function translateInit(){
   $('#nav').addEventListener('click',()=>setTimeout(trRender,0));trRender();
 }
 
+/* ====================================================================
+   v23: the picture. The cut plays on the Mix page in sync with the
+   mix, so the sound is laid to the video. One picture per scene.
+   ==================================================================== */
+const PIC={url:null,key:null,busy:false};
+function picOf(si){const m=mixOf(sceneOf(si==null?S.scene:si)),p=m.picture;return p&&p.dur?p:null}
+const picKey=()=>'mixpic:'+S.story+':'+S.scene;
+function picEl(){return $('#mxVideo')}
+async function picLoad(){
+  const p=picOf(),v=picEl();if(!v)return;const key=picKey()+(p?'|'+(p.path||p.name):'');if(PIC.key===key&&v.src)return;
+  if(PIC.url){URL.revokeObjectURL(PIC.url);PIC.url=null}v.removeAttribute('src');v.load();PIC.key=key;
+  if(!p){picRender();return}
+  let blob=null;try{if(p.path&&FS.state==='ok')blob=await fsReadFile(storyDef(S.story).titleId+'/'+p.path);else{const r=await idbGet('meta',picKey());if(r&&r.blob)blob=r.blob}}catch(e){}
+  if(!blob){p.missing=true;picRender();return}delete p.missing;
+  PIC.url=URL.createObjectURL(blob);v.src=PIC.url;v.muted=!p.sound;v.load();picRender();
+}
+async function picAdd(file){
+  if(!file)return;if(!/^video\//.test(file.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name))return toast('That isn\'t a video file.');
+  const probe=document.createElement('video');probe.preload='metadata';const u=URL.createObjectURL(file);probe.src=u;
+  const dur=await new Promise(res=>{probe.onloadedmetadata=()=>res(probe.duration);probe.onerror=()=>res(0);setTimeout(()=>res(0),15000)});URL.revokeObjectURL(u);
+  if(!dur||!isFinite(dur))return toast('Chrome can\'t play that video. An MP4 (H.264) works best.',7000);
+  MX.push();const m=mixOf(),old=m.picture;let path=null;
+  if(FS.state==='ok'){const nm=slug(file.name.replace(/\.[^.]+$/,''))||'picture',ext=(file.name.match(/\.[a-z0-9]+$/i)||['.mp4'])[0].toLowerCase();path='mix/picture/'+nm+ext;
+    try{FS.busy++;toast('Copying the picture into the folder…',4000);await fsWrite(storyDef(S.story).titleId+'/'+path,file)}catch(e){fsFail(e);path=null}finally{FS.busy--}}
+  if(!path)await idbPut('meta',picKey(),{name:file.name,blob:file});
+  m.picture={name:file.name,path,offset:old?old.offset||0:0,dur:r3(dur),sound:false,at:Date.now()};PIC.key=null;
+  MX.dirty();await picLoad();MX.renderTl();toast('The picture is on the Mix page: '+file.name+', '+fmtLen(dur)+'. The mix now exports at exactly its length.',7000);
+}
+function picRender(){
+  const box=$('#mxPic');if(!box)return;const p=picOf(),m=mixOf();
+  box.classList.toggle('has',!!p&&!p.missing);
+  $('#mxPicInfo').innerHTML=p?
+    '<h2>'+esc(p.name)+'</h2><p class="hint">'+fmtLen(p.dur)+(p.missing?' · <b class="lbad">Can\'t find the file. Load it again.</b>':'')+'</p>'+
+    '<label class="mx-field">Picture starts at, seconds on the timeline<input type="number" id="mxPicOff" step="0.04" value="'+(p.offset||0)+'"></label>'+
+    '<p class="hint">Or drag the Picture block on the timeline. The exported mix starts on the picture\'s first frame and runs exactly as long.</p>'+
+    '<label class="cb"><input type="checkbox" id="mxPicSnd"'+(p.sound?' checked':'')+'> Hear the picture\'s own sound</label><p class="hint" style="margin-top:4px">For reference only; it never goes into the mix.</p>'+
+    '<div class="row" style="margin-top:18px"><button id="mxPicLoad">Load a different cut…</button><button id="mxPicDrop">Remove the picture</button></div>'
+   :'<h2>Picture</h2><p class="lede" style="margin:0 0 18px">Load the cut and the mix plays against it, frame for frame, so every sound lands on the picture. A review copy from the Editor is perfect.</p><div class="row"><button id="mxPicLoad" class="primary">Load the cut…</button></div><p class="hint" style="margin-top:12px">Or drop a video file here.</p>';
+  $('#mxPicLoad').onclick=()=>$('#mxPicFile').click();
+  const d=$('#mxPicDrop');if(d)d.onclick=async()=>{if(!await ask('Remove the picture?','The video file stays where it is. The mix goes back to its own length.','Remove'))return;MX.push();delete m.picture;await idbDel('meta',picKey());PIC.key=null;MX.dirty();await picLoad();MX.renderTl()};
+  const o=$('#mxPicOff');if(o)o.onchange=e=>{MX.push();p.offset=r3(+e.target.value||0);MX.dirty();MX.renderTl();picSeek(MX.pos)};
+  const sn=$('#mxPicSnd');if(sn)sn.onchange=e=>{p.sound=e.target.checked;picEl().muted=!p.sound;markDirty()};
+}
+function picSeek(t){const p=picOf(),v=picEl();if(!p||!v||!v.src||v.readyState<1)return;const x=t-(p.offset||0);try{v.currentTime=Math.max(0,Math.min(p.dur-0.01,x))}catch(e){}}
+function picSync(){
+  const p=picOf(),v=picEl();if(!p||!v||!v.src)return;
+  if(!MX.on){if(!v.paused)v.pause();return}
+  const x=MX.pos-(p.offset||0);
+  if(x<0||x>=p.dur){if(!v.paused)v.pause();if(x<0&&v.currentTime>0.05)v.currentTime=0;return}
+  if(v.paused){v.currentTime=x;v.play().catch(()=>{})}
+  else if(Math.abs(v.currentTime-x)>0.12)v.currentTime=x;
+}
+function pictureInit(){
+  const grid=$('#pMix .mx-grid>div');if(!grid)return;
+  const sec=document.createElement('section');sec.className='panel mx-pic';sec.id='mxPic';sec.setAttribute('aria-label','Picture');
+  sec.innerHTML='<div class="mx-screen"><video id="mxVideo" playsinline preload="auto" muted></video><span class="mx-noscreen" aria-hidden="true">No picture yet</span></div><div class="mx-picinfo" id="mxPicInfo"></div><input type="file" id="mxPicFile" accept="video/*" hidden>';
+  grid.prepend(sec);
+  $('#mxPicFile').onchange=e=>{const f=e.target.files[0];e.target.value='';picAdd(f)};
+  sec.addEventListener('dragover',e=>{if([...e.dataTransfer.items].some(i=>i.kind==='file')){e.preventDefault();sec.classList.add('drop')}});
+  sec.addEventListener('dragleave',e=>{if(!sec.contains(e.relatedTarget))sec.classList.remove('drop')});
+  sec.addEventListener('drop',e=>{sec.classList.remove('drop');const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f){e.preventDefault();picAdd(f)}});
+  // a Picture lane above the dialogue
+  const heads=$('#mxHeads'),dl=heads.children[1],ph=document.createElement('div');ph.innerHTML='Picture<span id="mxPicN"></span>';heads.insertBefore(ph,dl);
+  const lane=document.createElement('div');lane.className='mx-lane';lane.dataset.lane='pic';lane.setAttribute('aria-label','Picture lane');const dlg=$('#mxInner .mx-lane[data-lane="dlg"]');dlg.before(lane);
+  lane.addEventListener('pointerdown',e=>{const b=e.target.closest('.mx-blk[data-pic]');if(!b)return;e.preventDefault();e.stopPropagation();const p=picOf();if(!p)return;
+    const x0=e.clientX,o0=p.offset||0,pps=MX.pps();let moved=false;b.setPointerCapture(e.pointerId);MX.dragging=true;
+    const mv=ev=>{const dx=ev.clientX-x0;if(!moved&&Math.abs(dx)<3)return;if(!moved){moved=true;MX.push()}let o=o0+dx/pps;if(!ev.altKey){for(const s of [0,...dlgItems().map(i=>i.start)])if(Math.abs((s-o)*pps)<8){o=s;break}}p.offset=r3(o);b.style.left=(o*pps)+'px';const f=$('#mxPicOff');if(f)f.value=p.offset;picSeek(MX.pos)};
+    const up=()=>{b.removeEventListener('pointermove',mv);b.removeEventListener('pointerup',up);b.removeEventListener('pointercancel',up);MX.dragging=false;if(moved)MX.dirty();MX.renderTl()};
+    b.addEventListener('pointermove',mv);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up)},true);
+  // hooks into the mixer
+  const _rt=MX.renderTl;MX.renderTl=function(){_rt.call(this);const p=picOf(),pps=this.pps(),ln=$('#mxInner .mx-lane[data-lane="pic"]');if(!ln)return;
+    ln.innerHTML=p?'<div class="mx-blk pic" data-pic="1" style="left:'+((p.offset||0)*pps)+'px;width:'+Math.max(10,p.dur*pps)+'px;--c:var(--ink)" title="'+esc(p.name)+' · drag to line it up">'+esc(p.name)+'<small>'+fmtLen(p.dur)+(p.offset?' · starts '+fmt(p.offset):'')+'</small></div>':'';
+    const n=$('#mxPicN');if(n)n.textContent=p?fmtLen(p.dur):'Load the cut above'};
+  const _me=mixEnd;mixEnd=function(si){let e=_me(si);const p=picOf(si);if(p)e=Math.max(e,(p.offset||0)+p.dur);return e};
+  const _ph=MX.ph;MX.ph=function(){_ph.call(this);picSync();if(!this.on)picSeek(this.pos)};
+  const _st=MX.stop;MX.stop=function(){_st.call(this);const v=picEl();if(v&&!v.paused)v.pause();picSeek(this.pos)};
+  const _op=MX.open;MX.open=function(){_op.call(this);picLoad().then(()=>{this.renderTl();picSeek(this.pos)})};
+  const _os=MX.onScene;MX.onScene=function(){PIC.key=null;_os.call(this)};
+  picEl().addEventListener('loadedmetadata',()=>picSeek(MX.pos));
+  picRender();
+}
+
 /* ---------- boot ---------- */
 (async()=>{
   const ok=await idbOpen();if(ok)await xsBoot();
@@ -3393,7 +3503,7 @@ function translateInit(){
   S.story=sid;for(const s of DATA.stories)initStory(s.id);S.story=sid;
   await openScene(saved&&saved.story===sid?Math.min(saved.scene||0,scenes().length-1):0);
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
-  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();
+  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
