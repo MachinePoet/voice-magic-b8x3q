@@ -221,7 +221,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 .tl-bar .hint{font-size:12.5px}
 .tl-bar button{min-height:32px;padding:0 10px;font-size:13px}
 .tl-sc{overflow-x:auto;overflow-y:hidden;position:relative}
-.tl-in{position:relative;height:178px;cursor:text}
+.tl-in{position:relative;height:208px;cursor:text}
 .tl-ruler{position:absolute;left:0;right:0;top:0;height:22px;border-bottom:1px solid var(--line);font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .tl-ruler i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding-left:4px;font-style:normal;line-height:22px}
 .tl-shots{position:absolute;left:0;right:0;top:28px;height:40px}
@@ -231,8 +231,18 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 .tb.flag{border-style:dashed;border-color:var(--warn)}
 .tb .ed-l{position:absolute;left:-2px;top:0;bottom:0;width:10px;cursor:ew-resize}
 .tb .ed-l:hover,.tb .ed-l.drag{background:color-mix(in srgb,var(--gold) 55%,transparent)}
-.tl-wave{position:absolute;left:0;top:76px;height:54px;display:block}
-.tl-words{position:absolute;left:0;right:0;top:132px;height:42px}
+.tl-wave{position:absolute;left:0;top:106px;height:54px;display:block}
+.tl-words{position:absolute;left:0;right:0;top:162px;height:42px}
+.tl-lines{position:absolute;left:0;right:0;top:74px;height:28px}
+.ln{position:absolute;top:0;height:26px;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--start) 60%,var(--line2));background:color-mix(in srgb,var(--start) 13%,var(--panel));font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:5px;padding:0 9px;white-space:nowrap;overflow:hidden;cursor:grab;user-select:none;touch-action:none}
+.ln .tx{font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.ln.est{border-style:dashed}
+.ln.miss{border-color:var(--end);background:color-mix(in srgb,var(--end) 12%,var(--panel))}
+.ln.drag{cursor:grabbing;box-shadow:0 0 0 2px var(--gold)}
+.ln.on{box-shadow:0 0 0 2px var(--gold)}
+.ln .eh{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize}.ln .eh.l{left:-1px}.ln .eh.r{right:-1px}
+.ln .eh:hover{background:color-mix(in srgb,var(--gold) 55%,transparent)}
+.ln-rd{position:absolute;top:24px;height:3px;border-radius:2px;background:var(--end);pointer-events:none;opacity:.8}
 .w{position:absolute;top:4px;font-size:12px;white-space:nowrap;color:var(--ink);padding:1px 3px;border-radius:5px;cursor:pointer;user-select:none;line-height:1.3}
 .w:hover{background:var(--panel2)}
 .w.est{color:var(--est);font-style:italic}
@@ -361,8 +371,8 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
       <div class="insp" id="insp"></div>
       <div class="ed" id="ed"><canvas id="edCv"></canvas><div class="empty" id="edEmpty" hidden></div><span class="ed-tip" id="edTip">Drag a frame to move it, a corner to size it. 1 and 2 pick the start or end frame.</span></div>
       <div class="tl" id="tl">
-        <div class="tl-bar"><b>Timeline</b><span class="hint" id="tlHint">Drag a shot's left edge: it snaps to a word. Alt places it freely.</span><span class="grow"></span><button id="tlOut" title="Zoom out">−</button><button id="tlFit" title="Fit the scene">Fit</button><button id="tlIn" title="Zoom in">+</button></div>
-        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-shots" id="tlShots"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-words" id="tlWords"></div><div class="tl-head" id="tlHead"></div></div></div>
+        <div class="tl-bar"><b>Timeline</b><span class="hint" id="tlHint">Drag a shot's left edge to a word, or a green line to where it belongs on the picture. Alt places either freely.</span><span class="grow"></span><button id="tlOut" title="Zoom out">−</button><button id="tlFit" title="Fit the scene">Fit</button><button id="tlIn" title="Zoom in">+</button></div>
+        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-shots" id="tlShots"></div><div class="tl-lines" id="tlLines"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-words" id="tlWords"></div><div class="tl-head" id="tlHead"></div></div></div>
       </div>
     </div>
     <div class="bd-side">
@@ -582,11 +592,23 @@ async function loadTiming(quiet){
   TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
   TM.words.sort((a,b)=>a.at-b.at);
   TM.end=r3(Math.max(t,buf?buf.duration:0)+1.5);
+  // the read as it was spoken (or estimated), kept beside the plan
+  TM.read={src,words:TM.words.map(w=>({...w}))};
+  // picture leads: the board places each line on the picture (its slot). Shots sit at fixed picture times, so a read never
+  // moves them. A line with no read fills its slot by estimate; a real read stays where it was spoken, and a miss is flagged.
+  const PL_=BD.doc&&Array.isArray(BD.doc.place)&&BD.doc.place.some(p=>(p.scene||1)===si+1)?BD.doc.place.filter(p=>(p.scene||1)===si+1):null;TM.picture=!!PL_;
+  if(PL_){let e=0;for(const L of out){const p=PL_.find(x=>x.line===L.line);if(!p)continue;L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
+      if(L.est||src==='none'){const os=L.start,len=(L.end-L.start)||1,k=(L.slot.end-L.slot.start)/len;L.start=L.slot.start;L.end=L.slot.end;
+        for(const w of L.words){w.at=r3(L.slot.start+(w.at-os)*k);w.end=r3(L.slot.start+((w.end!=null?w.end:w.at)-os)*k)}}
+      else if(!L.sfx&&!L.note){L.off=r3(L.start-L.slot.start);L.over=r3(L.end-L.slot.end);e=Math.max(e,L.end)}}
+    TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
+    TM.words.sort((a,b)=>a.at-b.at);TM.end=r3(Math.max(e,buf?buf.duration:0)+1.5)}
   readChip();
 }
 function readChip(){
   const c=$('#readChip');if(!SH.def){c.hidden=true;return}c.hidden=false;
   const wEst=TM.words.some(w=>w.est);
+  if(TM.picture){c.className='chip ok';c.textContent='Picture leads'+(TM.src==='none'?' · no read yet':TM.src==='booth'?' · read from Voice Magic':' · read: '+TM.readName.split('/').pop());c.title='The lines sit where the board places them on the picture. A new read never moves the shots. Drag a green line to move its place; a read that misses its place turns the line red.';return}
   if(TM.src==='none'){c.className='chip warn est';c.textContent='No read yet: timing estimated';c.title='Record the short in Voice Magic, or pick a read in Settings. Shots stay on their words when the read arrives.'}
   else{c.className='chip'+(TM.est||wEst?' est':' ok');c.textContent=(TM.src==='booth'?'Read from Voice Magic':'Read: '+TM.readName.split('/').pop())+(TM.est?' · some lines estimated':wEst?' · words estimated':'');c.title=wEst?'Word timing comes from Voice Magic (Find word timing on the Mix page) or from Settings here.':''}
 }
@@ -660,6 +682,7 @@ const shotName=s=>s.autoName===false&&s.name?s.name:moveName(s);
 
 /* time: every shot starts on its word; it ends where the next starts */
 function cueTime(c){
+  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:false};
   const L=lineOf(c&&c.line);if(!L)return{t:0,miss:true};
   let base=L.start,miss=false;if(c.word){const w=L.words[c.word-1];if(w)base=w.at;else miss=true}
   return{t:Math.max(0,base+(c.offset||0)),miss};
@@ -672,32 +695,42 @@ function timed(si){
 function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push('its word is gone from the line');
   const held=s.start&&s.end&&sameFrame(s.start,s.end);if(held&&!s.hold)f.push(x.len>1?'holds still for '+fmtLen(x.len):'doesn\'t move');
   if(x.len<0.4&&x.len>=0)f.push('shorter than half a second');return f}
+/* picture leads: the lines' places on the picture, frozen from the timing as it stands */
+function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start))})));return true}
+const placesHere=()=>BD.doc&&Array.isArray(BD.doc.place)?BD.doc.place.filter(p=>(p.scene||1)===SH.si+1):[];
+function placeOf(n){return placesHere().find(p=>p.line===n)}
 function anchorAt(t,free){
-  const ws=TM.words;if(!ws.length){const L=TM.lines.find(l=>!l.sfx&&!l.note);return{line:L?L.line:1,word:null,offset:r3(t-(L?L.start:0))}}
+  const ws=TM.words;
+  if(TM.picture){let best=null;for(const w of ws)if(!best||Math.abs(w.at-t)<Math.abs(best.at-t))best=w;
+    const tt=!free&&best&&Math.abs(best.at-t)<0.35?best.at:Math.round(t*24)/24;let w=null;for(const x of ws)if(x.at<=tt+0.0005)w=x;
+    return{t:r3(Math.max(0,tt)),line:w?w.line:(TM.lines[0]||{line:1}).line,word:w?w.idx:1,offset:0}}if(!ws.length){const L=TM.lines.find(l=>!l.sfx&&!l.note);return{line:L?L.line:1,word:null,offset:r3(t-(L?L.start:0))}}
   if(!free){let best=ws[0];for(const w of ws)if(Math.abs(w.at-t)<Math.abs(best.at-t))best=w;return{line:best.line,word:best.idx,offset:0}}
   let w=ws[0];for(const x of ws)if(x.at<=t+0.0005)w=x;return{line:w.line,word:w.idx,offset:r3(t-w.at)};
 }
-const cueLabel=c=>{const L=lineOf(c.line);if(!L)return'line '+c.line;const w=c.word&&L.words[c.word-1];return'line '+c.line+(w?', "'+w.word.replace(/[^\w']/g,'')+'"':'')+(c.offset?(c.offset>0?' +':' ')+c.offset.toFixed(2)+' s':'')};
+const cueLabel=c=>{if(c&&c.t!=null){let w=null;for(const x of TM.words)if(x.at<=+c.t+0.0005)w=x;const on=w&&Math.abs(w.at-c.t)<0.02;return fmt(+c.t)+(w?(on?' on "':' after "')+w.word.replace(/[^\w']/g,'')+'"':'')}const L=lineOf(c.line);if(!L)return'line '+c.line;const w=c.word&&L.words[c.word-1];return'line '+c.line+(w?', "'+w.word.replace(/[^\w']/g,'')+'"':'')+(c.offset?(c.offset>0?' +':' ')+c.offset.toFixed(2)+' s':'')};
 
 /* the first board: one shot per spoken line, on the newest painting, a gentle push in */
 async function seedShots(){
   const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
   if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
   const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
-  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
+  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:TM.picture?{t:r3(L.start),line:L.line,word:1,offset:0}:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
 }
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
 function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
 function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
-function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
-function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
+const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
+function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
+function undo(){if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
+function redo(){if(!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
+function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.25)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.25)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
 function fileObj(){
   const d=JSON.parse(snap());
   for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}
   d.shots.sort((a,b)=>(a.scene||1)-(b.scene||1)||(a.at||0)-(b.at||0));
-  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),estimated:l.est||undefined}));
+  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined}));
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
@@ -733,7 +766,7 @@ function splitAt(t){
   const cue=anchorAt(t,false),ct=cueTime(cue).t;if(ct<=x.at+0.05||ct>=x.end-0.05)return toast('Pick a word inside the shot to split it there.');
   const k=(ct-x.at)/Math.max(0.01,x.len),e=EASE[s.ease||'smooth'](k),mid=s.start&&s.end?lerpFrame(s.start,s.end,e):null;
   change(()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();n.cue=cue;n.note='';if(mid){n.start={x:r3(mid.x),y:r3(mid.y),w:r3(mid.w),h:r3(mid.h)};s.end={...n.start}}const i=BD.doc.shots.indexOf(s);BD.doc.shots.splice(i+1,0,n)});
-  const T2=timed();BD.sel=T2.findIndex(y=>y.s.cue===cue);if(BD.sel<0)BD.sel=0;renderAll(true);toast('Split on "'+(lineOf(cue.line).words[cue.word-1]||{}).word+'".',1800);
+  const T2=timed();BD.sel=T2.findIndex(y=>y.s.cue===cue);if(BD.sel<0)BD.sel=0;renderAll(true);toast('Split at '+cueLabel(cue)+'.',1800);
 }
 function mergeNext(){const T=timed(),x=T[BD.sel],y=T[BD.sel+1];if(!x||!y)return toast('No shot after this one to merge.');
   change(()=>{if(x.s.painting===y.s.painting&&y.s.end)x.s.end={...y.s.end};BD.doc.shots.splice(BD.doc.shots.indexOf(y.s),1)});toast('Merged shots '+x.n+' and '+y.n+'.',1800)}
@@ -758,7 +791,7 @@ This folder holds the board for one short: every shot, where the camera starts a
 - **painting**: a path inside the short's folder in 20 Titles. A path through a zip reads as \`folder/file.zip/inner/name.png\`.
 - **start**, **end**: the camera's frame at the start and end of the shot, in the painting's own pixels: x, y (top left), w, h. Always 9:16. The output is 1080 by 1920 at 24 frames a second.
 - **ease**: smooth (eases in and out), out (hard start, soft landing), in (soft start, hard landing), linear (even).
-- **cue**: where the shot starts. line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
+- **cue**: where the shot starts. On a board where picture leads, t (seconds on the picture). Otherwise line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
 - **at**, **length**, **move**, **cueText**, **flags**: written by the app so you can read the board at a glance. They are ignored when the file is read back: cue decides the timing.
 - **hold**: true when a still frame is on purpose.
 - **plate** (optional): the painting's clean plate, drawn behind the layers instead of the painting.
@@ -767,7 +800,9 @@ This folder holds the board for one short: every shot, where the camera starts a
 
 **status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
-**lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
+**place** is where each line is meant to sit on the picture: [{scene, line, start, end}] in seconds. Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
+
+**lines** lists the lines: place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
 
 ## The camera
 
@@ -1129,8 +1164,22 @@ const TL={pps:80,fit:true,drag:null,
       const ln0=!firstOf.has(w.line);firstOf.add(w.line);
       h+='<span class="w'+(est?' est':'')+(row?' alt':'')+(cueSet.has(w.line+':'+w.idx)?' cue':'')+(ln0&&!row?' ln0':'')+'" data-ln="'+w.line+'" data-t="'+w.at+'" style="left:'+x+'px" title="Line '+w.line+', word '+w.idx+' · '+fmt(w.at)+(est?' (estimated)':'')+'">'+esc(w.word)+'</span>'}
     $('#tlWords').innerHTML=h;
-    this.wave();this.renderShots();tick();
+    this.wave();this.renderShots();this.renderLines();tick();
   },
+  renderLines(){const pps=this.pps,el=$('#tlLines');if(!el)return;let h='';
+    for(const L of TM.lines){if(L.sfx||L.note)continue;const sl=L.slot||{start:L.start,end:L.end},miss=lineMiss(L),x=sl.start*pps,w=Math.max(14,(sl.end-sl.start)*pps-2);
+      h+='<div class="ln'+(L.slot?'':' est')+(miss?' miss':'')+(this.ldrag&&this.ldrag.line===L.line?' drag':'')+'" data-ln="'+L.line+'" style="left:'+x+'px;width:'+w+'px" title="Line '+L.line+(L.who?' · '+esc(L.who):'')+': '+esc(L.text)+' · its place '+fmt(sl.start)+' to '+fmt(sl.end)+(miss?' · '+esc(miss):'')+'\nDrag to move its place on the picture; drag an edge to give it more or less time. Shots stay where they are."><span class="eh l"></span>'+L.line+'<span class="tx">'+esc(L.text)+'</span><span class="eh r"></span></div>';
+      if(L.slot&&L.off!=null&&miss)h+='<div class="ln-rd" style="left:'+(L.start*pps)+'px;width:'+Math.max(3,(L.end-L.start)*pps)+'px" title="Where the read is"></div>'}
+    el.innerHTML=h},
+  moveLine(D,t){const d=t-D.t0,len=D.e0-D.s0,min=0.3;let s=D.s0,e=D.e0;
+    if(D.edge==='l')s=clamp(D.s0+d,0,D.e0-min);else if(D.edge==='r')e=Math.max(D.s0+min,D.e0+d);else{s=Math.max(0,D.s0+d);e=s+len}
+    const f=v=>r3(D.free?v:Math.round(v*24)/24);D.s=D.edge==='r'?D.s0:f(s);D.e=D.edge==='l'?D.e0:D.edge==='r'?f(e):r3(D.s+len);
+    const b=$('#tlLines .ln[data-ln="'+D.line+'"]');if(b){b.style.left=(D.s*this.pps)+'px';b.style.width=Math.max(14,(D.e-D.s)*this.pps-2)+'px'}
+    $('#tlHint').textContent='Line '+D.line+': '+fmt(D.s)+' to '+fmt(D.e)+' ('+fmtLen(D.e-D.s)+')'+(D.free?'':' · snaps to frames, Alt places it freely')},
+  async dropLine(D){if(D.s==null||(D.s===D.s0&&D.e===D.e0))return;const sc=SH.si+1;
+    change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line};all.push(p)}p.start=D.s;p.end=D.e},true);
+    await loadTiming();renderAll();toast('Line '+D.line+' now has '+fmt(D.s)+' to '+fmt(D.e)+' on the picture. The shots stayed put.',2400)},
+
   wave(){const cv=$('#tlWave'),W=Math.min(32000,Math.ceil(TM.end*this.pps)),H=54,d=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*d);cv.height=Math.round(H*d);const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
     // the lines as soft bands, then the read's waveform
     g.fillStyle=css('--panel2');for(const L of TM.lines){if(L.sfx||L.note)continue;g.fillRect(L.start*this.pps,4,(L.end-L.start)*this.pps,H-8)}
@@ -1144,15 +1193,20 @@ const TL={pps:80,fit:true,drag:null,
   init(){
     const inn=$('#tlIn2');
     inn.addEventListener('pointerdown',e=>{
+      const ln=e.target.closest('.ln');
+      if(ln){const n=+ln.dataset.ln,L=lineOf(n);if(!L)return;const sl=L.slot||{start:L.start,end:L.end},eh=e.target.closest('.eh');inn.setPointerCapture(e.pointerId);
+        this.ldrag={line:n,edge:eh?(eh.classList.contains('l')?'l':'r'):null,t0:this.tAt(e),s0:sl.start,e0:sl.end,s:null,e:null,moved:false};ln.classList.add('drag');e.preventDefault();return}
       const ed=e.target.closest('.ed-l');
       if(ed){const i=+ed.dataset.i,x=timed()[i];ed.classList.add('drag');inn.setPointerCapture(e.pointerId);this.drag={i,s:x.s,el:ed};e.preventDefault();return}
       const tb=e.target.closest('.tb');if(tb){selectShot(+tb.dataset.i);return}
       const w=e.target.closest('.w');if(w){PL.seek(+w.dataset.t);return}
       PL.scrub=true;inn.setPointerCapture(e.pointerId);PL.seek(this.tAt(e));this.scrubbing=true});
     inn.addEventListener('pointermove',e=>{
+      if(this.ldrag){const D=this.ldrag,t=this.tAt(e);if(!D.moved&&Math.abs(t-D.t0)*this.pps<3)return;D.moved=true;D.free=e.altKey;this.moveLine(D,t);return}
       if(this.drag){const t=this.tAt(e),c=anchorAt(t,e.altKey),ct=cueTime(c).t;let sn=$('#tlSnap');if(!sn){sn=document.createElement('div');sn.id='tlSnap';sn.className='tl-snap';inn.appendChild(sn)}sn.style.left=(ct*this.pps)+'px';this.drag.cue=c;$('#tlHint').textContent='Starts on '+cueLabel(c)+' at '+fmt(ct)+(e.altKey?'':' (Alt places it freely)');return}
       if(this.scrubbing){PL.t=this.tAt(e);const T=timed(),i=T.findIndex(y=>PL.t>=y.at&&PL.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots()}ED.draw();CAM.draw();tick()}});
-    const up=e=>{if(this.drag){const D=this.drag;this.drag=null;const sn=$('#tlSnap');if(sn)sn.remove();D.el.classList.remove('drag');$('#tlHint').textContent=TLHINT;if(D.cue){setCue(D.s,D.cue);const T=timed();BD.sel=Math.max(0,T.findIndex(y=>y.s===D.s));renderAll(true)}}
+    const up=e=>{if(this.ldrag){const D=this.ldrag;this.ldrag=null;$('#tlHint').textContent=TLHINT;if(D.moved)this.dropLine(D);else{PL.seek(D.s0);this.renderLines()}return}
+      if(this.drag){const D=this.drag;this.drag=null;const sn=$('#tlSnap');if(sn)sn.remove();D.el.classList.remove('drag');$('#tlHint').textContent=TLHINT;if(D.cue){setCue(D.s,D.cue);const T=timed();BD.sel=Math.max(0,T.findIndex(y=>y.s===D.s));renderAll(true)}}
       if(this.scrubbing){this.scrubbing=false;PL.scrub=false;ED.draw()}};
     inn.addEventListener('pointerup',up);inn.addEventListener('pointercancel',up);
     $('#tlIn').onclick=()=>{this.fit=false;this.pps=clamp(this.pps*1.4,24,600);this.render()};
@@ -1161,7 +1215,7 @@ const TL={pps:80,fit:true,drag:null,
     new ResizeObserver(()=>{if(this.fit&&curPage()==='board')this.render()}).observe($('#tlSc'));
   }
 };
-const TLHINT='Drag a shot\'s left edge: it snaps to a word. Alt places it freely.';
+const TLHINT='Drag a shot\'s left edge to a word, or a green line to where it belongs on the picture. Alt places either freely.';
 function renderTlShots(){if(curPage()==='board')TL.renderShots()}
 
 /* ---------- the inspector over the painting, and the shot strip ---------- */
@@ -1362,12 +1416,13 @@ async function checkProposals(){
   PROP.cur={key,name:best.name,o,shots,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
 }
 function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
-  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:{line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
-function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);
-    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(TM.picture)for(const s of p.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
+    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};
+    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -1389,6 +1444,8 @@ async function openShort(id,scene){
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
     change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
     setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
+  // picture leads: a board that has no line places yet takes the timing it has now, and keeps it
+  if(BD.doc&&!placesHere().length&&freezePlace()){await loadTiming();if(had){touched()}}
   const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
   PROP.cur=null;showProposal();checkProposals();
   TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
@@ -1405,7 +1462,7 @@ async function poll(){
   if(document.hidden||!SH.def||PL.on)return;checkProposals();if(!F.recOk)return;
   const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
   const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
-  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.',6000)}
+  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000)}
 }
 async function boot(){
   applyTheme();switcherInit();ED.init();TL.init();

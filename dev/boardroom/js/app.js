@@ -117,12 +117,13 @@ async function checkProposals(){
   PROP.cur={key,name:best.name,o,shots,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
 }
 function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
-  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:{line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
-function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);
-    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(TM.picture)for(const s of p.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
+    if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};
+    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -144,6 +145,8 @@ async function openShort(id,scene){
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
     change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
     setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
+  // picture leads: a board that has no line places yet takes the timing it has now, and keeps it
+  if(BD.doc&&!placesHere().length&&freezePlace()){await loadTiming();if(had){touched()}}
   const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
   PROP.cur=null;showProposal();checkProposals();
   TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
@@ -160,7 +163,7 @@ async function poll(){
   if(document.hidden||!SH.def||PL.on)return;checkProposals();if(!F.recOk)return;
   const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
   const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
-  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.',6000)}
+  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000)}
 }
 async function boot(){
   applyTheme();switcherInit();ED.init();TL.init();

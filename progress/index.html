@@ -352,11 +352,23 @@ async function loadTiming(quiet){
   TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
   TM.words.sort((a,b)=>a.at-b.at);
   TM.end=r3(Math.max(t,buf?buf.duration:0)+1.5);
+  // the read as it was spoken (or estimated), kept beside the plan
+  TM.read={src,words:TM.words.map(w=>({...w}))};
+  // picture leads: the board places each line on the picture (its slot). Shots sit at fixed picture times, so a read never
+  // moves them. A line with no read fills its slot by estimate; a real read stays where it was spoken, and a miss is flagged.
+  const PL_=BD.doc&&Array.isArray(BD.doc.place)&&BD.doc.place.some(p=>(p.scene||1)===si+1)?BD.doc.place.filter(p=>(p.scene||1)===si+1):null;TM.picture=!!PL_;
+  if(PL_){let e=0;for(const L of out){const p=PL_.find(x=>x.line===L.line);if(!p)continue;L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
+      if(L.est||src==='none'){const os=L.start,len=(L.end-L.start)||1,k=(L.slot.end-L.slot.start)/len;L.start=L.slot.start;L.end=L.slot.end;
+        for(const w of L.words){w.at=r3(L.slot.start+(w.at-os)*k);w.end=r3(L.slot.start+((w.end!=null?w.end:w.at)-os)*k)}}
+      else if(!L.sfx&&!L.note){L.off=r3(L.start-L.slot.start);L.over=r3(L.end-L.slot.end);e=Math.max(e,L.end)}}
+    TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
+    TM.words.sort((a,b)=>a.at-b.at);TM.end=r3(Math.max(e,buf?buf.duration:0)+1.5)}
   readChip();
 }
 function readChip(){
   const c=$('#readChip');if(!SH.def){c.hidden=true;return}c.hidden=false;
   const wEst=TM.words.some(w=>w.est);
+  if(TM.picture){c.className='chip ok';c.textContent='Picture leads'+(TM.src==='none'?' · no read yet':TM.src==='booth'?' · read from Voice Magic':' · read: '+TM.readName.split('/').pop());c.title='The lines sit where the board places them on the picture. A new read never moves the shots. Drag a green line to move its place; a read that misses its place turns the line red.';return}
   if(TM.src==='none'){c.className='chip warn est';c.textContent='No read yet: timing estimated';c.title='Record the short in Voice Magic, or pick a read in Settings. Shots stay on their words when the read arrives.'}
   else{c.className='chip'+(TM.est||wEst?' est':' ok');c.textContent=(TM.src==='booth'?'Read from Voice Magic':'Read: '+TM.readName.split('/').pop())+(TM.est?' · some lines estimated':wEst?' · words estimated':'');c.title=wEst?'Word timing comes from Voice Magic (Find word timing on the Mix page) or from Settings here.':''}
 }

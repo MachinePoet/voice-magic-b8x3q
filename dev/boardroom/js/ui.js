@@ -105,8 +105,22 @@ const TL={pps:80,fit:true,drag:null,
       const ln0=!firstOf.has(w.line);firstOf.add(w.line);
       h+='<span class="w'+(est?' est':'')+(row?' alt':'')+(cueSet.has(w.line+':'+w.idx)?' cue':'')+(ln0&&!row?' ln0':'')+'" data-ln="'+w.line+'" data-t="'+w.at+'" style="left:'+x+'px" title="Line '+w.line+', word '+w.idx+' · '+fmt(w.at)+(est?' (estimated)':'')+'">'+esc(w.word)+'</span>'}
     $('#tlWords').innerHTML=h;
-    this.wave();this.renderShots();tick();
+    this.wave();this.renderShots();this.renderLines();tick();
   },
+  renderLines(){const pps=this.pps,el=$('#tlLines');if(!el)return;let h='';
+    for(const L of TM.lines){if(L.sfx||L.note)continue;const sl=L.slot||{start:L.start,end:L.end},miss=lineMiss(L),x=sl.start*pps,w=Math.max(14,(sl.end-sl.start)*pps-2);
+      h+='<div class="ln'+(L.slot?'':' est')+(miss?' miss':'')+(this.ldrag&&this.ldrag.line===L.line?' drag':'')+'" data-ln="'+L.line+'" style="left:'+x+'px;width:'+w+'px" title="Line '+L.line+(L.who?' · '+esc(L.who):'')+': '+esc(L.text)+' · its place '+fmt(sl.start)+' to '+fmt(sl.end)+(miss?' · '+esc(miss):'')+'\nDrag to move its place on the picture; drag an edge to give it more or less time. Shots stay where they are."><span class="eh l"></span>'+L.line+'<span class="tx">'+esc(L.text)+'</span><span class="eh r"></span></div>';
+      if(L.slot&&L.off!=null&&miss)h+='<div class="ln-rd" style="left:'+(L.start*pps)+'px;width:'+Math.max(3,(L.end-L.start)*pps)+'px" title="Where the read is"></div>'}
+    el.innerHTML=h},
+  moveLine(D,t){const d=t-D.t0,len=D.e0-D.s0,min=0.3;let s=D.s0,e=D.e0;
+    if(D.edge==='l')s=clamp(D.s0+d,0,D.e0-min);else if(D.edge==='r')e=Math.max(D.s0+min,D.e0+d);else{s=Math.max(0,D.s0+d);e=s+len}
+    const f=v=>r3(D.free?v:Math.round(v*24)/24);D.s=D.edge==='r'?D.s0:f(s);D.e=D.edge==='l'?D.e0:D.edge==='r'?f(e):r3(D.s+len);
+    const b=$('#tlLines .ln[data-ln="'+D.line+'"]');if(b){b.style.left=(D.s*this.pps)+'px';b.style.width=Math.max(14,(D.e-D.s)*this.pps-2)+'px'}
+    $('#tlHint').textContent='Line '+D.line+': '+fmt(D.s)+' to '+fmt(D.e)+' ('+fmtLen(D.e-D.s)+')'+(D.free?'':' · snaps to frames, Alt places it freely')},
+  async dropLine(D){if(D.s==null||(D.s===D.s0&&D.e===D.e0))return;const sc=SH.si+1;
+    change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line};all.push(p)}p.start=D.s;p.end=D.e},true);
+    await loadTiming();renderAll();toast('Line '+D.line+' now has '+fmt(D.s)+' to '+fmt(D.e)+' on the picture. The shots stayed put.',2400)},
+
   wave(){const cv=$('#tlWave'),W=Math.min(32000,Math.ceil(TM.end*this.pps)),H=54,d=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*d);cv.height=Math.round(H*d);const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
     // the lines as soft bands, then the read's waveform
     g.fillStyle=css('--panel2');for(const L of TM.lines){if(L.sfx||L.note)continue;g.fillRect(L.start*this.pps,4,(L.end-L.start)*this.pps,H-8)}
@@ -120,15 +134,20 @@ const TL={pps:80,fit:true,drag:null,
   init(){
     const inn=$('#tlIn2');
     inn.addEventListener('pointerdown',e=>{
+      const ln=e.target.closest('.ln');
+      if(ln){const n=+ln.dataset.ln,L=lineOf(n);if(!L)return;const sl=L.slot||{start:L.start,end:L.end},eh=e.target.closest('.eh');inn.setPointerCapture(e.pointerId);
+        this.ldrag={line:n,edge:eh?(eh.classList.contains('l')?'l':'r'):null,t0:this.tAt(e),s0:sl.start,e0:sl.end,s:null,e:null,moved:false};ln.classList.add('drag');e.preventDefault();return}
       const ed=e.target.closest('.ed-l');
       if(ed){const i=+ed.dataset.i,x=timed()[i];ed.classList.add('drag');inn.setPointerCapture(e.pointerId);this.drag={i,s:x.s,el:ed};e.preventDefault();return}
       const tb=e.target.closest('.tb');if(tb){selectShot(+tb.dataset.i);return}
       const w=e.target.closest('.w');if(w){PL.seek(+w.dataset.t);return}
       PL.scrub=true;inn.setPointerCapture(e.pointerId);PL.seek(this.tAt(e));this.scrubbing=true});
     inn.addEventListener('pointermove',e=>{
+      if(this.ldrag){const D=this.ldrag,t=this.tAt(e);if(!D.moved&&Math.abs(t-D.t0)*this.pps<3)return;D.moved=true;D.free=e.altKey;this.moveLine(D,t);return}
       if(this.drag){const t=this.tAt(e),c=anchorAt(t,e.altKey),ct=cueTime(c).t;let sn=$('#tlSnap');if(!sn){sn=document.createElement('div');sn.id='tlSnap';sn.className='tl-snap';inn.appendChild(sn)}sn.style.left=(ct*this.pps)+'px';this.drag.cue=c;$('#tlHint').textContent='Starts on '+cueLabel(c)+' at '+fmt(ct)+(e.altKey?'':' (Alt places it freely)');return}
       if(this.scrubbing){PL.t=this.tAt(e);const T=timed(),i=T.findIndex(y=>PL.t>=y.at&&PL.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots()}ED.draw();CAM.draw();tick()}});
-    const up=e=>{if(this.drag){const D=this.drag;this.drag=null;const sn=$('#tlSnap');if(sn)sn.remove();D.el.classList.remove('drag');$('#tlHint').textContent=TLHINT;if(D.cue){setCue(D.s,D.cue);const T=timed();BD.sel=Math.max(0,T.findIndex(y=>y.s===D.s));renderAll(true)}}
+    const up=e=>{if(this.ldrag){const D=this.ldrag;this.ldrag=null;$('#tlHint').textContent=TLHINT;if(D.moved)this.dropLine(D);else{PL.seek(D.s0);this.renderLines()}return}
+      if(this.drag){const D=this.drag;this.drag=null;const sn=$('#tlSnap');if(sn)sn.remove();D.el.classList.remove('drag');$('#tlHint').textContent=TLHINT;if(D.cue){setCue(D.s,D.cue);const T=timed();BD.sel=Math.max(0,T.findIndex(y=>y.s===D.s));renderAll(true)}}
       if(this.scrubbing){this.scrubbing=false;PL.scrub=false;ED.draw()}};
     inn.addEventListener('pointerup',up);inn.addEventListener('pointercancel',up);
     $('#tlIn').onclick=()=>{this.fit=false;this.pps=clamp(this.pps*1.4,24,600);this.render()};
@@ -137,7 +156,7 @@ const TL={pps:80,fit:true,drag:null,
     new ResizeObserver(()=>{if(this.fit&&curPage()==='board')this.render()}).observe($('#tlSc'));
   }
 };
-const TLHINT='Drag a shot\'s left edge: it snaps to a word. Alt places it freely.';
+const TLHINT='Drag a shot\'s left edge to a word, or a green line to where it belongs on the picture. Alt places either freely.';
 function renderTlShots(){if(curPage()==='board')TL.renderShots()}
 
 /* ---------- the inspector over the painting, and the shot strip ---------- */

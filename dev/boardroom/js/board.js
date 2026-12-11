@@ -28,6 +28,7 @@ const shotName=s=>s.autoName===false&&s.name?s.name:moveName(s);
 
 /* time: every shot starts on its word; it ends where the next starts */
 function cueTime(c){
+  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:false};
   const L=lineOf(c&&c.line);if(!L)return{t:0,miss:true};
   let base=L.start,miss=false;if(c.word){const w=L.words[c.word-1];if(w)base=w.at;else miss=true}
   return{t:Math.max(0,base+(c.offset||0)),miss};
@@ -40,32 +41,42 @@ function timed(si){
 function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push('its word is gone from the line');
   const held=s.start&&s.end&&sameFrame(s.start,s.end);if(held&&!s.hold)f.push(x.len>1?'holds still for '+fmtLen(x.len):'doesn\'t move');
   if(x.len<0.4&&x.len>=0)f.push('shorter than half a second');return f}
+/* picture leads: the lines' places on the picture, frozen from the timing as it stands */
+function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start))})));return true}
+const placesHere=()=>BD.doc&&Array.isArray(BD.doc.place)?BD.doc.place.filter(p=>(p.scene||1)===SH.si+1):[];
+function placeOf(n){return placesHere().find(p=>p.line===n)}
 function anchorAt(t,free){
-  const ws=TM.words;if(!ws.length){const L=TM.lines.find(l=>!l.sfx&&!l.note);return{line:L?L.line:1,word:null,offset:r3(t-(L?L.start:0))}}
+  const ws=TM.words;
+  if(TM.picture){let best=null;for(const w of ws)if(!best||Math.abs(w.at-t)<Math.abs(best.at-t))best=w;
+    const tt=!free&&best&&Math.abs(best.at-t)<0.35?best.at:Math.round(t*24)/24;let w=null;for(const x of ws)if(x.at<=tt+0.0005)w=x;
+    return{t:r3(Math.max(0,tt)),line:w?w.line:(TM.lines[0]||{line:1}).line,word:w?w.idx:1,offset:0}}if(!ws.length){const L=TM.lines.find(l=>!l.sfx&&!l.note);return{line:L?L.line:1,word:null,offset:r3(t-(L?L.start:0))}}
   if(!free){let best=ws[0];for(const w of ws)if(Math.abs(w.at-t)<Math.abs(best.at-t))best=w;return{line:best.line,word:best.idx,offset:0}}
   let w=ws[0];for(const x of ws)if(x.at<=t+0.0005)w=x;return{line:w.line,word:w.idx,offset:r3(t-w.at)};
 }
-const cueLabel=c=>{const L=lineOf(c.line);if(!L)return'line '+c.line;const w=c.word&&L.words[c.word-1];return'line '+c.line+(w?', "'+w.word.replace(/[^\w']/g,'')+'"':'')+(c.offset?(c.offset>0?' +':' ')+c.offset.toFixed(2)+' s':'')};
+const cueLabel=c=>{if(c&&c.t!=null){let w=null;for(const x of TM.words)if(x.at<=+c.t+0.0005)w=x;const on=w&&Math.abs(w.at-c.t)<0.02;return fmt(+c.t)+(w?(on?' on "':' after "')+w.word.replace(/[^\w']/g,'')+'"':'')}const L=lineOf(c.line);if(!L)return'line '+c.line;const w=c.word&&L.words[c.word-1];return'line '+c.line+(w?', "'+w.word.replace(/[^\w']/g,'')+'"':'')+(c.offset?(c.offset>0?' +':' ')+c.offset.toFixed(2)+' s':'')};
 
 /* the first board: one shot per spoken line, on the newest painting, a gentle push in */
 async function seedShots(){
   const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
   if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
   const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
-  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
+  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:TM.picture?{t:r3(L.start),line:L.line,word:1,offset:0}:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
 }
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
 function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
 function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
-function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
-function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
+const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
+function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
+function undo(){if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
+function redo(){if(!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
+function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.25)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.25)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
 function fileObj(){
   const d=JSON.parse(snap());
   for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}
   d.shots.sort((a,b)=>(a.scene||1)-(b.scene||1)||(a.at||0)-(b.at||0));
-  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),estimated:l.est||undefined}));
+  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined}));
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
@@ -101,7 +112,7 @@ function splitAt(t){
   const cue=anchorAt(t,false),ct=cueTime(cue).t;if(ct<=x.at+0.05||ct>=x.end-0.05)return toast('Pick a word inside the shot to split it there.');
   const k=(ct-x.at)/Math.max(0.01,x.len),e=EASE[s.ease||'smooth'](k),mid=s.start&&s.end?lerpFrame(s.start,s.end,e):null;
   change(()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();n.cue=cue;n.note='';if(mid){n.start={x:r3(mid.x),y:r3(mid.y),w:r3(mid.w),h:r3(mid.h)};s.end={...n.start}}const i=BD.doc.shots.indexOf(s);BD.doc.shots.splice(i+1,0,n)});
-  const T2=timed();BD.sel=T2.findIndex(y=>y.s.cue===cue);if(BD.sel<0)BD.sel=0;renderAll(true);toast('Split on "'+(lineOf(cue.line).words[cue.word-1]||{}).word+'".',1800);
+  const T2=timed();BD.sel=T2.findIndex(y=>y.s.cue===cue);if(BD.sel<0)BD.sel=0;renderAll(true);toast('Split at '+cueLabel(cue)+'.',1800);
 }
 function mergeNext(){const T=timed(),x=T[BD.sel],y=T[BD.sel+1];if(!x||!y)return toast('No shot after this one to merge.');
   change(()=>{if(x.s.painting===y.s.painting&&y.s.end)x.s.end={...y.s.end};BD.doc.shots.splice(BD.doc.shots.indexOf(y.s),1)});toast('Merged shots '+x.n+' and '+y.n+'.',1800)}
@@ -126,7 +137,7 @@ This folder holds the board for one short: every shot, where the camera starts a
 - **painting**: a path inside the short's folder in 20 Titles. A path through a zip reads as \`folder/file.zip/inner/name.png\`.
 - **start**, **end**: the camera's frame at the start and end of the shot, in the painting's own pixels: x, y (top left), w, h. Always 9:16. The output is 1080 by 1920 at 24 frames a second.
 - **ease**: smooth (eases in and out), out (hard start, soft landing), in (soft start, hard landing), linear (even).
-- **cue**: where the shot starts. line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
+- **cue**: where the shot starts. On a board where picture leads, t (seconds on the picture). Otherwise line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
 - **at**, **length**, **move**, **cueText**, **flags**: written by the app so you can read the board at a glance. They are ignored when the file is read back: cue decides the timing.
 - **hold**: true when a still frame is on purpose.
 - **plate** (optional): the painting's clean plate, drawn behind the layers instead of the painting.
@@ -135,7 +146,9 @@ This folder holds the board for one short: every shot, where the camera starts a
 
 **status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
-**lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
+**place** is where each line is meant to sit on the picture: [{scene, line, start, end}] in seconds. Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
+
+**lines** lists the lines: place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
 
 ## The camera
 

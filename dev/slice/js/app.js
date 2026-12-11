@@ -24,11 +24,11 @@ async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDo
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
   const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;
   if(newer)el.innerHTML='<span class="grow">The board has moved on: <b>v'+CUT.boardVer+'</b>'+(b.status==='approved'?' (approved)':'')+'. The cut was made from v'+(from?from.version:'?')+'.</span><button id="bbIn" class="primary">Bring it in</button><button id="bbNo">Not now</button>',$('#bbIn').onclick=syncBoard,$('#bbNo').onclick=()=>{el.hidden=true}}
-function syncBoard(){const b=CUT.board;if(!b)return;cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));
+function syncBoard(){const b=CUT.board;if(!b)return;cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));if(Array.isArray(b.place))d.place=JSON.parse(JSON.stringify(b.place));
   d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const n=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete n[k];const o=old.get(s.id);n.trans=o?o.trans:'cut';
     n.layers=(n.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){l.life=ol.life;l.blink=ol.blink;l.talk=ol.talk}return lifeParts(l)});return n});
   const ids=new Set(d.shots.map(s=>s.id));d.texts=d.texts.filter(x=>x.place!=='painting'||ids.has(x.shot));d.fx.forEach(f=>{if(f.shot&&!ids.has(f.shot))f.shot=null});
-  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;toast('Brought in board v'+CUT.boardVer+'. Effects, lettering and captions stayed.',5000)}
+  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast('Brought in board v'+CUT.boardVer+'. Effects, lettering and captions stayed.',5000)}
 
 /* review: approve, render, notes, versions */
 const RV={msg:'',bad:false};
