@@ -6,7 +6,7 @@ const PIC={url:null,key:null,busy:false};
 function picOf(si){const m=mixOf(sceneOf(si==null?S.scene:si)),p=m.picture;return p&&p.dur?p:null}
 const picKey=()=>'mixpic:'+S.story+':'+S.scene;
 function picEl(){return $('#mxVideo')}
-async function picLoad(){
+async function picLoad(){setTimeout(()=>boardAnimScan(false),0);
   const p=picOf(),v=picEl();if(!v)return;const key=picKey()+(p?'|'+(p.path||p.name):'');if(PIC.key===key&&v.src)return;
   if(PIC.url){URL.revokeObjectURL(PIC.url);PIC.url=null}v.removeAttribute('src');v.load();PIC.key=key;
   if(!p){picRender();return}
@@ -26,6 +26,19 @@ async function picAdd(file){
   m.picture={name:file.name,path,offset:old?old.offset||0:0,dur:r3(dur),sound:false,at:Date.now()};PIC.key=null;
   MX.dirty();await picLoad();MX.renderTl();toast('The picture is on the Mix page: '+file.name+', '+fmtLen(dur)+'. The mix now exports at exactly its length.',7000);
 }
+/* the Board Room's animatic: Board Room Magic writes <titleId>_board_vN_animatic.mp4 into 20 Titles\<titleId>\board */
+async function boardAnim(ask){const def=storyDef(S.story);if(!def||!def.titleId)return null;const h=window.__LVM_TITLES||await titlesDir(ask);if(!h)return{noAccess:true};
+  for(const path of [def.titleId+'/board','board-tests/'+def.titleId]){let d=h;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
+    let best=null;for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)_animatic\.mp4$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}if(best)return best}
+  return null}
+async function boardAnimScan(ask){const k=S.story+':'+S.scene,r=await boardAnim(ask);const sig=r?(r.name||'')+(r.noAccess?'!':''):'';if(PIC.boardKey===k&&PIC.boardSig===sig)return r;PIC.board=r;PIC.boardKey=k;PIC.boardSig=sig;picRender();return r}
+async function useBoardAnim(){let r=PIC.board;if(!r||r.noAccess)r=await boardAnimScan(true);if(!r||r.noAccess||!r.fh)return toast(r&&r.noAccess?'Voice Magic needs the 20 Titles folder. Open Board Room Magic once, or allow it when Chrome asks.':'No animatic on the board yet. Board Room Magic makes one on its Review page.',7000);
+  try{const f=await r.fh.getFile();await picAdd(new File([f],r.name,{type:'video/mp4'}))}catch(e){toast("Couldn't read the animatic: "+(e&&e.message||e),6000)}}
+function boardAnimRow(p){const r=PIC.board;if(!r)return'';
+  if(r.noAccess)return'<p class="hint" style="margin-top:12px"><button class="linkish" id="mxBoardAnim">Look for the board\'s animatic</button> in the 20 Titles folder.</p>';
+  if(p&&p.name===r.name)return'<p class="hint" style="margin-top:12px">This is the board\'s latest animatic (v'+r.ver+').</p>';
+  const was=p&&/_board_v(\d+)_animatic\.mp4$/i.exec(p.name||'');
+  return'<p class="hint" style="margin-top:12px">'+(was?'<b>A newer animatic is on the board: v'+r.ver+'.</b> ':'The board has an animatic (v'+r.ver+'). ')+'<button class="linkish" id="mxBoardAnim">Use it</button></p>'}
 function picRender(){
   const box=$('#mxPic');if(!box)return;const p=picOf(),m=mixOf();
   box.classList.toggle('has',!!p&&!p.missing);
@@ -34,9 +47,9 @@ function picRender(){
     '<label class="mx-field">Picture starts at, seconds on the timeline<input type="number" id="mxPicOff" step="0.04" value="'+(p.offset||0)+'"></label>'+
     '<p class="hint">Or drag the Picture block on the timeline. The exported mix starts on the picture\'s first frame and runs exactly as long.</p>'+
     '<label class="cb"><input type="checkbox" id="mxPicSnd"'+(p.sound?' checked':'')+'> Hear the picture\'s own sound</label><p class="hint" style="margin-top:4px">For reference only; it never goes into the mix.</p>'+
-    '<div class="row" style="margin-top:18px"><button id="mxPicLoad">Load a different cut…</button><button id="mxPicDrop">Remove the picture</button></div>'
-   :'<h2>Picture</h2><p class="lede" style="margin:0 0 18px">Load the cut and the mix plays against it, frame for frame, so every sound lands on the picture. A review copy from the Editor is perfect.</p><div class="row"><button id="mxPicLoad" class="primary">Load the cut…</button></div><p class="hint" style="margin-top:12px">Or drop a video file here.</p>';
-  $('#mxPicLoad').onclick=()=>$('#mxPicFile').click();
+    '<div class="row" style="margin-top:18px"><button id="mxPicLoad">Load a different cut…</button><button id="mxPicDrop">Remove the picture</button></div>'+boardAnimRow(p)
+   :'<h2>Picture</h2><p class="lede" style="margin:0 0 18px">Load the cut and the mix plays against it, frame for frame, so every sound lands on the picture. A review copy from the Editor is perfect.</p><div class="row"><button id="mxPicLoad" class="primary">Load the cut…</button></div><p class="hint" style="margin-top:12px">Or drop a video file here.</p>'+boardAnimRow(null);
+  $('#mxPicLoad').onclick=()=>$('#mxPicFile').click();{const ba=$('#mxBoardAnim');if(ba)ba.onclick=useBoardAnim}
   const d=$('#mxPicDrop');if(d)d.onclick=async()=>{if(!await ask('Remove the picture?','The video file stays where it is. The mix goes back to its own length.','Remove'))return;MX.push();delete m.picture;await idbDel('meta',picKey());PIC.key=null;MX.dirty();await picLoad();MX.renderTl()};
   const o=$('#mxPicOff');if(o)o.onchange=e=>{MX.push();p.offset=r3(+e.target.value||0);MX.dirty();MX.renderTl();picSeek(MX.pos)};
   const sn=$('#mxPicSnd');if(sn)sn.onchange=e=>{p.sound=e.target.checked;picEl().muted=!p.sound;markDirty()};

@@ -89,9 +89,12 @@ async function saveStateNow(){const seq0=S.dseq||0;
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
   if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
-async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}return idbPut('takes',id,{sr,data})}
+async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}const ok=await idbPut('takes',id,{sr,data});if(ok)INIDB.add(id);return ok}
+const INIDB=new Set(); // takes known to be safe in this browser's storage, so they can leave memory
+function trimTakes(keep){if(A.recording||A.saving)return 0;let bytes=0;for(const t of T.values())bytes+=t.data.byteLength;if(bytes<320e6)return 0;let n=0;
+  for(const [id,t] of T){if(bytes<200e6)break;if(keep.has(id)||!INIDB.has(id))continue;bytes-=t.data.byteLength;T.delete(id);n++}return n}
 async function loadTakes(ids){
-  for(const id of ids){if(T.has(id))continue;const r=await idbGet('takes',id);if(r&&r.data)addTake(id,r.data instanceof Float32Array?r.data:new Float32Array(r.data),r.sr)}
+  for(const id of ids){if(T.has(id))continue;const r=await idbGet('takes',id);if(r&&r.data){addTake(id,r.data instanceof Float32Array?r.data:new Float32Array(r.data),r.sr);INIDB.add(id)}}
 }
 function addTake(id,data,sr){T.set(id,{data,sr,peaks:makePeaks(data,sr),buf:null})}
 function makePeaks(d,sr){const per=Math.max(1,Math.floor(sr/200)),n=Math.ceil(d.length/per),p=new Float32Array(n*2);for(let i=0;i<n;i++){let mn=0,mx=0;const a=i*per,b=Math.min(d.length,a+per);for(let j=a;j<b;j++){const v=d[j];if(v<mn)mn=v;else if(v>mx)mx=v}p[2*i]=mn;p[2*i+1]=mx}return{p,rate:sr/per,n}}
@@ -672,7 +675,7 @@ async function openScene(i){
   if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
   S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
   migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
-  await loadTakes(s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
+  {const ids=s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]);trimTakes(new Set(ids));await loadTakes(ids)}lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
 async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
 $('#storySel').onchange=e=>openStory(e.target.value);
@@ -680,7 +683,7 @@ $('#sceneSel').onchange=e=>openScene(+e.target.value);
 $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene(S.scene+1);
 
 /* script editing */
-$('#bEditScript').onclick=()=>{$('#scriptTa').value=st().script;$('#lines').hidden=true;$('#now').hidden=true;$('#editBox').hidden=false;$('#bEditScript').disabled=true};
+$('#bEditScript').onclick=()=>{$('#scriptTa').value=st().script;{const f=XS.newer&&XS.newer[S.story],bf=$('#bScriptFolder');if(bf){bf.hidden=!(f&&f!==st().script);bf.onclick=()=>{$('#scriptTa').value=f;toast('The folder\'s version is in the box. Apply keeps your takes on their lines.',6000)}}}$('#lines').hidden=true;$('#now').hidden=true;$('#editBox').hidden=false;$('#bEditScript').disabled=true};
 $('#bScriptCancel').onclick=closeEdit;
 function closeEdit(){$('#lines').hidden=false;$('#now').hidden=false;$('#editBox').hidden=true;$('#bEditScript').disabled=false}
 $('#bScriptApply').onclick=async()=>{

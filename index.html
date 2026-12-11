@@ -684,7 +684,7 @@ details.fold-sec>summary h2{margin:0}
     <div id="editBox" hidden>
       <p class="hint">Format: <b>NAME: line</b>. <b>## Title</b> starts a scene. <b>SFX:</b> is a cue, not recorded. A leading <b>?</b> marks a speaker to check. <b>A &amp; B:</b> is both.</p>
       <textarea id="scriptTa" class="script" spellcheck="false"></textarea>
-      <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="bScriptCancel">Cancel</button><button id="bScriptApply" class="primary">Apply</button></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="bScriptFolder" hidden title="The scripts folder has a newer version of this script">Use the folder's version</button><span class="grow"></span><button id="bScriptCancel">Cancel</button><button id="bScriptApply" class="primary">Apply</button></div>
     </div>
   </div>
 </section>
@@ -1026,9 +1026,12 @@ async function saveStateNow(){const seq0=S.dseq||0;
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
   if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
-async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}return idbPut('takes',id,{sr,data})}
+async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}const ok=await idbPut('takes',id,{sr,data});if(ok)INIDB.add(id);return ok}
+const INIDB=new Set(); // takes known to be safe in this browser's storage, so they can leave memory
+function trimTakes(keep){if(A.recording||A.saving)return 0;let bytes=0;for(const t of T.values())bytes+=t.data.byteLength;if(bytes<320e6)return 0;let n=0;
+  for(const [id,t] of T){if(bytes<200e6)break;if(keep.has(id)||!INIDB.has(id))continue;bytes-=t.data.byteLength;T.delete(id);n++}return n}
 async function loadTakes(ids){
-  for(const id of ids){if(T.has(id))continue;const r=await idbGet('takes',id);if(r&&r.data)addTake(id,r.data instanceof Float32Array?r.data:new Float32Array(r.data),r.sr)}
+  for(const id of ids){if(T.has(id))continue;const r=await idbGet('takes',id);if(r&&r.data){addTake(id,r.data instanceof Float32Array?r.data:new Float32Array(r.data),r.sr);INIDB.add(id)}}
 }
 function addTake(id,data,sr){T.set(id,{data,sr,peaks:makePeaks(data,sr),buf:null})}
 function makePeaks(d,sr){const per=Math.max(1,Math.floor(sr/200)),n=Math.ceil(d.length/per),p=new Float32Array(n*2);for(let i=0;i<n;i++){let mn=0,mx=0;const a=i*per,b=Math.min(d.length,a+per);for(let j=a;j<b;j++){const v=d[j];if(v<mn)mn=v;else if(v>mx)mx=v}p[2*i]=mn;p[2*i+1]=mx}return{p,rate:sr/per,n}}
@@ -1609,7 +1612,7 @@ async function openScene(i){
   if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
   S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
   migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
-  await loadTakes(s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
+  {const ids=s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]);trimTakes(new Set(ids));await loadTakes(ids)}lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
 async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
 $('#storySel').onchange=e=>openStory(e.target.value);
@@ -1617,7 +1620,7 @@ $('#sceneSel').onchange=e=>openScene(+e.target.value);
 $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene(S.scene+1);
 
 /* script editing */
-$('#bEditScript').onclick=()=>{$('#scriptTa').value=st().script;$('#lines').hidden=true;$('#now').hidden=true;$('#editBox').hidden=false;$('#bEditScript').disabled=true};
+$('#bEditScript').onclick=()=>{$('#scriptTa').value=st().script;{const f=XS.newer&&XS.newer[S.story],bf=$('#bScriptFolder');if(bf){bf.hidden=!(f&&f!==st().script);bf.onclick=()=>{$('#scriptTa').value=f;toast('The folder\'s version is in the box. Apply keeps your takes on their lines.',6000)}}}$('#lines').hidden=true;$('#now').hidden=true;$('#editBox').hidden=false;$('#bEditScript').disabled=true};
 $('#bScriptCancel').onclick=closeEdit;
 function closeEdit(){$('#lines').hidden=false;$('#now').hidden=false;$('#editBox').hidden=true;$('#bEditScript').disabled=false}
 $('#bScriptApply').onclick=async()=>{
@@ -3454,7 +3457,7 @@ async function writeCastingJson(){
    private in Drive and never go into the public page. The Hub (or GPT)
    drops a file there and the booth picks it up.
    ==================================================================== */
-const XS={defs:[],busy:false,at:0};
+const XS={defs:[],busy:false,at:0,newer:{}};
 function xsParse(name,text){
   text=String(text||'').replace(/\r\n?/g,'\n');const meta={};
   const fm=text.match(/^---\n([\s\S]*?)\n---\n?/);if(fm){for(const l of fm[1].split('\n')){const m=l.match(/^\s*([A-Za-z]+)\s*:\s*(.*)$/);if(m)meta[m[1].toLowerCase()]=m[2].trim()}text=text.slice(fm[0].length)}
@@ -3472,7 +3475,7 @@ async function xsScan(quiet){
     const was=new Map(XS.defs.map(d=>[d.id,d])),added=[],changed=[];
     for(const d of found){const o=was.get(d.id);if(!o)added.push(d.title);else if(o.script!==d.script||o.title!==d.title)changed.push(d);xsAdd(d)}
     // a script edited in the folder replaces the booth's copy only while nothing is recorded for it
-    for(const d of changed){const s=S.stories[d.id];if(!s)continue;const rec=s.scenes.some(x=>x.clips.length);if(!rec&&s.script!==d.script){s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1))}}
+    const held=[];for(const d of changed){const s=S.stories[d.id];if(!s)continue;const rec=s.scenes.some(x=>x.clips.length);if(rec&&s.script!==d.script){XS.newer[d.id]=d.script;held.push(d.title)}if(!rec&&s.script!==d.script){delete XS.newer[d.id];s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1))}}
     for(const d of found){if(!S.stories[d.id])initStory(d.id);
       // voice: MACHINE POET = Lucy Guff; OTHER = Name  (fills an empty cast only)
       if(d.voice){const st_=S.stories[d.id];for(const part of d.voice.split(';')){const m=part.match(/^\s*(.+?)\s*=\s*(.+?)\s*$/);if(!m)continue;const ch=m[1].toUpperCase();const prev=S.story;S.story=d.id;const c=castOf(ch);if(!c.voiceName){const tv=troupeFind(m[2]);c.voiceName=tv?tv.name:m[2];c.voiceId=(tv&&tv.id)||'';c.convert=!(tv&&tv.live)}S.story=prev}}}
@@ -3482,6 +3485,7 @@ async function xsScan(quiet){
     await idbPut('meta','xstories',{at:XS.at,defs:XS.defs});
     if(S.story&&!storyDef(S.story))await openStory(DATA.stories[0].id);
     renderPickers();if(added.length&&!quiet)toast('New in the story list: '+added.slice(0,4).join(', ')+(added.length>4?' and '+(added.length-4)+' more':'')+'.',6000);
+    if(held.length)toast(held.slice(0,3).join(', ')+(held.length>1?' have':' has')+' a newer script in the folder. '+(held.length>1?'They have':'It has')+' takes, so the booth kept its copy: open Edit script and press Use the folder\'s version.',9000);
     if(added.length||changed.length)markDirty();
   }catch(e){if(!quiet)toast("Couldn't read the scripts folder: "+(e&&e.message||e),6000)}
   finally{XS.busy=false}
@@ -3537,7 +3541,7 @@ const PIC={url:null,key:null,busy:false};
 function picOf(si){const m=mixOf(sceneOf(si==null?S.scene:si)),p=m.picture;return p&&p.dur?p:null}
 const picKey=()=>'mixpic:'+S.story+':'+S.scene;
 function picEl(){return $('#mxVideo')}
-async function picLoad(){
+async function picLoad(){setTimeout(()=>boardAnimScan(false),0);
   const p=picOf(),v=picEl();if(!v)return;const key=picKey()+(p?'|'+(p.path||p.name):'');if(PIC.key===key&&v.src)return;
   if(PIC.url){URL.revokeObjectURL(PIC.url);PIC.url=null}v.removeAttribute('src');v.load();PIC.key=key;
   if(!p){picRender();return}
@@ -3557,6 +3561,19 @@ async function picAdd(file){
   m.picture={name:file.name,path,offset:old?old.offset||0:0,dur:r3(dur),sound:false,at:Date.now()};PIC.key=null;
   MX.dirty();await picLoad();MX.renderTl();toast('The picture is on the Mix page: '+file.name+', '+fmtLen(dur)+'. The mix now exports at exactly its length.',7000);
 }
+/* the Board Room's animatic: Board Room Magic writes <titleId>_board_vN_animatic.mp4 into 20 Titles\<titleId>\board */
+async function boardAnim(ask){const def=storyDef(S.story);if(!def||!def.titleId)return null;const h=window.__LVM_TITLES||await titlesDir(ask);if(!h)return{noAccess:true};
+  for(const path of [def.titleId+'/board','board-tests/'+def.titleId]){let d=h;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
+    let best=null;for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)_animatic\.mp4$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}if(best)return best}
+  return null}
+async function boardAnimScan(ask){const k=S.story+':'+S.scene,r=await boardAnim(ask);const sig=r?(r.name||'')+(r.noAccess?'!':''):'';if(PIC.boardKey===k&&PIC.boardSig===sig)return r;PIC.board=r;PIC.boardKey=k;PIC.boardSig=sig;picRender();return r}
+async function useBoardAnim(){let r=PIC.board;if(!r||r.noAccess)r=await boardAnimScan(true);if(!r||r.noAccess||!r.fh)return toast(r&&r.noAccess?'Voice Magic needs the 20 Titles folder. Open Board Room Magic once, or allow it when Chrome asks.':'No animatic on the board yet. Board Room Magic makes one on its Review page.',7000);
+  try{const f=await r.fh.getFile();await picAdd(new File([f],r.name,{type:'video/mp4'}))}catch(e){toast("Couldn't read the animatic: "+(e&&e.message||e),6000)}}
+function boardAnimRow(p){const r=PIC.board;if(!r)return'';
+  if(r.noAccess)return'<p class="hint" style="margin-top:12px"><button class="linkish" id="mxBoardAnim">Look for the board\'s animatic</button> in the 20 Titles folder.</p>';
+  if(p&&p.name===r.name)return'<p class="hint" style="margin-top:12px">This is the board\'s latest animatic (v'+r.ver+').</p>';
+  const was=p&&/_board_v(\d+)_animatic\.mp4$/i.exec(p.name||'');
+  return'<p class="hint" style="margin-top:12px">'+(was?'<b>A newer animatic is on the board: v'+r.ver+'.</b> ':'The board has an animatic (v'+r.ver+'). ')+'<button class="linkish" id="mxBoardAnim">Use it</button></p>'}
 function picRender(){
   const box=$('#mxPic');if(!box)return;const p=picOf(),m=mixOf();
   box.classList.toggle('has',!!p&&!p.missing);
@@ -3565,9 +3582,9 @@ function picRender(){
     '<label class="mx-field">Picture starts at, seconds on the timeline<input type="number" id="mxPicOff" step="0.04" value="'+(p.offset||0)+'"></label>'+
     '<p class="hint">Or drag the Picture block on the timeline. The exported mix starts on the picture\'s first frame and runs exactly as long.</p>'+
     '<label class="cb"><input type="checkbox" id="mxPicSnd"'+(p.sound?' checked':'')+'> Hear the picture\'s own sound</label><p class="hint" style="margin-top:4px">For reference only; it never goes into the mix.</p>'+
-    '<div class="row" style="margin-top:18px"><button id="mxPicLoad">Load a different cut…</button><button id="mxPicDrop">Remove the picture</button></div>'
-   :'<h2>Picture</h2><p class="lede" style="margin:0 0 18px">Load the cut and the mix plays against it, frame for frame, so every sound lands on the picture. A review copy from the Editor is perfect.</p><div class="row"><button id="mxPicLoad" class="primary">Load the cut…</button></div><p class="hint" style="margin-top:12px">Or drop a video file here.</p>';
-  $('#mxPicLoad').onclick=()=>$('#mxPicFile').click();
+    '<div class="row" style="margin-top:18px"><button id="mxPicLoad">Load a different cut…</button><button id="mxPicDrop">Remove the picture</button></div>'+boardAnimRow(p)
+   :'<h2>Picture</h2><p class="lede" style="margin:0 0 18px">Load the cut and the mix plays against it, frame for frame, so every sound lands on the picture. A review copy from the Editor is perfect.</p><div class="row"><button id="mxPicLoad" class="primary">Load the cut…</button></div><p class="hint" style="margin-top:12px">Or drop a video file here.</p>'+boardAnimRow(null);
+  $('#mxPicLoad').onclick=()=>$('#mxPicFile').click();{const ba=$('#mxBoardAnim');if(ba)ba.onclick=useBoardAnim}
   const d=$('#mxPicDrop');if(d)d.onclick=async()=>{if(!await ask('Remove the picture?','The video file stays where it is. The mix goes back to its own length.','Remove'))return;MX.push();delete m.picture;await idbDel('meta',picKey());PIC.key=null;MX.dirty();await picLoad();MX.renderTl()};
   const o=$('#mxPicOff');if(o)o.onchange=e=>{MX.push();p.offset=r3(+e.target.value||0);MX.dirty();MX.renderTl();picSeek(MX.pos)};
   const sn=$('#mxPicSnd');if(sn)sn.onchange=e=>{p.sound=e.target.checked;picEl().muted=!p.sound;markDirty()};
@@ -3749,9 +3766,12 @@ writeAiRows=async function(){
 /* ---------- 4. the mix check ---------- */
 const CK={t:null,busy:false,last:null};
 function kLufs(L,R,sr){
-  const kw=x=>{const o=new Float32Array(x.length);let a1=0,a2=0,b1=0,b2=0;const B=[1.53512485958697,-2.69169618940638,1.19839281085285],A_=[-1.69065929318241,0.73248077421585];let x1=0,x2=0,y1=0,y2=0;
+  // BS.1770 K-weighting, coefficients worked out for this sample rate (the check renders at 24 kHz, or 16 kHz for long pieces)
+  const K1=Math.tan(Math.PI*1681.974450955533/sr),Vh=Math.pow(10,3.999843853973347/20),Vb=Math.pow(Vh,0.4996667741545416),Q1=0.7071752369554196,d1=1+K1/Q1+K1*K1;
+  const K2=Math.tan(Math.PI*38.13547087602444/sr),Q2=0.5003270373238773,d2=1+K2/Q2+K2*K2;
+  const kw=x=>{const o=new Float32Array(x.length);const B=[(Vh+Vb*K1/Q1+K1*K1)/d1,2*(K1*K1-Vh)/d1,(Vh-Vb*K1/Q1+K1*K1)/d1],A_=[2*(K1*K1-1)/d1,(1-K1/Q1+K1*K1)/d1];let x1=0,x2=0,y1=0,y2=0;
     for(let i=0;i<x.length;i++){const y=B[0]*x[i]+B[1]*x1+B[2]*x2-A_[0]*y1-A_[1]*y2;x2=x1;x1=x[i];y2=y1;y1=y;o[i]=y}
-    x1=x2=y1=y2=0;const C=[-1.99004745483398,0.99007225036621];for(let i=0;i<o.length;i++){const xi_=o[i],y=xi_-2*x1+x2-C[0]*y1-C[1]*y2;x2=x1;x1=xi_;y2=y1;y1=y;o[i]=y}return o};
+    x1=x2=y1=y2=0;const C=[2*(K2*K2-1)/d2,(1-K2/Q2+K2*K2)/d2];for(let i=0;i<o.length;i++){const xi_=o[i],y=xi_-2*x1+x2-C[0]*y1-C[1]*y2;x2=x1;x1=xi_;y2=y1;y1=y;o[i]=y}return o};
   const l=kw(L),r=kw(R),B=Math.round(0.4*sr),H=Math.round(0.1*sr),z=[];for(let i=0;i+B<=l.length;i+=H){let s=0;for(let j=i;j<i+B;j++)s+=l[j]*l[j]+r[j]*r[j];z.push(s/B)}
   const lu=v=>-0.691+10*Math.log10(v+1e-12);let g=z.filter(v=>lu(v)>-70);if(!g.length)return-70;const m1=g.reduce((a,b)=>a+b,0)/g.length,rel=lu(m1)-10;g=g.filter(v=>lu(v)>rel);return g.length?lu(g.reduce((a,b)=>a+b,0)/g.length):-70;
 }
@@ -3759,7 +3779,7 @@ const rmsWin=(x,a,b)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return 10*Math.l
 async function runCheck(si){
   si=si==null?S.scene:si;if(CK.busy||!S.story)return;const s=sceneOf(si),m=mixOf(s),items=dlgItems(si);if(!items.length&&!m.cues.length)return;
   CK.busy=true;
-  try{const conv=$('#mxConv')?$('#mxConv').checked:true,miss=await prepareMix(conv,si),pic=picOf(si),sr=48000,from=pic?(pic.offset||0):0,end=mixEnd(si),n=Math.ceil(((pic?pic.dur:end-from)+(pic?0:0.5))*sr);
+  try{const conv=$('#mxConv')?$('#mxConv').checked:true,miss=await prepareMix(conv,si),pic=picOf(si),from=pic?(pic.offset||0):0,end=mixEnd(si),len=(pic?pic.dur:end-from)+(pic?0:0.5),sr=len>150?16000:24000,n=Math.ceil(len*sr);
     const oc=new OfflineAudioContext({numberOfChannels:8,length:Math.max(sr,n),sampleRate:sr}),g=buildMix(oc,{from,when:0,until:from+n/sr,conv},si),mg=oc.createChannelMerger(8);
     ['dlg','fx','amb','mus'].forEach((k,i)=>{const sp=oc.createChannelSplitter(2);g.bus[k].connect(sp);sp.connect(mg,0,i*2);sp.connect(mg,1,i*2+1)});
     oc.destination.channelCount=8;oc.destination.channelCountMode='explicit';oc.destination.channelInterpretation='discrete';mg.connect(oc.destination);

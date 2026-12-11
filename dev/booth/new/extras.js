@@ -136,9 +136,12 @@ writeAiRows=async function(){
 /* ---------- 4. the mix check ---------- */
 const CK={t:null,busy:false,last:null};
 function kLufs(L,R,sr){
-  const kw=x=>{const o=new Float32Array(x.length);let a1=0,a2=0,b1=0,b2=0;const B=[1.53512485958697,-2.69169618940638,1.19839281085285],A_=[-1.69065929318241,0.73248077421585];let x1=0,x2=0,y1=0,y2=0;
+  // BS.1770 K-weighting, coefficients worked out for this sample rate (the check renders at 24 kHz, or 16 kHz for long pieces)
+  const K1=Math.tan(Math.PI*1681.974450955533/sr),Vh=Math.pow(10,3.999843853973347/20),Vb=Math.pow(Vh,0.4996667741545416),Q1=0.7071752369554196,d1=1+K1/Q1+K1*K1;
+  const K2=Math.tan(Math.PI*38.13547087602444/sr),Q2=0.5003270373238773,d2=1+K2/Q2+K2*K2;
+  const kw=x=>{const o=new Float32Array(x.length);const B=[(Vh+Vb*K1/Q1+K1*K1)/d1,2*(K1*K1-Vh)/d1,(Vh-Vb*K1/Q1+K1*K1)/d1],A_=[2*(K1*K1-1)/d1,(1-K1/Q1+K1*K1)/d1];let x1=0,x2=0,y1=0,y2=0;
     for(let i=0;i<x.length;i++){const y=B[0]*x[i]+B[1]*x1+B[2]*x2-A_[0]*y1-A_[1]*y2;x2=x1;x1=x[i];y2=y1;y1=y;o[i]=y}
-    x1=x2=y1=y2=0;const C=[-1.99004745483398,0.99007225036621];for(let i=0;i<o.length;i++){const xi_=o[i],y=xi_-2*x1+x2-C[0]*y1-C[1]*y2;x2=x1;x1=xi_;y2=y1;y1=y;o[i]=y}return o};
+    x1=x2=y1=y2=0;const C=[2*(K2*K2-1)/d2,(1-K2/Q2+K2*K2)/d2];for(let i=0;i<o.length;i++){const xi_=o[i],y=xi_-2*x1+x2-C[0]*y1-C[1]*y2;x2=x1;x1=xi_;y2=y1;y1=y;o[i]=y}return o};
   const l=kw(L),r=kw(R),B=Math.round(0.4*sr),H=Math.round(0.1*sr),z=[];for(let i=0;i+B<=l.length;i+=H){let s=0;for(let j=i;j<i+B;j++)s+=l[j]*l[j]+r[j]*r[j];z.push(s/B)}
   const lu=v=>-0.691+10*Math.log10(v+1e-12);let g=z.filter(v=>lu(v)>-70);if(!g.length)return-70;const m1=g.reduce((a,b)=>a+b,0)/g.length,rel=lu(m1)-10;g=g.filter(v=>lu(v)>rel);return g.length?lu(g.reduce((a,b)=>a+b,0)/g.length):-70;
 }
@@ -146,7 +149,7 @@ const rmsWin=(x,a,b)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return 10*Math.l
 async function runCheck(si){
   si=si==null?S.scene:si;if(CK.busy||!S.story)return;const s=sceneOf(si),m=mixOf(s),items=dlgItems(si);if(!items.length&&!m.cues.length)return;
   CK.busy=true;
-  try{const conv=$('#mxConv')?$('#mxConv').checked:true,miss=await prepareMix(conv,si),pic=picOf(si),sr=48000,from=pic?(pic.offset||0):0,end=mixEnd(si),n=Math.ceil(((pic?pic.dur:end-from)+(pic?0:0.5))*sr);
+  try{const conv=$('#mxConv')?$('#mxConv').checked:true,miss=await prepareMix(conv,si),pic=picOf(si),from=pic?(pic.offset||0):0,end=mixEnd(si),len=(pic?pic.dur:end-from)+(pic?0:0.5),sr=len>150?16000:24000,n=Math.ceil(len*sr);
     const oc=new OfflineAudioContext({numberOfChannels:8,length:Math.max(sr,n),sampleRate:sr}),g=buildMix(oc,{from,when:0,until:from+n/sr,conv},si),mg=oc.createChannelMerger(8);
     ['dlg','fx','amb','mus'].forEach((k,i)=>{const sp=oc.createChannelSplitter(2);g.bus[k].connect(sp);sp.connect(mg,0,i*2);sp.connect(mg,1,i*2+1)});
     oc.destination.channelCount=8;oc.destination.channelCountMode='explicit';oc.destination.channelInterpretation='discrete';mg.connect(oc.destination);
