@@ -549,6 +549,31 @@ details.fold-sec>summary h2{margin:0}
 .ck-w summary{cursor:pointer;color:var(--warn);font-weight:700}
 .ck-w ul{margin:10px 0 0;padding-left:18px;color:var(--ink);line-height:1.6}
 
+/* ---------- the shortcut sheet ---------- */
+.keysbox{width:min(1180px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;padding:34px 38px}
+.ks-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:26px}
+.ks-head h2{margin:0;font-size:22px}
+.ks-grid{columns:3 300px;column-gap:44px}
+.ks-g{break-inside:avoid;margin:0 0 30px}
+.ks-g h3{margin:0 0 12px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);display:flex;gap:10px;align-items:center}
+.ks-g.here h3{color:var(--ink)}
+.ks-here{font-size:10.5px;letter-spacing:.06em;color:var(--red);border:1px solid color-mix(in srgb,var(--red) 50%,transparent);border-radius:99px;padding:1px 8px}
+.ks-g dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0;align-items:baseline}
+.ks-g dt{display:flex;gap:4px;align-items:center;white-space:nowrap}
+.ks-g dt span{font-size:12px;color:var(--mute)}
+.ks-g dd{margin:0;font-size:14px;line-height:1.45}
+.ks-g kbd,.side-keys kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;background:var(--panel2);font:600 12px/1.5 inherit;color:var(--ink)}
+.side-keys{margin-top:8px}
+.side-keys kbd{margin-left:auto;min-width:20px;padding:0 6px;font-size:11px}
+@media print{
+  body>*:not(#keys){display:none!important}
+  #keys{position:static!important;background:none!important;display:block!important}
+  #keys .box{box-shadow:none;border:0;max-height:none;width:auto;padding:0;background:#fff;color:#000}
+  .ks-head .row{display:none}
+  .ks-g kbd{background:#fff;color:#000;border-color:#999}
+}
+#keys .box.keysbox{width:min(1180px,calc(100vw - 32px));max-width:none}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171a">
@@ -2534,7 +2559,7 @@ function go(p,quiet){
 }
 function shellKey(e){
   const p=curPage();if(p==='record'||p==='tracks')return;
-  if(!$('#help').hidden||!$('#modal').hidden)return;
+  if(!$('#help').hidden||!$('#modal').hidden||($('#keys')&&!$('#keys').hidden))return;
   const ae=document.activeElement||{},tag=ae.tagName;
   if((tag==='INPUT'&&!/^(range|checkbox)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
   if(e.key==='?')return;
@@ -3745,6 +3770,52 @@ function extrasInit(){
   const _lm=LIB.match;LIB.match=function(){const q=this.q.trim().toLowerCase().split(/\s+/).filter(Boolean);return this.items.filter(it=>(!this.cat||it.cat===this.cat)&&q.every(w=>(it.id+' '+it.cat+' '+it.path+' '+(it.desc||'')+' '+(it.tags||[]).join(' ')).toLowerCase().includes(w)))};
 }
 
+/* ====================================================================
+   v25: the shortcut sheet. ? on any page, or Shortcuts in the sidebar.
+   The page you're on comes first. Prints on one sheet.
+   ==================================================================== */
+// key caps; a token starting with _ is plain text between caps
+const KEYS=[
+ ['everywhere','Everywhere',[
+  [['?'],'This sheet'],[['Esc'],'Close, stop, or let go of what\'s selected'],[['Ctrl','Z'],'Undo'],[['Ctrl','Shift','Z'],'Redo (Ctrl Y works too)']]],
+ ['record','Record',[
+  [['R'],'Record, and R again to stop'],[['Space'],'Play or stop'],[['↑','↓'],'Previous or next line'],[['N'],'Next line that still needs a take'],
+  [['1','_to','9'],'Hear take 1 to 9 of this line'],[['←','→'],'Step through this line\'s takes'],[['K'],'Keep the take you just heard'],[['F'],'Flag this line for a retake'],
+  [['P'],'Record a pick-up'],[['L'],'All lines: type a number, Enter to go there'],[['V'],'Focus mode'],[['Home','_/','End'],'Start or end of the scene']]],
+ ['recording','While you record',[
+  [['R'],'Stop'],[['Enter','_or','N'],'Full run: on to the next line'],[['Enter'],'Line by line: take it again'],[['⌫'],'Start this line again'],[['↑','↓'],'Back or ahead a line']]],
+ ['picker','The take picker',[
+  [['1','_to','9'],'Hear that take'],[['↑','↓','←','→'],'Step through the takes'],[['Space'],'Play or stop'],[['Enter'],'Use it'],[['R'],'Record it again'],[['Esc'],'Close']]],
+ ['tracks','Tracks',[
+  [['Space'],'Play or stop'],[['R'],'Record at the playhead'],[['S'],'Split the clip at the playhead'],[['M'],'Use or mute the selected clip'],[['Delete'],'Delete the selected clip'],
+  [['←','→'],'Nudge the selected clip 0.01 s, or move the playhead'],[['Shift','←','→'],'Nudge 0.1 s'],[['↑','↓'],'Previous or next line'],[['F'],'Flag a retake at the playhead'],
+  [['+','_/','−'],'Zoom in or out'],[['Home','_/','End'],'Start or end of the scene']]],
+ ['mix','Mix',[
+  [['Space'],'Play or stop, from the playhead'],[['N'],'Voice note at this moment; N or Enter again to finish'],[['Esc'],'While a note records: throw it away'],[['Shift','N'],'Type a note instead'],
+  [['J'],'Hear the selected join'],[['←','→'],'Join 0.1 s wider or tighter, or move the selected sound'],[['Shift','←','→'],'The same, 0.02 s'],[['↑','↓'],'Previous or next join'],
+  [['Delete'],'Remove the selected sound'],[['+','_/','−'],'Zoom in or out'],[['Home','_/','End'],'Start or end'],[['Alt','_+ drag'],'Drag without snapping'],[['_Double-click'],'Hear that line or sound']]],
+ ['listen','Listen',[[['F'],'Flag the line that\'s playing for a retake'],[['Esc'],'Stop']]],
+ ['sounds','Sounds',[[['/'],'Search'],[['Esc'],'Stop the sound playing']]],
+];
+function keysSheet(){
+  const p=curPage(),order=KEYS.slice().sort((a,b)=>(b[0]===p||(p==='record'&&b[0]==='recording'))-(a[0]===p||(p==='record'&&a[0]==='recording')));
+  const top=order.filter(g=>g[0]!=='everywhere'),ev=KEYS[0];
+  const k=t=>t.map(x=>x[0]==='_'?'<span>'+esc(x.slice(1))+'</span>':'<kbd>'+esc(x)+'</kbd>').join('');
+  const grp=g=>'<section class="ks-g'+(g[0]===p?' here':'')+'"><h3>'+esc(g[1])+(g[0]===p?' <span class="ks-here">this page</span>':'')+'</h3><dl>'+g[2].map(([a,b])=>'<dt>'+k(a)+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl></section>';
+  return'<div class="ks-head"><h2 id="ksT">Keyboard shortcuts</h2><div class="row" style="margin:0"><button id="ksHelp">How the booth works</button><button id="ksPrint">Print</button><button id="ksClose" class="primary">Close</button></div></div>'+
+   '<div class="ks-grid">'+grp(top[0])+grp(ev)+top.slice(1).map(grp).join('')+'</div><p class="hint" style="margin:22px 0 0">Shortcuts never fire while you type in a box. Press <kbd>?</kbd> on any page to bring this back.</p>';
+}
+function openKeys(){let m=$('#keys');if(!m){m=document.createElement('div');m.id='keys';m.className='modal';m.innerHTML='<div class="box keysbox" role="dialog" aria-labelledby="ksT"></div>';document.body.appendChild(m);m.addEventListener('mousedown',e=>{if(e.target===m)closeKeys()})}
+  m.querySelector('.box').innerHTML=keysSheet();m.hidden=false;$('#ksClose').onclick=closeKeys;$('#ksPrint').onclick=()=>window.print();$('#ksHelp').onclick=()=>{closeKeys();openHelp()};$('#ksClose').focus({preventScroll:true})}
+function closeKeys(){const m=$('#keys');if(m)m.hidden=true}
+function keysInit(){
+  addEventListener('keydown',e=>{const m=$('#keys');
+    if(m&&!m.hidden){if(e.key==='Escape'||e.key==='?'||e.key==='Enter'){e.preventDefault();closeKeys()}e.stopImmediatePropagation();return}
+    if(e.key!=='?'||A.recording||!$('#help').hidden||!$('#modal').hidden)return;const ae=document.activeElement||{};if(ae.tagName==='TEXTAREA'||(ae.tagName==='INPUT'&&!/^(range|checkbox)$/.test(ae.type)))return;
+    e.preventDefault();e.stopImmediatePropagation();openKeys()},true);
+  const foot=$('#bHelp');if(foot){const b=document.createElement('button');b.id='bKeys';b.className='side-keys';b.title='Keyboard shortcuts (?)';b.innerHTML='<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></svg>Shortcuts <kbd>?</kbd>';b.onclick=openKeys;const nav=$('#nav');nav.appendChild(b)}
+}
+
 /* ---------- boot ---------- */
 (async()=>{
   const ok=await idbOpen();if(ok)await xsBoot();
@@ -3757,7 +3828,7 @@ function extrasInit(){
   S.story=sid;for(const s of DATA.stories)initStory(s.id);S.story=sid;
   await openScene(saved&&saved.story===sid?Math.min(saved.scene||0,scenes().length-1):0);
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
-  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();extrasInit();
+  showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();extrasInit();keysInit();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
