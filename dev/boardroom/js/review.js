@@ -44,13 +44,13 @@ function renderReview(){
   $('#revSide').innerHTML='<div class="panel"><h2>Version '+BD.ver+': '+STATUS[s]+'</h2>'+
     (s==='approved'&&ap?'<p class="lede">Approved '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+(ap.note?': “'+esc(ap.note)+'”':'')+'. Any change starts v'+(BD.ver+1)+'.</p>':'<p class="lede">'+T.length+' shots, '+fmtLen(TM.end)+'. '+(open?open+' open note'+(open>1?'s':'')+'.':'No open notes.')+'</p>')+
     '<div class="row">'+(s==='draft'?'<button id="rvSend">Send to the author</button>':'')+(s!=='approved'?'<button id="rvApprove" class="primary" title="Only the author approves">Approve this board</button>':'')+(s!=='draft'?'<button id="rvDraft">Back to draft</button>':'')+'</div>'+
-    '<div class="row" style="margin-top:12px"><button id="rvPdf">Frames sheet (PDF)</button><button id="rvMp4">Save the animatic</button></div><p class="hint" id="rvOut" style="margin:10px 0 0">'+esc(RV.msg)+'</p></div>'+
+    '<div class="row" style="margin-top:12px"><button id="rvPdf">Frames sheet (PDF)</button><button id="rvMp4">Save the animatic</button>'+(s==='approved'?'<button id="rvHand" class="primary" title="Write the hand-off note for the Editor beside the approved board">Hand off to the Editor</button>':'')+'</div>'+(BD.doc.handoff&&BD.doc.handoff.version===BD.ver?'<p class="hint" style="margin:8px 0 0">Handed off '+new Date(BD.doc.handoff.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+'.</p>':'')+'<p class="hint" id="rvOut" style="margin:10px 0 0">'+esc(RV.msg)+'</p></div>'+
     '<div class="panel"><h2>Notes</h2><p class="hint" style="margin:0 0 10px">N speaks a note on the shot on screen, Shift+N types one. Whoever drafted the board answers each and ticks it done.</p>'+
     (ns.length?ns.map(n=>{const x=T.find(y=>y.s.id===n.shot);return'<div class="nt'+(n.done?' done':'')+'"><span class="nt-at">'+(x?'Shot '+x.n:'gone')+' · '+fmt(n.at)+'</span><span class="nt-t">'+(n.text?esc(n.text):'<i>a spoken note</i>')+(n.reply?'<span class="nt-r">'+esc(n.replyBy||'reply')+': '+esc(n.reply)+'</span>':'')+'</span>'+(n.audio?'<button data-play="'+n.id+'">▶</button>':'')+'<button data-go="'+n.id+'" title="Go there">Go</button><label title="Done"><input type="checkbox" data-done="'+n.id+'"'+(n.done?' checked':'')+'></label></div>'}).join(''):'<p class="hint">No notes yet.</p>')+'</div>';
   const b=id=>$('#'+id);if(b('rvSend'))b('rvSend').onclick=()=>{setStatus('for-author');toast('v'+BD.ver+' is with the author.',3000)};
   if(b('rvApprove'))b('rvApprove').onclick=async()=>{const o=open?await ask('Approve with notes open?',open+' note'+(open>1?'s are':' is')+' still open. Approve v'+BD.ver+' anyway?','Approve'):true;if(o){setStatus('approved');toast('v'+BD.ver+' approved. It\'s locked: a change starts v'+(BD.ver+1)+'.',6000)}};
   if(b('rvDraft'))b('rvDraft').onclick=()=>setStatus('draft');
-  b('rvPdf').onclick=framesPdf;b('rvMp4').onclick=saveAnimatic;
+  b('rvPdf').onclick=framesPdf;b('rvMp4').onclick=saveAnimatic;if(b('rvHand'))b('rvHand').onclick=handOff;
   $$('#revSide [data-play]').forEach(q=>q.onclick=()=>playNote(BD.doc.notes.find(n=>n.id===q.dataset.play)));
   $$('#revSide [data-go]').forEach(q=>q.onclick=()=>{const n=BD.doc.notes.find(n=>n.id===q.dataset.go),T2=timed(),i=T2.findIndex(y=>y.s.id===n.shot);if(i>=0)BD.sel=i;PL.seek(n.at);drawReview()});
   $$('#revSide [data-done]').forEach(q=>q.onchange=()=>change(()=>{const n=BD.doc.notes.find(n=>n.id===q.dataset.done);if(n)n.done=q.checked},true));
@@ -124,4 +124,26 @@ async function saveAnimatic(){
   mux.finalize();const name=SH.def.titleId+'_board_v'+BD.ver+'_animatic.mp4',blob=new Blob([target.buffer],{type:'video/mp4'});
   await saveOut(name,blob);BD.doc.animatic={file:name,version:BD.ver,at:new Date().toISOString(),seconds:r3(TM.end)};touched(true);
   out.textContent='Saved '+name+' ('+(blob.size/1048576).toFixed(1)+' MB, '+fmt(TM.end)+(acodec?', with the read':', no sound')+')'+(BD.dir?' in the board folder.':' to Downloads.');
+}
+
+/* the hand-off: the approved board, its frames sheet and animatic, and a note telling the Editor how to build from it */
+async function handOff(){
+  if(!BD.doc||BD.doc.status!=='approved')return toast('Only an approved board is handed off.');
+  if(!F.titlesOk)return toast('Choose the Titles folder in Settings first.');
+  const v=BD.ver,base=SH.def.titleId+'_board_v'+v,has=async n=>{try{await BD.dir.getFileHandle(n);return true}catch(e){return false}};
+  if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);
+  await saveBoard();
+  if(!await has(base+'_frames.pdf'))await framesPdf();
+  if(!await has(base+'_animatic.mp4'))await saveAnimatic();
+  const T=timed(),ap=BD.doc.approved||{},open=(BD.doc.notes||[]).filter(n=>!n.done),L=[];
+  L.push('# '+SH.def.title+': board v'+v+' for the Editor','',new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', from Board Room Magic.','');
+  L.push('The author approved this board'+(ap.at?' on '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'')+(ap.note?': “'+ap.note+'”':'')+'. Build the cut from it.','');
+  L.push('## Files','','- **'+base+'.board.json**: the board as data. Every shot\'s painting, plate and layers, its start and end frame in the painting\'s pixels, ease, depth and the word it starts on. BOARD-GUIDE.md explains every field and the camera maths.','- **'+base+'_animatic.mp4**: the approved camera, 1080 × 1920 at 24 fps, with the read. Match it.','- **'+base+'_frames.pdf**: one row per shot, start and end frames.','');
+  L.push('## Timing','',TM.src==='booth'?'Timed to the Voice Magic read: '+readPath(SH.si)+' in Recordings\\raw. When the read changes, open the board in Board Room Magic and every shot follows its word; re-export, or compute the times from each shot\'s cue against the new word timing.':TM.src==='file'?'Timed to '+TM.readName+' in the short\'s folder.':'Timed by estimate from the script: there was no read yet. Re-time to the read when it arrives.','',T.length+' shots, '+fmtLen(TM.end)+'.','');
+  L.push('## Shots','');for(const x of T)L.push('- **'+x.n+'** · '+fmt(x.at)+' · '+fmtLen(x.len)+' · '+shotName(x.s)+' · starts on '+cueLabel(x.s.cue)+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):'')+(x.s.note?' · note: '+x.s.note:''));
+  L.push('');if(open.length){L.push('## Open notes','');for(const n of open){const x=T.find(y=>y.s.id===n.shot);L.push('- Shot '+(x?x.n:'?')+' at '+fmt(n.at)+': '+(n.text||'spoken note '+(n.audio||'')))}L.push('')}
+  L.push('The board is the camera guide. Build the real moves from it and improve on them where the picture asks for it; send anything that changes the board back through the Hub.');
+  await saveOut('HANDOFF-board_v'+v+'.md',new Blob([L.join('\n')+'\n'],{type:'text/markdown'}));
+  BD.doc.handoff={version:v,at:new Date().toISOString()};touched(true);renderReview();
+  rvOut('Handed off: HANDOFF-board_v'+v+'.md is in the board folder with the board, its frames sheet and its animatic. The Hub tells the Editor.');
 }
