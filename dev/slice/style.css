@@ -152,3 +152,6 @@ body.rendering .pv canvas{opacity:.4}
 .pose>span{font-weight:700;color:var(--mute);min-width:100%}
 .pose input[type=number]{width:62px;min-height:30px}
 .pose button{min-height:30px;padding:0 10px;font-size:12.5px}
+.klist{list-style:none;margin:6px 0 8px;padding:0;font-size:13px}
+.klist li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.klist select{min-height:30px;font-size:12.5px}

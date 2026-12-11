@@ -53,7 +53,11 @@ function poseXform(g,l,t,bx,by,bw,bh){const p=poseAt(l,t);if(!p)return null;cons
 function keyedFrame(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>0?clamp((t-x.at)/x.len,0,1):0,e=(EASE[s.ease||'smooth']||EASE.smooth)(k);
   if(!s.keys||!s.keys.length)return lerpFrame(s.start,s.end,e);
   const pts=[{k:0,f:s.start}];for(const key of s.keys){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);const kk=x.len>0?clamp((kt-x.at)/x.len,0.001,0.999):0.5;pts.push({k:(EASE[s.ease||'smooth']||EASE.smooth)(kk),f:{x:key.x,y:key.y,w:key.w,h:key.w/AR}})}
-  pts.push({k:1,f:s.end});pts.sort((a,b)=>a.k-b.k);let i=0;while(i<pts.length-2&&e>pts[i+1].k)i++;const A=pts[i],B=pts[i+1],u=B.k>A.k?(e-A.k)/(B.k-A.k):0;return lerpFrame(A.f,B.f,clamp(u,0,1))}
+  pts.push({k:1,f:s.end,ease:s.ease||'smooth'});
+  // a key with its own ease makes each stretch its own move: the camera settles on the key ("smooth"), or leaves or lands hard
+  if(s.keys.some(k=>k.ease)){const raw=[{k:0,f:s.start}];for(const key of s.keys){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);raw.push({k:x.len>0?clamp((kt-x.at)/x.len,0.001,0.999):0.5,f:{x:key.x,y:key.y,w:key.w,h:key.w/AR},ease:key.ease||'linear'})}raw.push({k:1,f:s.end,ease:s.ease||'smooth'});raw.sort((a,b)=>a.k-b.k);
+    let j=0;while(j<raw.length-2&&k>raw[j+1].k)j++;const A=raw[j],B=raw[j+1],u=B.k>A.k?(k-A.k)/(B.k-A.k):0;return lerpFrame(A.f,B.f,(EASE[B.ease]||EASE.linear)(clamp(u,0,1)))}
+  pts.sort((a,b)=>a.k-b.k);let i=0;while(i<pts.length-2&&e>pts[i+1].k)i++;const A=pts[i],B=pts[i+1],u=B.k>A.k?(e-A.k)/(B.k-A.k):0;return lerpFrame(A.f,B.f,clamp(u,0,1))}
 
 /* Pins (After Effects' puppet pins, simply): pins sit on the layer at rest; a warp key moves some of them on a word,
    and the picture bends to follow, a 12 x 12 mesh pulled toward each pin by closeness. Pins that don't move hold
