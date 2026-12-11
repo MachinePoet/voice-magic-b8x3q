@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Board Room Magic</title>
+<meta name="theme-color" content="#16171a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a studio tool used for hours, headphones on
+   IDEA a radio-drama control room: a quiet rack of rooms down the side, one desk in front of you
+   PICTURE the page itself: the line you're reading, or the multitrack, or the mix lanes, given the whole desk
+   COLOUR warm paper or deep graphite; ink; signal red only for record and live; one hue per character
+   TYPE Archivo wide 800 for titles and timecode + Archivo text
+   LAYOUT laptop: 248px sidebar, a slim bar on top, the page below with wide margins; phone: bar on top, sidebar slides in */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f4ef,#0f1012);--side:light-dark(#efece5,#0b0c0d);--panel:light-dark(#ffffff,#16171a);--panel2:light-dark(#f1eee8,#1d1e22);
+--line:light-dark(#e2ddd3,#26282d);--line2:light-dark(#d2ccc0,#33363c);--ink:light-dark(#191813,#eeece6);--mute:light-dark(#6d6a62,#9a9890);--faint:light-dark(#9a968c,#6c6b66);
+--red:#e4002b;--ok:light-dark(#17803d,#4cc27a);--warn:light-dark(#b45f00,#f0a030);--blue:light-dark(#2f6fde,#5b93f5);--gold:#d4a017;
+--lane:light-dark(#fbfaf7,#121316);--lane2:light-dark(#f4f2ec,#17181b);--sel:light-dark(#fff7e3,#2a2416);
+--r:12px;--r2:16px;--sw:248px;--gap:28px;--shadow:0 1px 0 light-dark(rgba(0,0,0,.03),rgba(0,0,0,.4)),0 8px 28px light-dark(rgba(40,30,10,.06),rgba(0,0,0,.35))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:15px/1.5 "Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.2;transition:border-color .12s,background-color .12s}
+button:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.rec{border-color:var(--red);color:var(--red);font-weight:800}
+button.rec.on{background:var(--red);color:#fff}
+button[disabled]{opacity:.42;cursor:not-allowed}
+select,input[type=text],input[type=number],input[type=search],input[type=password]{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:8px 11px;min-height:40px}
+input[type=range]{accent-color:var(--ink)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink);vertical-align:-3px}
+kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:var(--panel);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grow{flex:1 1 auto}
+.hint{font-size:13.5px;color:var(--mute)}
+.ok{color:var(--ok)}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:var(--sw) minmax(0,1fr);min-height:100svh}
+.side{position:sticky;top:0;height:100svh;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 16px 16px;gap:18px;overflow:auto;z-index:30}
+.brand{display:flex;align-items:center;gap:11px;padding:0 6px}
+.brand .mark{width:30px;height:30px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 7px var(--side),0 0 0 1.5px var(--red);flex:none}
+.brand .bn{font-weight:800;font-stretch:115%;font-size:15px;line-height:1.05;letter-spacing:-.01em}
+.brand .bn span{display:block;color:var(--mute);font-weight:600;font-stretch:100%;font-size:12px;letter-spacing:.02em;margin-top:2px}
+.side-story{display:flex;flex-direction:column;gap:6px;padding:0 4px}
+.side-story select{width:100%;font-weight:700;background:var(--panel)}
+.side-lab{font-size:11.5px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:0 6px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav .side-lab{margin:14px 0 6px}
+.nav .side-lab:first-child{margin-top:4px}
+.nav button{justify-content:flex-start;border:0;background:none;border-radius:10px;padding:9px 12px;min-height:42px;font-weight:600;color:var(--mute);gap:12px;width:100%}
+.nav button svg{width:19px;height:19px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav button:hover{background:var(--panel2);color:var(--ink)}
+.nav button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.nav button.on svg{stroke:var(--red)}
+.nav .badge{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--faint)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:14px 4px 0;border-top:1px solid var(--line)}
+.side-foot .mrow{display:flex;align-items:center;gap:8px}
+.side-foot .mini{display:flex;align-items:center;gap:8px;flex:1}
+.side-foot .meter.mm{flex:1;height:8px;border-radius:9px;border:0;min-width:0}
+.side-foot .clip{min-width:0;min-height:28px;padding:2px 8px;font-size:10.5px}
+.side-foot .saved{font-size:12.5px;color:var(--faint)}
+.side-foot .saved.bad{color:var(--warn);font-weight:700}
+.side-foot .icons{display:flex;gap:6px}
+.side-foot .icons button,.ic{min-width:40px;padding:0 10px;font-size:15px}
+.stchip{font-weight:800;font-size:11.5px;letter-spacing:.08em;border-radius:999px;padding:0 13px;min-height:32px;white-space:nowrap}
+.stchip.on{background:color-mix(in srgb,var(--ok) 14%,transparent);border-color:var(--ok);color:var(--ok)}
+.stchip.rec{background:var(--red);border-color:var(--red);color:#fff}
+.stchip.count{background:#e08a00;border-color:#e08a00;color:#111}
+.stchip.play,.stchip.busy{background:var(--blue);border-color:var(--blue);color:#fff}
+.pill{font-size:12.5px;border-radius:999px;min-height:32px;padding:0 13px;white-space:nowrap;justify-content:flex-start}
+.pill.ok{border-color:var(--ok);color:var(--ok)}.pill.warn{border-color:#e08a00;color:#e08a00}.pill.bad{border-color:var(--red);color:var(--red)}
+.fold{font-size:12.5px;min-height:32px;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;justify-content:flex-start;border-radius:999px}
+.fold.need,.fold.err{border-color:var(--warn);color:var(--warn);font-weight:700}
+.fold.ok{color:var(--ok);font-weight:700}
+.stage{min-width:0;display:flex;flex-direction:column}
+.topbox{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px)}
+.toast{position:fixed;left:calc(50% + var(--sw)/2);bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;width:max-content;max-width:min(560px,calc(100vw - 32px));overflow-wrap:anywhere;z-index:210;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.modal{position:fixed;inset:0;background:rgba(10,8,4,.5);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px;backdrop-filter:blur(3px)}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:24px 26px;max-width:460px;width:100%;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+.modal h3{margin:0 0 10px;font-size:19px}
+.modal .row{justify-content:flex-end;margin-top:18px}
+.topbox{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px)}
+header.top{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;padding:16px clamp(20px,3vw,44px);border-bottom:1px solid var(--line)}
+.crumb{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.crumb h1{margin:0;font-size:24px;line-height:1;font-weight:800;font-stretch:115%;letter-spacing:-.02em;white-space:nowrap}
+.menu{display:none}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);transform:translateX(-102%);transition:transform .18s ease;box-shadow:14px 0 44px rgba(0,0,0,.3)}body.navopen .side{transform:none}.menu{display:inline-flex}.toast{left:50%}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:26px 28px;box-shadow:var(--shadow)}
+.panel+.panel{margin-top:var(--gap)}
+.panel h2,.ph{font-size:19px;margin:0 0 6px;letter-spacing:-.01em;font-weight:800}
+.lede{color:var(--mute);margin:0 0 20px;max-width:68ch}
+h3.sub{margin:26px 0 8px;font-size:15.5px;font-weight:800}
+h3.sub:first-child{margin-top:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--mute);font-weight:700;letter-spacing:.02em}
+td input[type=text]{width:100%;min-width:120px}
+td input[type=number]{width:76px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:-1px}
+.warns{margin:14px 0 0;padding-left:20px;color:var(--warn);font-size:14px}
+.warns li{margin:4px 0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width:1480px}
+
+/* ---------- Board Room Magic ---------- */
+/* BOARD work: framing the camera on still paintings, timed to the read
+   IDEA a director's light table: the painting big in the middle, the camera's view beside it, the read underneath
+   COLOUR the booth's paper/graphite; green start frame, red end frame, gold for the playhead */
+:root{--start:light-dark(#178a3d,#3ccf72);--end:light-dark(#d4002a,#ff4d6a);--play:#d4a017;--est:light-dark(#9a968c,#6c6b66)}
+.brand{position:relative}
+.brand .bn{cursor:default}
+.lz-sw{display:flex;align-items:center;gap:11px;padding:0 6px;border:0;background:none;min-height:0;text-align:left;width:100%;justify-content:flex-start;border-radius:12px;padding:6px}
+.lz-sw:hover{background:var(--panel2)}
+.lz-sw .caret{margin-left:auto;color:var(--mute);font-size:13px}
+.lz-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.3);padding:6px;z-index:60;display:flex;flex-direction:column;gap:2px}
+.lz-menu a{position:relative;display:flex;flex-direction:column;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px}
+.lz-menu a span{font-weight:500;font-size:12px;color:var(--mute)}
+.lz-menu a:hover{background:var(--panel2)}
+.lz-menu a.on{background:var(--panel2)}
+.lz-menu a.on::after{content:"✓";position:absolute;right:18px;color:var(--ok)}
+.lz-menu .lz-lab{font-size:11px;font-weight:700;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px 4px}
+.brand .mark.board{background:var(--gold);box-shadow:inset 0 0 0 7px var(--side),0 0 0 1.5px var(--gold);border-radius:8px}
+.nav button.on svg{stroke:var(--gold)}
+
+.page{display:none}
+body[data-page=board] .page[data-page=board],body[data-page=shots] .page[data-page=shots],body[data-page=art] .page[data-page=art],body[data-page=settings] .page[data-page=settings]{display:block}
+main{max-width:none}
+body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
+.top .crumb small{font-weight:600;color:var(--mute);font-size:14px;font-stretch:100%;letter-spacing:0}
+.top-acts{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tc{font-weight:800;font-stretch:115%;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;min-width:4.6em;text-align:right;line-height:1}
+#bPlay{min-width:110px;font-weight:800}
+#bPlay.on{background:var(--gold);border-color:var(--gold);color:#111}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;color:var(--mute);white-space:nowrap}
+.chip.warn{border-color:var(--warn);color:var(--warn);font-weight:700}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.chip.est{border-style:dashed}
+
+/* the board page: editor | camera + shots, timeline under */
+.bd{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+.bd-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bd-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:96px}
+@media(max-width:1180px){.bd{grid-template-columns:minmax(0,1fr)}.bd-side{position:static}}
+.insp{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:12px 16px;box-shadow:var(--shadow)}
+.insp .sn{font-weight:800;font-stretch:115%;font-size:18px;letter-spacing:-.01em;white-space:nowrap}
+.insp label{font-size:13px;color:var(--mute);display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.insp select{min-height:36px;font-size:13.5px;max-width:260px}
+.insp input[type=text]{min-height:36px;font-size:13.5px;width:150px}
+.insp .seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.insp .seg button{border:0;border-radius:0;min-height:34px;padding:0 13px;font-size:13px;font-weight:700;background:var(--panel)}
+.insp .seg button+button{border-left:1px solid var(--line2)}
+.insp .seg button.on.s{background:color-mix(in srgb,var(--start) 16%,var(--panel));color:var(--start)}
+.insp .seg button.on.e{background:color-mix(in srgb,var(--end) 14%,var(--panel));color:var(--end)}
+.flags{display:flex;gap:8px;flex-wrap:wrap}
+.ed{position:relative;background:var(--lane);border:1px solid var(--line);border-radius:var(--r2);height:calc(100vh - 480px);min-height:360px;overflow:hidden;box-shadow:var(--shadow)}
+.ed canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.ed .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--mute);text-align:center;padding:30px}
+.ed .empty b{color:var(--ink);font-size:17px}
+.ed .ed-tip{position:absolute;left:14px;bottom:12px;font-size:12.5px;color:var(--mute);background:color-mix(in srgb,var(--panel) 88%,transparent);padding:4px 10px;border-radius:8px;pointer-events:none}
+.cam{background:#000;border-radius:var(--r2);overflow:hidden;position:relative;aspect-ratio:9/16;width:100%;max-height:calc(100vh - 360px);margin:0 auto;box-shadow:var(--shadow)}
+.cam canvas{width:100%;height:100%;display:block}
+.cam .cam-lab{position:absolute;left:10px;top:10px;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:3px 8px;letter-spacing:.02em}
+.cam-wrap{display:flex;justify-content:center}
+.cam-wrap .cam{width:auto;height:min(560px,calc(100vh - 380px));min-height:300px}
+.strip{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:10px;box-shadow:var(--shadow);max-height:calc(100vh - 120px);overflow:auto;display:flex;flex-direction:column;gap:6px}
+.strip h3{margin:4px 6px 6px;font-size:13px;color:var(--mute);font-weight:700;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.strip h3 .grow{flex:1}
+.strip h3 button{min-height:30px;font-size:12.5px;padding:0 10px;text-transform:none;letter-spacing:0}
+.sh{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid transparent;border-radius:12px;padding:8px 10px;cursor:pointer;background:none;text-align:left;min-height:0;justify-content:stretch}
+.sh:hover{background:var(--panel2)}
+.sh.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 9%,var(--panel))}
+.sh.live{box-shadow:inset 3px 0 0 var(--gold)}
+.sh canvas{width:44px;height:78px;border-radius:5px;background:var(--lane2);grid-row:span 2}
+.sh .n{font-weight:800;font-size:14px}
+.sh .m{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh .tm{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums;grid-row:span 2;align-self:start;padding-top:2px}
+.sh .fl{color:var(--warn);font-weight:800}
+
+/* timeline */
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--shadow);overflow:hidden}
+.tl-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tl-bar .hint{font-size:12.5px}
+.tl-bar button{min-height:32px;padding:0 10px;font-size:13px}
+.tl-sc{overflow-x:auto;overflow-y:hidden;position:relative}
+.tl-in{position:relative;height:178px;cursor:text}
+.tl-ruler{position:absolute;left:0;right:0;top:0;height:22px;border-bottom:1px solid var(--line);font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.tl-ruler i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);padding-left:4px;font-style:normal;line-height:22px}
+.tl-shots{position:absolute;left:0;right:0;top:28px;height:40px}
+.tb{position:absolute;top:0;height:40px;border:1.5px solid var(--line2);border-radius:9px;background:var(--panel2);display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12.5px;font-weight:700;overflow:hidden;white-space:nowrap;cursor:pointer;user-select:none}
+.tb .mv{font-weight:500;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.tb.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--panel))}
+.tb.flag{border-style:dashed;border-color:var(--warn)}
+.tb .ed-l{position:absolute;left:-2px;top:0;bottom:0;width:10px;cursor:ew-resize}
+.tb .ed-l:hover,.tb .ed-l.drag{background:color-mix(in srgb,var(--gold) 55%,transparent)}
+.tl-wave{position:absolute;left:0;top:76px;height:54px;display:block}
+.tl-words{position:absolute;left:0;right:0;top:132px;height:42px}
+.w{position:absolute;top:4px;font-size:12px;white-space:nowrap;color:var(--ink);padding:1px 3px;border-radius:5px;cursor:pointer;user-select:none;line-height:1.3}
+.w:hover{background:var(--panel2)}
+.w.est{color:var(--est);font-style:italic}
+.w.cue{background:var(--gold);color:#111;font-weight:800}
+.w.ln0::before{content:attr(data-ln);position:absolute;left:3px;top:-14px;font-size:10px;font-weight:800;color:var(--faint);font-style:normal}
+.w.alt{top:22px}
+.tl-snap{position:absolute;top:22px;bottom:0;width:0;border-left:2px dashed var(--gold);pointer-events:none}
+.tl-head{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--play);pointer-events:none;z-index:3}
+.tl-head::before{content:"";position:absolute;left:-6px;top:0;border:5px solid transparent;border-top:7px solid var(--play)}
+
+/* shots page */
+.shots-t td{vertical-align:top}
+.shots-t canvas{width:54px;height:96px;border-radius:5px;background:var(--lane2);display:inline-block;margin-right:6px}
+.shots-t .fr{white-space:nowrap}
+.shots-t .ln b{background:var(--gold);color:#111;border-radius:4px;padding:0 3px}
+.shots-t tr.on td{background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.shots-t td.num{font-weight:800;font-size:16px}
+.shots-t .fs{color:var(--warn);font-weight:700;font-size:13px}
+
+/* art page */
+.art-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.art-bar input[type=search]{min-width:260px}
+.seg2{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.seg2 button{border:0;border-radius:0;min-height:36px;padding:0 14px;font-size:13px;font-weight:700;background:var(--panel)}
+.seg2 button+button{border-left:1px solid var(--line2)}
+.seg2 button.on{background:var(--ink);color:var(--bg)}
+.art-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.ac{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.ac.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.ac .th{aspect-ratio:3/4;background:var(--lane2) center/contain no-repeat;position:relative;cursor:zoom-in}
+.ac .th img{width:100%;height:100%;object-fit:contain;display:block}
+.ac .th .kb{position:absolute;left:8px;top:8px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 7px}
+.ac .meta{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.ac .nm{font-weight:700;font-size:13px;overflow-wrap:anywhere;line-height:1.3}
+.ac .pt{font-size:11.5px;color:var(--faint);overflow-wrap:anywhere}
+.ac .acts{display:flex;gap:6px;flex-wrap:wrap}
+.ac .acts button,.ac .acts select{min-height:32px;font-size:12.5px;padding:0 10px}
+.art-more{margin-top:18px;text-align:center}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.86);z-index:220;display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb .cap{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-size:13px}
+
+/* settings */
+.fs-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.fs-row .v{font-size:14px;overflow-wrap:anywhere}
+.fs-row .v small{display:block;color:var(--mute);font-size:12.5px}
+@media(max-width:760px){.fs-row{grid-template-columns:1fr}}
+
+/* full screen camera */
+.fsv{position:fixed;inset:0;background:#000;z-index:230;display:flex;align-items:center;justify-content:center}
+.fsv canvas{height:100%;max-width:100%;aspect-ratio:9/16}
+.fsv .x{position:absolute;right:16px;top:14px;color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+.fsv .ov{position:absolute;left:16px;top:16px;color:#fff;font-size:13px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:8px}
+
+/* shortcut sheet */
+.keysbox{width:min(980px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;padding:30px 34px;max-width:none}
+.ks-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 34px}
+.ks-g h4{margin:16px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.ks-g div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ks-g kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 7px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;background:var(--panel2);font:600 12px/1.5 inherit;color:var(--ink)}
+.side-keys{justify-content:flex-start}
+
+@media print{
+  .side,.topbox,.no-print{display:none!important}
+  .app{display:block}
+  body{background:#fff;color:#000}
+  .page{display:none!important}
+  body[data-page=shots] .page[data-page=shots]{display:block!important}
+  .panel{box-shadow:none;border:0;padding:0}
+  .shots-t tr{break-inside:avoid}
+}
+@media(max-width:900px){.bd-side{position:static}.ed{height:56vh}}
+
+</style>
+</head>
+<body data-page="board">
+<div class="app">
+<aside class="side" id="side" aria-label="Board Room Magic">
+  <div class="brand" id="brand">
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark board" aria-hidden="true"></span><div class="bn">Board Room Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
+    <div class="lz-menu" id="lzMenu" hidden role="menu">
+      <div class="lz-lab">Lazarus</div>
+      <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
+      <a href="#" data-app="board" class="on" role="menuitem">Board Room Magic<span>Frame the camera, time it to the read</span></a>
+    </div>
+  </div>
+  <div class="side-story"><span class="side-lab">Short</span><select id="shortSel" aria-label="Short"></select></div>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <span class="side-lab">Make</span>
+    <button data-page="board" title="Frame each shot on its painting and play the animatic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="7" width="7" height="10" rx="1"/></svg>Board</button>
+    <button data-page="shots" title="The shot list: every shot, its move, its word and its length"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><rect x="3" y="4.5" width="3" height="3" rx=".6"/><rect x="3" y="10.5" width="3" height="3" rx=".6"/><rect x="3" y="16.5" width="3" height="3" rx=".6"/></svg>Shots</button>
+    <button data-page="art" title="Every painting, plate and layer in the short's folder"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.6"/></svg>Art<span class="badge" id="artCount"></span></button>
+    <span class="side-lab">Setup</span>
+    <button data-page="settings" title="Folders, the read, captions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
+    <button class="side-keys" id="bKeys" title="Every key, on one sheet (?)"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>Shortcuts<span class="badge"><kbd>?</kbd></span></button>
+  </nav>
+  <div class="side-foot">
+    <button id="bFolders" class="fold" hidden></button>
+    <div class="mrow"><span id="saved" class="saved grow">Loading…</span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button></span></div>
+  </div>
+</aside>
+
+<div class="stage">
+<div class="topbox">
+<header class="top">
+  <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
+  <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small></div>
+  <div class="top-acts">
+    <span id="readChip" class="chip" hidden></span>
+    <span class="tc" id="tc">0:00.0</span>
+    <button id="bPlay" title="Play the animatic from the playhead (Space)">▶ Play</button>
+    <button id="bFull" title="The camera full screen (F)">Full screen</button>
+  </div>
+</header>
+</div>
+
+<main>
+<section class="page" data-page="board">
+  <div class="bd">
+    <div class="bd-main">
+      <div class="insp" id="insp"></div>
+      <div class="ed" id="ed"><canvas id="edCv"></canvas><div class="empty" id="edEmpty" hidden></div><span class="ed-tip" id="edTip">Drag a frame to move it, a corner to size it. 1 and 2 pick the start or end frame.</span></div>
+      <div class="tl" id="tl">
+        <div class="tl-bar"><b>Timeline</b><span class="hint" id="tlHint">Drag a shot's left edge: it snaps to a word. Alt places it freely.</span><span class="grow"></span><button id="tlOut" title="Zoom out">−</button><button id="tlFit" title="Fit the scene">Fit</button><button id="tlIn" title="Zoom in">+</button></div>
+        <div class="tl-sc" id="tlSc"><div class="tl-in" id="tlIn2"><div class="tl-ruler" id="tlRuler"></div><div class="tl-shots" id="tlShots"></div><canvas class="tl-wave" id="tlWave"></canvas><div class="tl-words" id="tlWords"></div><div class="tl-head" id="tlHead"></div></div></div>
+      </div>
+    </div>
+    <div class="bd-side">
+      <div class="cam-wrap"><div class="cam" id="cam"><canvas id="camCv" width="540" height="960"></canvas><span class="cam-lab" id="camLab">Camera</span></div></div>
+      <div class="strip" id="strip"></div>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-page="shots">
+  <div class="panel">
+    <div class="row no-print" style="margin-bottom:14px"><h2 class="ph grow" id="shotsTitle">Shot list</h2><button id="bPrint">Print</button></div>
+    <p class="lede" id="shotsLede"></p>
+    <div class="scroll"><table class="shots-t" id="shotsT"></table></div>
+  </div>
+</section>
+
+<section class="page" data-page="art">
+  <div class="art-bar">
+    <input type="search" id="artQ" placeholder="Search by name or folder" aria-label="Search the art">
+    <div class="seg2" id="artKind"><button data-k="all" class="on">All</button><button data-k="painting">Paintings</button><button data-k="plate">Plates</button><button data-k="layer">Layers</button></div>
+    <span class="grow"></span><span class="hint" id="artInfo"></span><button id="bRescan">Look again</button>
+  </div>
+  <div class="art-g" id="artG"></div>
+  <div class="art-more"><button id="artMore" hidden>Show more</button></div>
+</section>
+
+<section class="page" data-page="settings">
+  <div class="panel">
+    <h2>Folders</h2>
+    <p class="lede">Board Room Magic shares these with Voice Magic, so a folder chosen in one app works in both. It never moves, renames or deletes anything in them.</p>
+    <div id="fsRows"></div>
+  </div>
+  <div class="panel">
+    <h2>The read</h2>
+    <p class="lede">The board times every shot to the read. For a short recorded in Voice Magic, the read comes from the booth by itself. For one recorded elsewhere, pick its audio file here.</p>
+    <div id="readBox"></div>
+  </div>
+  <div class="panel">
+    <h2>The picture</h2>
+    <p class="lede">Every short is vertical: 1080 by 1920 at 24 frames a second.</p>
+    <label class="row"><input type="checkbox" id="optCap"> Show the captions on the camera, and their safe area on the painting <kbd>C</kbd></label>
+  </div>
+</section>
+</main>
+</div>
+</div>
+
+<div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
+<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Board Room Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
+<div class="toast" id="toast" hidden></div>
+<script>
+'use strict';
+/* ---------- basics ---------- */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r3=x=>Math.round(x*1000)/1000;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const pad2=n=>String(n).padStart(2,'0');
+function fmt(t){t=Math.max(0,t||0);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(1)}
+function fmtLen(t){return (Math.round((t||0)*10)/10).toFixed(1)+' s'}
+const LS={get(k,d){try{const v=localStorage.getItem('lzb.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('lzb.'+k,JSON.stringify(v))}catch(e){}}};
+let toastT=0;
+function toast(msg,ms){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,ms||4200)}
+function ask(title,body,ok,cancel){return new Promise(res=>{$('#mT').textContent=title;$('#mB').textContent=body;$('#mOk').textContent=ok||'OK';$('#mNo').textContent=cancel||'Cancel';$('#modal').hidden=false;$('#mOk').focus();
+  const done=v=>{$('#modal').hidden=true;$('#mOk').onclick=$('#mNo').onclick=null;res(v)};$('#mOk').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
+
+/* ---------- theme, shared with Voice Magic ---------- */
+function boothPrefs(){try{return JSON.parse(localStorage.getItem('mpbooth.view')||'{}')||{}}catch(e){return{}}}
+function applyTheme(){const t=boothPrefs().theme||'dark';if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;const b=$('#bTheme');if(b){b.textContent=t==='dark'?'☀':t==='light'?'☾':'A';b.title=t==='dark'?'Dark (click for light)':t==='light'?'Light (click to follow Windows)':'Follows Windows (click for dark)'}}
+function cycleTheme(){const p=boothPrefs();p.theme=(p.theme||'dark')==='dark'?'light':p.theme==='light'?'auto':'dark';try{localStorage.setItem('mpbooth.view',JSON.stringify(p))}catch(e){}applyTheme();ED.draw();CAM.draw()}
+const CSSC={};function css(v){const th=document.documentElement.dataset.theme||'auto';if(CSSC[th+v])return CSSC[th+v];let pr=document.getElementById('cssProbe');if(!pr){pr=document.createElement('i');pr.id='cssProbe';pr.style.cssText='position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';document.body.appendChild(pr)}pr.style.color='var('+v+')';const c=getComputedStyle(pr).color;return CSSC[th+v]=c}
+
+/* ---------- the booth's database: folder handles live here, shared by both apps ---------- */
+const DB={db:null};
+function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open('mp-booth');r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('takes'))d.createObjectStore('takes');if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta')};r.onsuccess=()=>{DB.db=r.result;DB.db.onversionchange=()=>{DB.db.close();DB.db=null};res(true)};r.onerror=()=>res(false);r.onblocked=()=>res(false)}catch(e){res(false)}})}
+function idbGet(store,key){return new Promise(res=>{if(!DB.db)return res(null);try{const r=DB.db.transaction(store).objectStore(store).get(key);r.onsuccess=()=>res(r.result==null?null:r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbPut(store,key,val){return new Promise(res=>{if(!DB.db)return res(false);try{const tx=DB.db.transaction(store,'readwrite');tx.objectStore(store).put(val,key);tx.oncomplete=()=>res(true);tx.onerror=()=>res(false)}catch(e){res(false)}})}
+
+/* ---------- folders ---------- */
+const F={rec:null,titles:null,recOk:false,titlesOk:false};
+async function permOk(h,ask_){if(!h)return false;try{if(await h.queryPermission({mode:'readwrite'})==='granted')return true;if(!ask_)return false;return(await h.requestPermission({mode:'readwrite'}))==='granted'}catch(e){return false}}
+async function foldersLoad(){if(window.__LZB_TEST){F.rec=window.__LZB_TEST.rec;F.titles=window.__LZB_TEST.titles}else{F.rec=await idbGet('meta','dir');F.titles=await idbGet('meta','titlesdir')}F.recOk=await permOk(F.rec);F.titlesOk=await permOk(F.titles);foldersUi()}
+async function foldersReconnect(){F.recOk=await permOk(F.rec,true);F.titlesOk=await permOk(F.titles,true);foldersUi();if(F.recOk||F.titlesOk)await boot2()}
+async function pickFolder(which){
+  if(!window.showDirectoryPicker)return toast("This browser can't open folders. Use Chrome or Edge.",6000);
+  const o=which==='rec'?{id:'mp-booth',hint:'Choose Machine Poet\\10 Library\\Recordings\\raw, the folder Voice Magic records into.'}:{id:'mp-titles',hint:'Choose Machine Poet\\20 Titles, the folder that holds a folder for each short.'};
+  toast(o.hint,7000);
+  try{const h=await showDirectoryPicker({id:o.id,mode:'readwrite'});if(which==='rec'){F.rec=h;F.recOk=true;await idbPut('meta','dir',h)}else{F.titles=h;F.titlesOk=true;await idbPut('meta','titlesdir',h)}foldersUi();await boot2()}catch(e){if(e&&e.name!=='AbortError')toast("Couldn't use that folder: "+(e.message||e),6000)}
+}
+function foldersUi(){
+  const b=$('#bFolders'),need=(F.rec&&!F.recOk)||(F.titles&&!F.titlesOk),none=!F.rec||!F.titles;
+  b.hidden=!(need||none);b.className='fold '+(need||none?'need':'ok');b.textContent=need?'Reconnect the folders':'Choose the folders';
+  b.onclick=()=>need?foldersReconnect():go('settings');
+  const rows=$('#fsRows');if(!rows)return;
+  const row=(lab,h,ok,which,what)=>'<div class="fs-row"><b>'+lab+'</b><div class="v">'+(h?esc(h.name)+(ok?' <span class="ok">· connected</span>':' <span class="chip warn">needs a click to reconnect</span>'):'<span class="chip warn">not chosen</span>')+'<small>'+what+'</small></div><div class="row">'+(h&&!ok?'<button data-re="1">Reconnect</button>':'')+'<button data-pick="'+which+'">'+(h?'Change…':'Choose…')+'</button></div></div>';
+  rows.innerHTML=row('Recordings',F.rec,F.recOk,'rec','Machine Poet\\10 Library\\Recordings\\raw. The scripts, and each short\'s read and word timing from Voice Magic.')+row('Titles',F.titles,F.titlesOk,'titles','Machine Poet\\20 Titles. Each short\'s art, and where its board is saved.');
+  rows.querySelectorAll('[data-pick]').forEach(x=>x.onclick=()=>pickFolder(x.dataset.pick));rows.querySelectorAll('[data-re]').forEach(x=>x.onclick=foldersReconnect);
+}
+async function dirAt(root,path,create){let d=root;for(const p of path.split('/').filter(Boolean))d=await d.getDirectoryHandle(p,create?{create:true}:undefined);return d}
+async function fileAt(root,path){const parts=path.split('/').filter(Boolean),name=parts.pop(),d=await dirAt(root,parts.join('/'));return(await d.getFileHandle(name)).getFile()}
+async function writeAt(root,path,data){const parts=path.split('/').filter(Boolean),name=parts.pop(),d=await dirAt(root,parts.join('/'),true),fh=await d.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()}
+async function tryFile(root,path){try{return await fileAt(root,path)}catch(e){return null}}
+
+/* ---------- zips: list and read single files without unpacking ---------- */
+const ZIPS=new Map();
+async function zipList(file){
+  const size=file.size,tail=Math.min(size,65557),tb=new DataView(await file.slice(size-tail).arrayBuffer());
+  let e=-1;for(let i=tail-22;i>=0;i--)if(tb.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('not a zip');
+  let n=tb.getUint16(e+10,true),cdSize=tb.getUint32(e+12,true),cdOff=tb.getUint32(e+16,true);
+  if(cdOff===0xffffffff||n===0xffff){ // zip64
+    const L=e-20;if(L>=0&&tb.getUint32(L,true)===0x07064b50){const off=Number(tb.getBigUint64(L+8,true)),z=new DataView(await file.slice(off,off+56).arrayBuffer());n=Number(z.getBigUint64(32,true));cdSize=Number(z.getBigUint64(40,true));cdOff=Number(z.getBigUint64(48,true))}}
+  const cd=new DataView(await file.slice(cdOff,cdOff+cdSize).arrayBuffer()),td=new TextDecoder(),out=[];let p=0;
+  for(let k=0;k<n&&p+46<=cd.byteLength;k++){
+    if(cd.getUint32(p,true)!==0x02014b50)break;
+    const method=cd.getUint16(p+10,true);let csize=cd.getUint32(p+20,true),usize=cd.getUint32(p+24,true);const nl=cd.getUint16(p+28,true),el=cd.getUint16(p+30,true),cl=cd.getUint16(p+32,true);let lho=cd.getUint32(p+42,true);
+    const name=td.decode(new Uint8Array(cd.buffer,p+46,nl));
+    if(csize===0xffffffff||usize===0xffffffff||lho===0xffffffff){let q=p+46+nl;const end=q+el;while(q+4<=end){const id=cd.getUint16(q,true),len=cd.getUint16(q+2,true);if(id===1){let r=q+4;if(usize===0xffffffff){usize=Number(cd.getBigUint64(r,true));r+=8}if(csize===0xffffffff){csize=Number(cd.getBigUint64(r,true));r+=8}if(lho===0xffffffff){lho=Number(cd.getBigUint64(r,true))}}q+=4+len}}
+    if(!name.endsWith('/'))out.push({name,method,csize,usize,lho});
+    p+=46+nl+el+cl;
+  }
+  return out;
+}
+async function zipRead(file,en){
+  const h=new DataView(await file.slice(en.lho,en.lho+30).arrayBuffer()),start=en.lho+30+h.getUint16(26,true)+h.getUint16(28,true),raw=file.slice(start,start+en.csize);
+  if(en.method===0)return raw;
+  if(en.method!==8)throw new Error('This zip uses a compression the browser can\'t read.');
+  return await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+}
+
+/* ---------- shorts and scripts (the same files Voice Magic reads) ---------- */
+function parseScript(text){ // identical to the booth's, so line numbers match the mix plans
+  const scenes=[];let cur=null;
+  for(const raw of text.split('\n')){
+    const l=raw.trim();if(!l)continue;
+    if(l.startsWith('## ')){cur={title:l.slice(3).trim(),lines:[]};scenes.push(cur);continue}
+    if(!cur){cur={title:'Scene 1',lines:[]};scenes.push(cur)}
+    let s=l;if(s[0]==='?')s=s.slice(1);
+    const m=s.match(/^([A-Z][A-Z0-9 .'()&-]{0,40}?):\s+(.*)$/);
+    if(!m){cur.lines.push({speakers:[],text:s,note:true});continue}
+    const name=m[1].trim();
+    if(name==='SFX'){cur.lines.push({speakers:[],text:m[2],sfx:true});continue}
+    cur.lines.push({speakers:name.split(/\s*&\s*/).map(x=>x.trim()).filter(Boolean),text:m[2]});
+  }
+  if(!scenes.length)scenes.push({title:'Scene 1',lines:[]});
+  return scenes;
+}
+function frontMatter(txt){const m=txt.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?/);const fm={};if(m)for(const l of m[1].split('\n')){const i=l.indexOf(':');if(i>0)fm[l.slice(0,i).trim()]=l.slice(i+1).trim()}return{fm,body:m?txt.replace(/\r/g,'').slice(m[0].length):txt.replace(/\r/g,'')}}
+const SH={list:[],def:null,scenes:null,si:0};
+async function loadShorts(){
+  SH.list=[];if(!F.recOk)return;
+  let d;try{d=await dirAt(F.rec,'scripts')}catch(e){return}
+  for await(const [name,h] of d.entries()){
+    if(h.kind!=='file'||!/\.md$/i.test(name)||/^readme\.md$/i.test(name))continue;
+    try{const txt=await(await h.getFile()).text(),{fm,body}=frontMatter(txt),id=(fm.id||name.replace(/\.md$/i,'')).trim();
+      SH.list.push({id,titleId:(fm.titleId||id).trim(),title:fm.title||id,note:fm.note||'',group:fm.group||'',order:+fm.order||999,status:(fm.status||'').toLowerCase(),body})}catch(e){}
+  }
+  const rank=d=>d.status==='working'?0:d.status==='done'?2:1;
+  SH.list.sort((a,b)=>rank(a)-rank(b)||a.order-b.order||a.title.localeCompare(b.title));
+}
+function shortsSelect(){
+  const sel=$('#shortSel'),g={0:'In the works',1:'Coming up',2:'Done'};let h='',last=-1;
+  if(!SH.list.length){sel.innerHTML='<option>'+(F.recOk?'No scripts yet':'Choose the folders first')+'</option>';sel.disabled=true;return}
+  sel.disabled=false;
+  for(const d of SH.list){const r=d.status==='working'?0:d.status==='done'?2:1;if(r!==last){if(last>=0)h+='</optgroup>';h+='<optgroup label="'+g[r]+'">';last=r}h+='<option value="'+esc(d.id)+'">'+esc(d.title)+'</option>'}
+  sel.innerHTML=h+'</optgroup>';if(SH.def)sel.value=SH.def.id;
+}
+
+/* ---------- where a short's things live ---------- */
+const isTest=def=>def&&def.status==='done'; // finished shorts are only practised on: their boards go to a test folder
+function boardDirPath(def){return isTest(def)?'board-tests/'+def.titleId:def.titleId+'/board'}
+async function titleDir(def,create){if(!F.titlesOk)return null;try{return await dirAt(F.titles,def.titleId,create)}catch(e){return null}}
+const planPath=si=>SH.def.titleId+'/mix/scene-'+pad2(si+1)+'.mix.json';
+const readPath=si=>SH.def.titleId+'/mix/scene-'+pad2(si+1)+'.read.wav';
+
+/* ---------- the read and its timing ---------- */
+const TM={lines:[],words:[],end:8,est:true,src:'none',plan:null,planMod:0,readMod:0,buf:null,peaks:null,readName:'',sttAt:0};
+let ACTX=null;const actx=()=>ACTX||(ACTX=new (window.AudioContext||window.webkitAudioContext)());
+async function decodeFile(f){const ab=await f.arrayBuffer();return await actx().decodeAudioData(ab)}
+function splitWords(text){return String(text).split(/\s+/).filter(w=>/[\w']/.test(w))}
+async function loadTiming(quiet){
+  const def=SH.def,si=SH.si,P=SH.scenes[si];if(!def||!P)return;
+  let plan=null,planF=null,readF=null;
+  if(F.recOk){planF=await tryFile(F.rec,planPath(si));readF=await tryFile(F.rec,readPath(si))}
+  if(planF){try{plan=JSON.parse(await planF.text())}catch(e){plan=null}}
+  const ext=BD.doc&&BD.doc.read&&BD.doc.read.file?BD.doc.read:null;
+  // the audio: the booth's read first; else a file picked for this short
+  let buf=null,src='none',name='';
+  if(readF){if(readF.lastModified!==TM.readMod||!TM.buf||TM.src!=='booth'){try{buf=await decodeFile(readF)}catch(e){}}else buf=TM.buf;if(buf){src='booth';name='Voice Magic read'}}
+  if(!buf&&ext){const td=await titleDir(def);const f=td?await tryFile(td,ext.file):null;if(f){if(TM.src==='file'&&TM.readName===ext.file&&TM.buf)buf=TM.buf;else{try{buf=await decodeFile(f)}catch(e){}}if(buf){src='file';name=ext.file}}}
+  TM.planMod=planF?planF.lastModified:0;TM.readMod=readF?readF.lastModified:0;TM.plan=plan;
+  if(buf!==TM.buf){TM.buf=buf;TM.peaks=null}
+  TM.src=src;TM.readName=name;
+  // the lines: the plan's when the booth has one (same numbering), else the script's
+  const src_lines=plan&&Array.isArray(plan.lines)&&plan.lines.length?plan.lines:P.lines.map((l,i)=>({line:i+1,who:l.speakers.join(' & '),text:l.text,sfx:!!l.sfx,note:!!l.note,start:null,end:null}));
+  const sttLines=src!=='booth'&&ext&&Array.isArray(ext.lines)?ext.lines:null;
+  const out=[];let t=0.5,anyEst=false;
+  for(const l0 of src_lines){
+    const L={line:l0.line,who:l0.who||'',text:l0.text||'',sfx:!!l0.sfx,note:!!l0.note,start:null,end:null,words:[],est:false};
+    const st=sttLines&&sttLines.find(x=>x.line===L.line);
+    if(src==='booth'&&l0.start!=null){L.start=l0.start;L.end=l0.end;if(Array.isArray(l0.words)&&l0.words.length)L.words=l0.words.map(w=>({word:w.word,at:w.at,end:w.end}))}
+    else if(st&&st.start!=null){L.start=st.start;L.end=st.end;L.words=(st.words||[]).map(w=>({word:w.word,at:w.at,end:w.end}))}
+    if(L.sfx||L.note){L.start=L.start==null?t:L.start;L.end=L.start;out.push(L);continue}
+    if(L.start==null){const n=splitWords(L.text).length;L.start=t+(out.length?0.35:0);L.end=L.start+Math.max(0.8,n*60/150);L.est=true;anyEst=true}
+    if(!L.words.length){const ws=splitWords(L.text),tot=ws.reduce((a,w)=>a+w.length+1,0)||1;let x=L.start;for(const w of ws){const d=(L.end-L.start)*(w.length+1)/tot;L.words.push({word:w,at:r3(x),end:r3(x+d),est:true});x+=d}if(!L.est)L.wordsEst=true}
+    t=Math.max(t,L.end);out.push(L);
+  }
+  TM.lines=out;TM.est=anyEst||src==='none';
+  TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
+  TM.words.sort((a,b)=>a.at-b.at);
+  TM.end=r3(Math.max(t,buf?buf.duration:0)+1.5);
+  readChip();
+}
+function readChip(){
+  const c=$('#readChip');if(!SH.def){c.hidden=true;return}c.hidden=false;
+  const wEst=TM.words.some(w=>w.est);
+  if(TM.src==='none'){c.className='chip warn est';c.textContent='No read yet: timing estimated';c.title='Record the short in Voice Magic, or pick a read in Settings. Shots stay on their words when the read arrives.'}
+  else{c.className='chip'+(TM.est||wEst?' est':' ok');c.textContent=(TM.src==='booth'?'Read from Voice Magic':'Read: '+TM.readName.split('/').pop())+(TM.est?' · some lines estimated':wEst?' · words estimated':'');c.title=wEst?'Word timing comes from Voice Magic (Find word timing on the Mix page) or from Settings here.':''}
+}
+function lineOf(n){return TM.lines.find(l=>l.line===n)}
+
+/* ---------- art: every picture in the short's folder, zips included ---------- */
+const ART={items:[],byPath:new Map(),scanned:'',busy:false,thumbs:new Map(),bmp:new Map(),ready:new Map()};
+const IMG=/\.(png|jpe?g|webp)$/i;
+function kindOf(path){const n=path.split('/').pop().toLowerCase();if(/_plate(\b|[._-])/.test(n)||/(^|[_-])plate(s)?[._-]/.test(n))return'plate';if(/_layer-/.test(n)||/(^|[_-])layer[._-]/.test(n))return'layer';return'painting'}
+async function scanArt(force){
+  const def=SH.def;if(!def)return;const key=def.titleId;if(ART.scanned===key&&!force)return;
+  ART.busy=true;ART.items=[];ART.byPath.clear();renderArt();
+  const root=await titleDir(def);
+  if(root){
+    const walk=async(dir,pre,depth)=>{
+      for await(const [name,h] of dir.entries()){
+        if(name.startsWith('.')||name==='desktop.ini')continue;
+        if(h.kind==='directory'){if(depth<5&&name!=='board')await walk(h,pre+name+'/',depth+1);continue}
+        if(IMG.test(name)){const f=await h.getFile();add({path:pre+name,name,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h})}
+        else if(/\.zip$/i.test(name)){try{const f=await h.getFile(),ents=await zipList(f);for(const en of ents){if(!IMG.test(en.name)||/(^|\/)__MACOSX\//.test(en.name))continue;add({path:pre+name+'/'+en.name,name:en.name.split('/').pop(),folder:pre+name,size:en.usize,mod:f.lastModified,fh:h,en})}}catch(e){}}
+      }
+    };
+    try{await walk(root,'',0)}catch(e){}
+  }
+  ART.items.sort((a,b)=>b.mod-a.mod||a.path.localeCompare(b.path));
+  ART.scanned=key;ART.busy=false;$('#artCount').textContent=ART.items.length||'';renderArt();
+  function add(it){it.kind=(BD.doc&&BD.doc.kinds&&BD.doc.kinds[it.path])||kindOf(it.path);ART.items.push(it);ART.byPath.set(it.path,it)}
+}
+async function artBlob(it){const f=await it.fh.getFile();return it.en?await zipRead(f,it.en):f}
+async function picBitmap(path){
+  if(!path)return null;if(ART.bmp.has(path))return ART.bmp.get(path);
+  const it=ART.byPath.get(path);if(!it)return null;
+  const p=(async()=>{try{return await createImageBitmap(await artBlob(it))}catch(e){return null}})();
+  ART.bmp.set(path,p);if(ART.bmp.size>12){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
+  const b=await p;if(b){it.w=b.width;it.h=b.height;if(ART.bmp.has(path))ART.ready.set(path,b)}return b;
+}
+async function thumbUrl(it){
+  if(ART.thumbs.has(it.path))return ART.thumbs.get(it.path);
+  const p=(async()=>{try{const b=await createImageBitmap(await artBlob(it),{resizeWidth:320,resizeQuality:'medium'});const c=new OffscreenCanvas(b.width,b.height);c.getContext('2d').drawImage(b,0,0);it.ratio=b.height/b.width;const bl=await c.convertToBlob({type:'image/jpeg',quality:.82});return URL.createObjectURL(bl)}catch(e){return''}})();
+  ART.thumbs.set(it.path,p);return p;
+}
+
+/* ---------- the board: shots on paintings, each starting on a word ---------- */
+const OUT={w:1080,h:1920,fps:24},AR=9/16;
+const EASES=[['smooth','Smooth'],['out','Hard start'],['in','Hard land'],['linear','Even']];
+const EASE={smooth:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t),linear:t=>t};
+const BD={doc:null,dir:null,file:'',sel:0,edit:'end',undo:[],redo:[],dirty:false,savedAt:0,saving:false,ver:1};
+
+function newDoc(def){return{format:'lazarus-board/1',help:'Read BOARD-GUIDE.md in the board folder. Shots start on a word of the read (cue: line, word, offset). Frames are rectangles in the painting\'s own pixels, always 9:16.',
+  short:def.title,shortId:def.id,titleId:def.titleId,note:def.note||null,version:1,status:'draft',size:{w:OUT.w,h:OUT.h,fps:OUT.fps},captions:true,read:null,kinds:{},
+  updatedAt:new Date().toISOString(),updatedBy:'board',shots:[]}}
+const shotsOf=si=>BD.doc?BD.doc.shots.filter(s=>(s.scene||1)===si+1):[];
+const curShots=()=>shotsOf(SH.si);
+
+/* frames */
+function wideFrame(pw,ph){let w,h;if(pw/ph>AR){h=ph;w=ph*AR}else{w=pw;h=pw/AR}return{x:r3((pw-w)/2),y:r3((ph-h)/2),w:r3(w),h:r3(h)}}
+function scaled(f,k,pw,ph){const cx=f.x+f.w/2,cy=f.y+f.h/2,w=f.w*k,h=w/AR;return fitIn({x:cx-w/2,y:cy-h/2,w,h},pw,ph)}
+function fitIn(f,pw,ph){const wide=wideFrame(pw,ph);let w=clamp(f.w,Math.min(pw,ph)*0.06,wide.w),h=w/AR;const x=clamp(f.x+(f.w-w)/2,0,pw-w),y=clamp(f.y+(f.h-h)/2,0,ph-h);return{x:r3(x),y:r3(y),w:r3(w),h:r3(h)}}
+function lerpFrame(a,b,k){const lw=Math.exp(Math.log(a.w)+(Math.log(b.w)-Math.log(a.w))*k),acx=a.x+a.w/2,acy=a.y+a.h/2,bcx=b.x+b.w/2,bcy=b.y+b.h/2,cx=acx+(bcx-acx)*k,cy=acy+(bcy-acy)*k,h=lw/AR;return{x:cx-lw/2,y:cy-h/2,w:lw,h}}
+function sameFrame(a,b){return Math.abs(a.x-b.x)<0.5&&Math.abs(a.y-b.y)<0.5&&Math.abs(a.w-b.w)<0.5}
+function moveName(s){
+  if(!s.start||!s.end)return'';const a=s.start,b=s.end;if(sameFrame(a,b))return'held';
+  const z=b.w/a.w,cx=(b.x+b.w/2-(a.x+a.w/2))/a.w,cy=(b.y+b.h/2-(a.y+a.h/2))/a.h,p=[];
+  if(z<0.94)p.push('push in');else if(z>1.06)p.push('pull out');
+  if(Math.abs(cx)>0.06)p.push(cx>0?'pan right':'pan left');
+  if(Math.abs(cy)>0.06)p.push(cy>0?'tilt down':'tilt up');
+  return p.length?p.join(', '):'drift';
+}
+const shotName=s=>s.autoName===false&&s.name?s.name:moveName(s);
+
+/* time: every shot starts on its word; it ends where the next starts */
+function cueTime(c){
+  const L=lineOf(c&&c.line);if(!L)return{t:0,miss:true};
+  let base=L.start,miss=false;if(c.word){const w=L.words[c.word-1];if(w)base=w.at;else miss=true}
+  return{t:Math.max(0,base+(c.offset||0)),miss};
+}
+function timed(si){
+  si=si==null?SH.si:si;const ss=shotsOf(si).map(s=>{const c=cueTime(s.cue);return{s,t:c.t,miss:c.miss}});
+  ss.sort((a,b)=>a.t-b.t);
+  return ss.map((x,i)=>{const at=i===0?0:x.t,end=i<ss.length-1?ss[i+1].t:TM.end;return{s:x.s,n:i+1,at:r3(at),end:r3(end),len:r3(Math.max(0,end-at)),miss:x.miss}});
+}
+function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push('its word is gone from the line');
+  const held=s.start&&s.end&&sameFrame(s.start,s.end);if(held&&!s.hold)f.push(x.len>1?'holds still for '+fmtLen(x.len):'doesn\'t move');
+  if(x.len<0.4&&x.len>=0)f.push('shorter than half a second');return f}
+function anchorAt(t,free){
+  const ws=TM.words;if(!ws.length){const L=TM.lines.find(l=>!l.sfx&&!l.note);return{line:L?L.line:1,word:null,offset:r3(t-(L?L.start:0))}}
+  if(!free){let best=ws[0];for(const w of ws)if(Math.abs(w.at-t)<Math.abs(best.at-t))best=w;return{line:best.line,word:best.idx,offset:0}}
+  let w=ws[0];for(const x of ws)if(x.at<=t+0.0005)w=x;return{line:w.line,word:w.idx,offset:r3(t-w.at)};
+}
+const cueLabel=c=>{const L=lineOf(c.line);if(!L)return'line '+c.line;const w=c.word&&L.words[c.word-1];return'line '+c.line+(w?', "'+w.word.replace(/[^\w']/g,'')+'"':'')+(c.offset?(c.offset>0?' +':' ')+c.offset.toFixed(2)+' s':'')};
+
+/* the first board: one shot per spoken line, on the newest painting, a gentle push in */
+async function seedShots(){
+  const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
+  if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
+  const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
+  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph);return{id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''}});
+}
+
+/* undo, saving */
+function snap(){return JSON.stringify(BD.doc)}
+function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];fn();touched(soft)}
+function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots()}}
+function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
+function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
+function fileObj(){
+  const d=JSON.parse(snap());
+  for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}
+  d.shots.sort((a,b)=>(a.scene||1)-(b.scene||1)||(a.at||0)-(b.at||0));
+  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),estimated:l.est||undefined}));
+  d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
+  return d;
+}
+async function saveBoard(){
+  if(!BD.doc||BD.saving)return;const def=SH.def;
+  if(!F.titlesOk){try{await idbPut('meta','board:'+def.id,snap())}catch(e){}BD.dirty=false;savedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
+  BD.saving=true;
+  try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(def),true);
+    const name=def.titleId+'_board_v'+BD.ver+'.board.json';
+    const fh=await BD.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(fileObj(),null,2));await w.close();
+    BD.file=name;BD.known=(await fh.getFile()).lastModified;BD.dirty=false;BD.savedAt=Date.now();savedUi();await writeGuide();
+  }catch(e){savedUi('Couldn\'t save: '+(e.message||e));}
+  finally{BD.saving=false}
+}
+function savedUi(msg){const s=$('#saved');if(msg){s.textContent=msg;s.className='saved grow bad';return}
+  s.className='saved grow';s.textContent=!BD.doc?'':BD.dirty?'Saving…':BD.savedAt?'Saved '+new Date(BD.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Saved'}
+async function loadBoard(){
+  const def=SH.def;BD.doc=null;BD.dir=null;BD.file='';BD.ver=1;BD.undo=[];BD.redo=[];BD.sel=0;BD.known=0;
+  if(F.titlesOk){try{BD.dir=await dirAt(F.titles,boardDirPath(def));let best=null;const re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_board_v(\\d+)\\.board\\.json$');
+      for await(const [name,h] of BD.dir.entries()){const m=h.kind==='file'&&name.match(re);if(m&&(!best||+m[1]>best.v))best={v:+m[1],h,name}}
+      if(best){const f=await best.h.getFile();BD.doc=JSON.parse(await f.text());BD.ver=best.v;BD.file=best.name;BD.known=f.lastModified}}catch(e){BD.dir=null}}
+  if(!BD.doc){const saved=await idbGet('meta','board:'+def.id);if(saved){try{BD.doc=JSON.parse(saved)}catch(e){}}}
+  if(BD.doc&&BD.doc.format!=='lazarus-board/1')BD.doc=null;
+  return!!BD.doc;
+}
+async function writeGuide(){if(!BD.dir||BD.guided===BD.dir)return;try{const fh=await BD.dir.getFileHandle('BOARD-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(BOARD_GUIDE);await w.close();BD.guided=BD.dir}catch(e){}}
+
+/* editing operations */
+const selShot=()=>{const T=timed();return T[clamp(BD.sel,0,T.length-1)]||null};
+function selectShot(i,seek){const T=timed();if(!T.length)return;BD.sel=clamp(i,0,T.length-1);if(seek!==false&&!PL.on)PL.t=T[BD.sel].at+0.001;renderAll(true)}
+function splitAt(t){
+  const T=timed(),x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];if(!x)return;const s=x.s;
+  const cue=anchorAt(t,false),ct=cueTime(cue).t;if(ct<=x.at+0.05||ct>=x.end-0.05)return toast('Pick a word inside the shot to split it there.');
+  const k=(ct-x.at)/Math.max(0.01,x.len),e=EASE[s.ease||'smooth'](k),mid=s.start&&s.end?lerpFrame(s.start,s.end,e):null;
+  change(()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();n.cue=cue;n.note='';if(mid){n.start={x:r3(mid.x),y:r3(mid.y),w:r3(mid.w),h:r3(mid.h)};s.end={...n.start}}const i=BD.doc.shots.indexOf(s);BD.doc.shots.splice(i+1,0,n)});
+  const T2=timed();BD.sel=T2.findIndex(y=>y.s.cue===cue);if(BD.sel<0)BD.sel=0;renderAll(true);toast('Split on "'+(lineOf(cue.line).words[cue.word-1]||{}).word+'".',1800);
+}
+function mergeNext(){const T=timed(),x=T[BD.sel],y=T[BD.sel+1];if(!x||!y)return toast('No shot after this one to merge.');
+  change(()=>{if(x.s.painting===y.s.painting&&y.s.end)x.s.end={...y.s.end};BD.doc.shots.splice(BD.doc.shots.indexOf(y.s),1)});toast('Merged shots '+x.n+' and '+y.n+'.',1800)}
+function removeShot(){const T=timed(),x=T[BD.sel];if(!x)return;if(T.length<2)return toast('A board needs at least one shot.');
+  change(()=>{BD.doc.shots.splice(BD.doc.shots.indexOf(x.s),1)});BD.sel=Math.max(0,BD.sel-1);renderAll(true);toast('Shot removed. The one before it runs on. Ctrl+Z brings it back.',3500)}
+function setCue(s,cue){change(()=>{s.cue=cue},true)}
+async function setPainting(s,path){
+  const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;
+  change(()=>{const keep=s.painting===path;s.painting=path;if(!keep||!s.start){const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph)}else{s.start=fitIn(s.start,pw,ph);s.end=fitIn(s.end,pw,ph)}});
+}
+function cycleEase(){const x=selShot();if(!x)return;const i=EASES.findIndex(e=>e[0]===(x.s.ease||'smooth'));change(()=>{x.s.ease=EASES[(i+1)%EASES.length][0]},true);toast('Ease: '+EASES[(i+1)%EASES.length][1],1400)}
+
+const BOARD_GUIDE=`# Board Room Magic: guide for Claude, GPT and the Editor
+
+This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
+
+## The file
+
+\`<short>_board_vN.board.json\` (format \`lazarus-board/1\`). Each shot:
+
+- **painting**: a path inside the short's folder in 20 Titles. A path through a zip reads as \`folder/file.zip/inner/name.png\`.
+- **start**, **end**: the camera's frame at the start and end of the shot, in the painting's own pixels: x, y (top left), w, h. Always 9:16. The output is 1080 by 1920 at 24 frames a second.
+- **ease**: smooth (eases in and out), out (hard start, soft landing), in (soft start, hard landing), linear (even).
+- **cue**: where the shot starts. line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
+- **at**, **length**, **move**, **cueText**, **flags**: written by the app so you can read the board at a glance. They are ignored when the file is read back: cue decides the timing.
+- **hold**: true when a still frame is on purpose.
+- **note**: a note on the shot.
+
+**lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
+
+## The camera
+
+The move between start and end runs over the shot's length with its ease. The zoom is even to the eye: the width changes on a log scale while the centre moves in a straight line. To build a frame at time t: k = ease((t - at) / length); width = exp(lerp(ln start.w, ln end.w, k)); centre = lerp(start centre, end centre, k).
+
+## Changing a board
+
+Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Until Board Room Magic picks proposals up by itself (coming in a later version), tell the Hub it's there.
+`;
+
+/* ---------- the editor: the painting with the shot's start and end frames ---------- */
+const ED={bmp:null,path:'',v:null,drag:null,
+  size(){const c=$('#edCv'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}return{c,d,W:r.width,H:r.height}},
+  async ensure(path){if(this.path===path&&this.bmp)return this.bmp;this.path=path;this.bmp=null;if(!path)return null;const b=await picBitmap(path);if(this.path===path){this.bmp=b;this.draw()}return b},
+  draw(){
+    const x=selShot(),{c,d,W,H}=this.size(),g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+    const empty=$('#edEmpty');
+    if(!SH.def||!x){empty.hidden=false;empty.innerHTML=SH.def?'<b>No shots yet</b>':'<b>Pick a short</b><span>Choose the folders in Settings if the list is empty.</span>';this.v=null;return}
+    const s=x.s;if(!s.painting){empty.hidden=false;empty.innerHTML='<b>Shot '+x.n+' has no painting yet</b><span>Pick one above, or on the Art page.</span>'+(ART.items.length?'':'<span>There are no pictures in this short\'s folder in 20 Titles yet. When GPT\'s paintings land there, they show up here.</span>');this.v=null;return}
+    if(this.path!==s.painting||!this.bmp){this.ensure(s.painting);empty.hidden=false;empty.innerHTML='<span>Loading the painting…</span>';this.v=null;return}
+    empty.hidden=true;const b=this.bmp,pad=22,k=Math.min((W-pad*2)/b.width,(H-pad*2)/b.height),ox=(W-b.width*k)/2,oy=(H-b.height*k)/2;this.v={k,ox,oy,pw:b.width,ph:b.height};
+    g.imageSmoothingQuality='high';g.drawImage(b,ox,oy,b.width*k,b.height*k);
+    const act=BD.edit==='start'?s.start:s.end,other=BD.edit==='start'?s.end:s.start,R=f=>[ox+f.x*k,oy+f.y*k,f.w*k,f.h*k];
+    // dim outside the active frame
+    g.save();g.fillStyle='rgba(0,0,0,.42)';g.beginPath();g.rect(ox,oy,b.width*k,b.height*k);const [ax,ay,aw,ah]=R(act);g.rect(ax+aw,ay,-aw,ah);g.fill('evenodd');g.restore();
+    const cS=css('--start'),cE=css('--end');
+    // the move, centre to centre
+    const sc=R(s.start),ec=R(s.end);g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.5;g.setLineDash([5,5]);g.beginPath();g.moveTo(sc[0]+sc[2]/2,sc[1]+sc[3]/2);g.lineTo(ec[0]+ec[2]/2,ec[1]+ec[3]/2);g.stroke();g.setLineDash([]);
+    // the inactive frame, then the active one with handles
+    const fr=(f,col,on,lab)=>{const [fx,fy,fw,fh]=R(f);g.strokeStyle=col;g.lineWidth=on?3:2;if(!on)g.setLineDash([7,5]);g.strokeRect(fx,fy,fw,fh);g.setLineDash([]);
+      g.font='700 11.5px Archivo,system-ui';const tw=g.measureText(lab).width+14,ly=on?fy-22:fy+fh;g.fillStyle=col;g.fillRect(fx,ly,tw,on?22:20);g.fillStyle='#fff';g.fillText(lab,fx+7,ly+(on?15:14));
+      if(on){g.fillStyle='#fff';g.strokeStyle=col;g.lineWidth=2;for(const [hx,hy] of [[fx,fy],[fx+fw,fy],[fx,fy+fh],[fx+fw,fy+fh]]){g.fillRect(hx-6,hy-6,12,12);g.strokeRect(hx-6,hy-6,12,12)}
+        if(BD.doc.captions){g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=1;g.setLineDash([4,4]);g.strokeRect(fx+fw*0.08,fy+fh*0.62,fw*0.84,fh*0.2);g.setLineDash([]);g.fillStyle='rgba(255,255,255,.75)';g.font='600 10.5px Archivo,system-ui';g.fillText('captions',fx+fw*0.08+5,fy+fh*0.62+13)}}};
+    fr(other,BD.edit==='start'?cE:cS,false,BD.edit==='start'?'END':'START');fr(act,BD.edit==='start'?cS:cE,true,BD.edit==='start'?'START  (1)':'END  (2)');
+    // where the camera is now, while playing or scrubbing inside this shot
+    if(PL.t>=x.at&&PL.t<x.end&&(PL.on||PL.scrub)){const f=frameAt(x,PL.t),[px,py,pw2,ph2]=R(f);g.strokeStyle=css('--play')||'#d4a017';g.lineWidth=2;g.strokeRect(px,py,pw2,ph2)}
+  },
+  toP(e){const r=$('#edCv').getBoundingClientRect(),v=this.v;return{x:(e.clientX-r.left-v.ox)/v.k,y:(e.clientY-r.top-v.oy)/v.k}},
+  hit(p){const x=selShot();if(!x||!this.v)return null;const s=x.s,tol=11/this.v.k;
+    const tryF=(f,which)=>{for(const [cx,cy,h] of [[f.x,f.y,'tl'],[f.x+f.w,f.y,'tr'],[f.x,f.y+f.h,'bl'],[f.x+f.w,f.y+f.h,'br']])if(Math.abs(p.x-cx)<tol&&Math.abs(p.y-cy)<tol)return{which,h};if(p.x>=f.x&&p.x<=f.x+f.w&&p.y>=f.y&&p.y<=f.y+f.h)return{which,h:'move'};return null};
+    const act=BD.edit,oth=act==='start'?'end':'start';return tryF(s[act],act)||tryF(s[oth],oth)},
+  init(){
+    const c=$('#edCv');
+    c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
+      c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,undo:snap(),moved:false};e.preventDefault()});
+    c.addEventListener('pointermove',e=>{if(!this.v)return;const p=this.toP(e);
+      if(!this.drag){const h=this.hit(p);c.style.cursor=!h?'default':h.h==='move'?'move':(h.h==='tl'||h.h==='br')?'nwse-resize':'nesw-resize';return}
+      const D=this.drag,f0=D.f0,v=this.v;let f;
+      if(D.h==='move')f={x:f0.x+p.x-D.p0.x,y:f0.y+p.y-D.p0.y,w:f0.w,h:f0.h};
+      else{const ax=D.h.includes('l')?f0.x+f0.w:f0.x,ay=D.h.includes('t')?f0.y+f0.h:f0.y;let w=Math.max(Math.abs(p.x-ax),Math.abs(p.y-ay)*AR);w=clamp(w,Math.min(v.pw,v.ph)*0.06,wideFrame(v.pw,v.ph).w);const h=w/AR;
+        f={x:D.h.includes('l')?ax-w:ax,y:D.h.includes('t')?ay-h:ay,w,h};f.x=clamp(f.x,0,v.pw-w);f.y=clamp(f.y,0,v.ph-h)}
+      if(D.h==='move'){f.x=clamp(f.x,0,v.pw-f.w);f.y=clamp(f.y,0,v.ph-f.h)}
+      D.s[D.which]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)};D.moved=true;this.draw();CAM.draw()});
+    const up=()=>{const D=this.drag;this.drag=null;if(D&&D.moved){BD.undo.push(D.undo);BD.redo=[];touched(true)}};
+    c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+    c.addEventListener('dblclick',e=>{if(!this.v)return;const x=selShot();change(()=>{x.s[BD.edit]=wideFrame(this.v.pw,this.v.ph)},true);toast((BD.edit==='start'?'Start':'End')+' frame set to the whole painting.',1600)});
+    c.addEventListener('wheel',e=>{if(!this.v)return;e.preventDefault();const x=selShot();const k=Math.pow(1.0015,e.deltaY);this.wheelUndo=this.wheelUndo||snap();x.s[BD.edit]=scaled(x.s[BD.edit],k,this.v.pw,this.v.ph);this.draw();CAM.draw();clearTimeout(this.wt);this.wt=setTimeout(()=>{BD.undo.push(this.wheelUndo);this.wheelUndo=null;BD.redo=[];touched(true)},400)},{passive:false});
+    new ResizeObserver(()=>this.draw()).observe($('#ed'));
+  },
+  nudge(dx,dy,k){const x=selShot();if(!x||!this.v)return;const v=this.v,step=v.pw*0.005;change(()=>{let f={...x.s[BD.edit]};if(k)f=scaled(f,k,v.pw,v.ph);else{f.x=clamp(f.x+dx*step,0,v.pw-f.w);f.y=clamp(f.y+dy*step,0,v.ph-f.h)}x.s[BD.edit]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)}},true)}
+};
+function frameAt(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>0?clamp((t-x.at)/x.len,0,1):0;return lerpFrame(s.start,s.end,(EASE[s.ease||'smooth']||EASE.smooth)(k))}
+
+/* ---------- the camera: what the short will show at the playhead ---------- */
+const CAM={cv:null,want:new Set(),
+  draw(cv){cv=cv||$('#camCv');const g=cv.getContext('2d'),W=cv.width,H=cv.height;g.fillStyle='#000';g.fillRect(0,0,W,H);
+    const T=timed();if(!T.length)return;const t=PL.t,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];
+    if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t);
+    const f=frameAt(x,t),bm=x.s.painting?ART.ready.get(x.s.painting):null;
+    if(bm&&f){g.imageSmoothingQuality='high';g.drawImage(bm,f.x,f.y,f.w,f.h,0,0,W,H)}
+    else if(x.s.painting&&!this.want.has(x.s.painting)){this.want.add(x.s.painting);picBitmap(x.s.painting).then(v=>{this.want.delete(x.s.painting);if(v)this.drawSoon()})}
+    if(BD.doc&&BD.doc.captions)this.caption(g,W,H,t);
+  },
+  drawSoon(){cancelAnimationFrame(this.raf);this.raf=requestAnimationFrame(()=>{this.draw();if(FSV.on)this.draw($('#fsCv'))})},
+  caption(g,W,H,t){const L=TM.lines.find(l=>!l.sfx&&!l.note&&t>=l.start-0.04&&t<l.end+0.25);if(!L)return;
+    const fs=Math.round(W*0.048);g.font='800 '+fs+'px Archivo,system-ui';g.textAlign='center';g.lineJoin='round';
+    const words=L.text.split(/\s+/),maxW=W*0.84,lines=[];let cur='';for(const w of words){const tst=cur?cur+' '+w:w;if(g.measureText(tst).width>maxW&&cur){lines.push(cur);cur=w}else cur=tst}if(cur)lines.push(cur);
+    const y0=H*0.70-(lines.length-1)*fs*0.6;lines.forEach((l,i)=>{const y=y0+i*fs*1.18;g.lineWidth=fs*0.16;g.strokeStyle='rgba(0,0,0,.92)';g.strokeText(l,W/2,y);g.fillStyle='#fff';g.fillText(l,W/2,y)});g.textAlign='left'}
+};
+
+/* ---------- playback ---------- */
+const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
+  now(){if(!this.on)return this.t;return TM.buf?this.t0+(actx().currentTime-this.c0):this.t0+(performance.now()-this.c0)/1000},
+  async play(){if(this.on)return this.stop();if(!timed().length)return;if(this.t>=TM.end-0.05)this.t=0;this.t0=this.t;
+    if(TM.buf){const c=actx();await c.resume();const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
+    this.on=true;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';this.loop()},
+  stop(){if(!this.on)return;this.t=this.now();this.on=false;try{this.src&&this.src.stop()}catch(e){}this.src=null;$('#bPlay').classList.remove('on');$('#bPlay').textContent='▶ Play';renderAll(true)},
+  loop(){if(!this.on)return;this.t=this.now();if(this.t>=TM.end){this.t=TM.end;this.stop();return}
+    const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
+    CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));tick();requestAnimationFrame(()=>this.loop())},
+  seek(t){const was=this.on;if(was)this.stop();this.t=clamp(t,0,TM.end);const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0)BD.sel=i;renderAll(true);if(was)this.play()}
+};
+function tick(){$('#tc').textContent=fmt(PL.t);const h=$('#tlHead');if(h)h.style.left=(PL.t*TL.pps)+'px';if(PL.on){const sc=$('#tlSc'),x=PL.t*TL.pps;if(x<sc.scrollLeft+40||x>sc.scrollLeft+sc.clientWidth-60)sc.scrollLeft=x-80}}
+
+/* full screen camera */
+const FSV={on:false,
+  open(){if(this.on)return this.close();const d=document.createElement('div');d.className='fsv';d.id='fsv';d.innerHTML='<canvas id="fsCv" width="1080" height="1920"></canvas><button class="x" id="fsX">Close (Esc)</button><span class="ov" id="fsOv"></span>';document.body.appendChild(d);this.on=true;$('#fsX').onclick=()=>this.close();CAM.draw($('#fsCv'));try{d.requestFullscreen&&d.requestFullscreen().catch(()=>{})}catch(e){}},
+  close(){const d=$('#fsv');if(d)d.remove();this.on=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}}
+};
+
+/* ---------- the timeline: the read, its words, the shots on them ---------- */
+const TL={pps:80,fit:true,drag:null,
+  fitPps(){const w=$('#tlSc').clientWidth||900;this.pps=clamp((w-30)/Math.max(TM.end,4),24,600)},
+  render(){
+    if(this.fit)this.fitPps();const pps=this.pps,W=Math.ceil(TM.end*pps)+30,inn=$('#tlIn2');inn.style.width=W+'px';
+    // ruler
+    const step=pps>=70?1:pps>=30?2:5;let r='';for(let s=0;s<=TM.end;s+=step)r+='<i style="left:'+(s*pps)+'px">'+fmt(s).replace(/\.0$/,'')+'</i>';$('#tlRuler').innerHTML=r;
+    // words, staggered when they would collide
+    let h='',last=[-1e9,-1e9];const cueSet=new Set(timed().map(x=>x.s.cue.line+':'+x.s.cue.word));const firstOf=new Set();
+    for(const w of TM.words){const x=w.at*pps,est=w.est,wd=w.word.length*7+10;let row=x>last[0]+2?0:x>last[1]+2?1:0;last[row]=x+wd;
+      const ln0=!firstOf.has(w.line);firstOf.add(w.line);
+      h+='<span class="w'+(est?' est':'')+(row?' alt':'')+(cueSet.has(w.line+':'+w.idx)?' cue':'')+(ln0&&!row?' ln0':'')+'" data-ln="'+w.line+'" data-t="'+w.at+'" style="left:'+x+'px" title="Line '+w.line+', word '+w.idx+' · '+fmt(w.at)+(est?' (estimated)':'')+'">'+esc(w.word)+'</span>'}
+    $('#tlWords').innerHTML=h;
+    this.wave();this.renderShots();tick();
+  },
+  wave(){const cv=$('#tlWave'),W=Math.min(32000,Math.ceil(TM.end*this.pps)),H=54,d=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*d);cv.height=Math.round(H*d);const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+    // the lines as soft bands, then the read's waveform
+    g.fillStyle=css('--panel2');for(const L of TM.lines){if(L.sfx||L.note)continue;g.fillRect(L.start*this.pps,4,(L.end-L.start)*this.pps,H-8)}
+    if(!TM.buf){g.fillStyle=css('--faint');g.font='12px Archivo,system-ui';g.fillText(TM.src==='none'?'No read yet: the words are placed by estimate.':'',8,H/2+4);return}
+    const ch=TM.buf.getChannelData(0),sr=TM.buf.sampleRate,per=sr/this.pps;g.fillStyle=css('--mute');
+    for(let x=0;x<W;x++){const a=Math.floor(x*per),b=Math.min(ch.length,Math.floor((x+1)*per));let mn=0,mx=0;for(let i=a;i<b;i+=4){const v=ch[i];if(v<mn)mn=v;if(v>mx)mx=v}const y1=H/2-mx*H*0.46,y2=H/2-mn*H*0.46;g.fillRect(x,y1,1,Math.max(1,y2-y1))}},
+  renderShots(){const pps=this.pps;let h='';for(const x of timed()){const f=flagsOf(x).length;h+='<div class="tb'+(x.n-1===BD.sel?' on':'')+(f?' flag':'')+'" data-i="'+(x.n-1)+'" style="left:'+(x.at*pps)+'px;width:'+Math.max(6,x.len*pps-2)+'px" title="Shot '+x.n+': '+esc(shotName(x.s))+' · '+esc(cueLabel(x.s.cue))+' · '+fmtLen(x.len)+(f?' · '+esc(flagsOf(x).join('; ')):'')+'">'+(x.n>1?'<span class="ed-l" data-i="'+(x.n-1)+'"></span>':'')+x.n+'<span class="mv">'+esc(shotName(x.s))+'</span></div>'}
+    $('#tlShots').innerHTML=h;
+    const cueSet=new Set(timed().map(x=>x.s.cue.line+':'+x.s.cue.word));$$('#tlWords .w').forEach(el=>{const w=TM.words.find(z=>String(z.at)===el.dataset.t&&String(z.line)===el.dataset.ln);el.classList.toggle('cue',!!w&&cueSet.has(w.line+':'+w.idx))})},
+  tAt(e){const r=$('#tlIn2').getBoundingClientRect();return clamp((e.clientX-r.left)/this.pps,0,TM.end)},
+  init(){
+    const inn=$('#tlIn2');
+    inn.addEventListener('pointerdown',e=>{
+      const ed=e.target.closest('.ed-l');
+      if(ed){const i=+ed.dataset.i,x=timed()[i];ed.classList.add('drag');inn.setPointerCapture(e.pointerId);this.drag={i,s:x.s,el:ed};e.preventDefault();return}
+      const tb=e.target.closest('.tb');if(tb){selectShot(+tb.dataset.i);return}
+      const w=e.target.closest('.w');if(w){PL.seek(+w.dataset.t);return}
+      PL.scrub=true;inn.setPointerCapture(e.pointerId);PL.seek(this.tAt(e));this.scrubbing=true});
+    inn.addEventListener('pointermove',e=>{
+      if(this.drag){const t=this.tAt(e),c=anchorAt(t,e.altKey),ct=cueTime(c).t;let sn=$('#tlSnap');if(!sn){sn=document.createElement('div');sn.id='tlSnap';sn.className='tl-snap';inn.appendChild(sn)}sn.style.left=(ct*this.pps)+'px';this.drag.cue=c;$('#tlHint').textContent='Starts on '+cueLabel(c)+' at '+fmt(ct)+(e.altKey?'':' (Alt places it freely)');return}
+      if(this.scrubbing){PL.t=this.tAt(e);const T=timed(),i=T.findIndex(y=>PL.t>=y.at&&PL.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots()}ED.draw();CAM.draw();tick()}});
+    const up=e=>{if(this.drag){const D=this.drag;this.drag=null;const sn=$('#tlSnap');if(sn)sn.remove();D.el.classList.remove('drag');$('#tlHint').textContent=TLHINT;if(D.cue){setCue(D.s,D.cue);const T=timed();BD.sel=Math.max(0,T.findIndex(y=>y.s===D.s));renderAll(true)}}
+      if(this.scrubbing){this.scrubbing=false;PL.scrub=false;ED.draw()}};
+    inn.addEventListener('pointerup',up);inn.addEventListener('pointercancel',up);
+    $('#tlIn').onclick=()=>{this.fit=false;this.pps=clamp(this.pps*1.4,24,600);this.render()};
+    $('#tlOut').onclick=()=>{this.fit=false;this.pps=clamp(this.pps/1.4,24,600);this.render()};
+    $('#tlFit').onclick=()=>{this.fit=true;this.render()};
+    new ResizeObserver(()=>{if(this.fit&&curPage()==='board')this.render()}).observe($('#tlSc'));
+  }
+};
+const TLHINT='Drag a shot\'s left edge: it snaps to a word. Alt places it freely.';
+function renderTlShots(){if(curPage()==='board')TL.renderShots()}
+
+/* ---------- the inspector over the painting, and the shot strip ---------- */
+function renderInsp(soft){
+  const el=$('#insp'),x=selShot();
+  if(soft&&el.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'){const f=$('#inspFlags');if(f&&x)f.innerHTML=flagsHtml(x);return}
+  if(!x){el.innerHTML='<span class="hint">'+(SH.def?'No shots on this board yet.':'Pick a short in the sidebar.')+'</span>';return}
+  const s=x.s,T=timed(),paints=ART.items.filter(i=>i.kind!=='layer'),cur=s.painting&&!paints.find(p=>p.path===s.painting)?[{path:s.painting,name:s.painting.split('/').pop()+' (missing)'}]:[];
+  el.innerHTML='<span class="sn">Shot '+x.n+'<span class="hint" style="font-weight:600;font-size:13px"> of '+T.length+'</span></span>'+
+    '<label>Painting <select id="iPaint"><option value="">'+(paints.length?'Pick a painting…':'No art in the folder yet')+'</option>'+cur.concat(paints).map(p=>'<option value="'+esc(p.path)+'"'+(p.path===s.painting?' selected':'')+' title="'+esc(p.path)+'">'+esc(p.name)+'</option>').join('')+'</select></label>'+
+    '<span class="seg" role="group" aria-label="Which frame you are editing"><button class="s'+(BD.edit==='start'?' on':'')+'" data-e="start" title="Edit the start frame (1)">Start</button><button class="e'+(BD.edit==='end'?' on':'')+'" data-e="end" title="Edit the end frame (2)">End</button></span>'+
+    '<label>Ease <select id="iEase">'+EASES.map(([k,l])=>'<option value="'+k+'"'+(k===(s.ease||'smooth')?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<label>Move <input type="text" id="iName" value="'+esc(s.autoName===false?s.name:'')+'" placeholder="'+esc(moveName(s))+'"></label>'+
+    '<label title="Mark a still frame as on purpose, so it isn\'t flagged"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose</label>'+
+    '<span class="hint">Starts on '+esc(cueLabel(s.cue))+' · '+fmt(x.at)+' · '+fmtLen(x.len)+'</span>'+
+    '<span class="grow"></span><button id="iSplit" title="Split this shot on the word at the playhead (S)">Split</button><button id="iMerge" title="Merge with the next shot (M)">Merge</button><button id="iDel" title="Remove this shot (Delete)">Remove</button>'+
+    '<div class="flags" id="inspFlags" style="flex-basis:100%">'+flagsHtml(x)+'</div>'+
+    '<label style="flex-basis:100%">Note <input type="text" id="iNote" style="flex:1;width:auto" value="'+esc(s.note||'')+'" placeholder="A note on this shot"></label>';
+  $('#iPaint').onchange=e=>{if(e.target.value)setPainting(s,e.target.value)};
+  el.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{BD.edit=b.dataset.e;renderInsp();ED.draw()});
+  $('#iEase').onchange=e=>change(()=>{s.ease=e.target.value},true);
+  $('#iName').onchange=e=>change(()=>{const v=e.target.value.trim();s.name=v;s.autoName=!v},true);
+  $('#iHold').onchange=e=>change(()=>{s.hold=e.target.checked},true);
+  $('#iNote').onchange=e=>change(()=>{s.note=e.target.value.slice(0,600)},true);
+  $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
+}
+function flagsHtml(x){const f=flagsOf(x);return f.map(t=>'<span class="chip warn">'+esc(t)+'</span>').join('')}
+function renderStrip(){
+  const el=$('#strip'),T=timed();
+  el.innerHTML='<h3>Shots<span class="grow"></span><span class="hint" style="text-transform:none;letter-spacing:0;font-weight:600">'+T.length+' · '+fmtLen(TM.end)+'</span></h3>'+T.map(x=>{const f=flagsOf(x).length;return'<button class="sh'+(x.n-1===BD.sel?' on':'')+'" data-i="'+(x.n-1)+'"><canvas width="88" height="156" data-i="'+(x.n-1)+'"></canvas><span class="n">'+x.n+(f?' <span class="fl" title="'+esc(flagsOf(x).join('; '))+'">!</span>':'')+'</span><span class="tm">'+fmt(x.at)+'<br>'+fmtLen(x.len)+'</span><span class="m">'+esc(shotName(x.s))+' · '+esc(cueLabel(x.s.cue))+'</span></button>'}).join('');
+  el.querySelectorAll('.sh').forEach(b=>b.onclick=()=>selectShot(+b.dataset.i));
+  el.querySelectorAll('canvas').forEach(cv=>{const x=T[+cv.dataset.i];thumbFrame(cv,x.s,x.s.start)});
+}
+async function thumbFrame(cv,s,f){const g=cv.getContext('2d');g.fillStyle=css('--lane2')||'#222';g.fillRect(0,0,cv.width,cv.height);if(!s.painting||!f)return;const b=await picBitmap(s.painting);if(!b)return;g.drawImage(b,f.x,f.y,f.w,f.h,0,0,cv.width,cv.height)}
+
+/* ---------- pages ---------- */
+const PAGES={board:'Board',shots:'Shots',art:'Art',settings:'Settings'};
+const curPage=()=>document.body.dataset.page;
+function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body.classList.remove('navopen');
+  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Board Room Magic';
+  try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
+function renderAll(soft){
+  const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
+  if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();tick()}
+  CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));
+  if(p==='shots')renderShotsPage();if(p==='art'&&!soft)renderArt();if(p==='settings'&&!soft)renderSettings();
+  savedUi();
+}
+function renderShotsPage(){
+  const T=timed();$('#shotsTitle').textContent=(SH.def?SH.def.title+': ':'')+'shot list';
+  $('#shotsLede').textContent=T.length?T.length+' shots, '+fmtLen(TM.end)+'. '+(TM.src==='booth'?'Timed to the Voice Magic read.':TM.src==='file'?'Timed to '+TM.readName+'.':'Timing estimated from the script until there is a read.')+' Frames are 9:16, 1080 by 1920.':'No shots yet.';
+  $('#shotsT').innerHTML='<tr><th>#</th><th>Start · end</th><th>Move</th><th>Starts on</th><th>At</th><th>Length</th><th>Painting</th><th>Note</th></tr>'+T.map(x=>{const L=lineOf(x.s.cue.line),wi=x.s.cue.word;
+    const txt=L?L.words.map((w,i)=>i+1===wi?'<b>'+esc(w.word)+'</b>':esc(w.word)).join(' '):'';const f=flagsOf(x);
+    return'<tr data-i="'+(x.n-1)+'"'+(x.n-1===BD.sel?' class="on"':'')+'><td class="num">'+x.n+'</td><td class="fr"><canvas width="108" height="192" data-k="s"></canvas><canvas width="108" height="192" data-k="e"></canvas></td><td>'+esc(shotName(x.s))+'<br><span class="hint">'+esc((EASES.find(e=>e[0]===(x.s.ease||'smooth'))||[])[1]||'')+'</span>'+(f.length?'<div class="fs">'+esc(f.join('; '))+'</div>':'')+'</td><td class="ln"><span class="hint">Line '+x.s.cue.line+'</span><br>'+txt+'</td><td>'+fmt(x.at)+'</td><td>'+fmtLen(x.len)+'</td><td class="hint" style="overflow-wrap:anywhere;max-width:240px">'+esc(x.s.painting||'none')+'</td><td>'+esc(x.s.note||'')+'</td></tr>'}).join('');
+  $$('#shotsT tr[data-i]').forEach(tr=>{const x=T[+tr.dataset.i];const [a,b]=tr.querySelectorAll('canvas');thumbFrame(a,x.s,x.s.start);thumbFrame(b,x.s,x.s.end);tr.ondblclick=()=>{BD.sel=+tr.dataset.i;go('board')}});
+}
+const AV={kind:'all',q:'',n:60};
+function renderArt(){
+  const g=$('#artG');if(!g)return;
+  if(!SH.def){g.innerHTML='<p class="hint">Pick a short first.</p>';return}
+  if(ART.busy){g.innerHTML='<p class="hint">Looking through '+esc(SH.def.titleId)+' in 20 Titles, zips included…</p>';$('#artInfo').textContent='';return}
+  if(!F.titlesOk){g.innerHTML='<p class="hint">Choose the Titles folder in Settings to see this short\'s art.</p>';return}
+  const q=AV.q.toLowerCase(),list=ART.items.filter(i=>(AV.kind==='all'||i.kind===AV.kind)&&(!q||i.path.toLowerCase().includes(q)));
+  $('#artInfo').textContent=ART.items.length?list.length+' of '+ART.items.length+' pictures':'';
+  if(!ART.items.length){g.innerHTML='<p class="hint">No pictures in 20 Titles\\'+esc(SH.def.titleId)+' yet. When GPT\'s paintings land there (loose or in zips), they show up here. Name plates <b>…_plate.png</b> and cutouts <b>…_layer-name.png</b>, and the board sorts them.</p>';$('#artMore').hidden=true;return}
+  const x=selShot(),cur=x&&x.s.painting;
+  g.innerHTML=list.slice(0,AV.n).map((it,i)=>'<div class="ac'+(it.path===cur?' on':'')+'" data-p="'+esc(it.path)+'"><div class="th" data-zoom="1"><img alt="" loading="lazy"><span class="kb">'+it.kind+'</span></div><div class="meta"><span class="nm">'+esc(it.name)+'</span><span class="pt">'+esc(it.folder||'(the short\'s folder)')+'</span><div class="acts">'+(x?'<button data-use="1" title="Put this painting on the selected shot">Use for shot '+x.n+'</button>':'')+'<select data-kind="1" title="What this picture is"><option value="painting"'+(it.kind==='painting'?' selected':'')+'>Painting</option><option value="plate"'+(it.kind==='plate'?' selected':'')+'>Plate</option><option value="layer"'+(it.kind==='layer'?' selected':'')+'>Layer</option></select></div></div></div>').join('');
+  $('#artMore').hidden=list.length<=AV.n;
+  const io=new IntersectionObserver(es=>{for(const e of es){if(!e.isIntersecting)continue;io.unobserve(e.target);const it=ART.byPath.get(e.target.dataset.p);thumbUrl(it).then(u=>{const im=e.target.querySelector('img');if(im&&u)im.src=u})}},{rootMargin:'400px'});
+  g.querySelectorAll('.ac').forEach(c=>{io.observe(c);const it=ART.byPath.get(c.dataset.p);
+    const u=c.querySelector('[data-use]');if(u)u.onclick=()=>{const x=selShot();if(x)setPainting(x.s,it.path).then(()=>{toast('Shot '+x.n+' is on '+it.name+'.',2200);go('board')})};
+    c.querySelector('[data-kind]').onchange=e=>change(()=>{BD.doc.kinds=BD.doc.kinds||{};BD.doc.kinds[it.path]=e.target.value;it.kind=e.target.value},true);
+    c.querySelector('[data-zoom]').onclick=async()=>{const d=document.createElement('div');d.className='lb';d.innerHTML='<img alt=""><span class="cap">'+esc(it.path)+'</span>';document.body.appendChild(d);d.onclick=()=>{d.remove();URL.revokeObjectURL(d.querySelector('img').src)};try{d.querySelector('img').src=URL.createObjectURL(await artBlob(it))}catch(e){}}});
+}
+
+/* ---------- settings: the read ---------- */
+const AUD=/\.(wav|mp3|m4a|aac|ogg|flac)$/i;
+async function audioFiles(){const root=await titleDir(SH.def);const out=[];if(!root)return out;
+  const walk=async(d,pre,depth)=>{for await(const [n,h] of d.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&n!=='board')await walk(h,pre+n+'/',depth+1)}else if(AUD.test(n)){const f=await h.getFile();out.push({path:pre+n,size:f.size,mod:f.lastModified})}}};
+  try{await walk(root,'',0)}catch(e){}out.sort((a,b)=>b.mod-a.mod);return out}
+async function renderSettings(){
+  foldersUi();$('#optCap').checked=!!(BD.doc&&BD.doc.captions);
+  const box=$('#readBox');if(!SH.def){box.innerHTML='<p class="hint">Pick a short first.</p>';return}
+  const ext=BD.doc&&BD.doc.read;
+  if(TM.src==='booth'){const n=TM.lines.filter(l=>!l.sfx&&!l.note).length,w=TM.lines.filter(l=>!l.sfx&&!l.note&&!l.wordsEst&&!l.est).length;
+    box.innerHTML='<p>This short\'s read comes from <b>Voice Magic</b> (scene '+(SH.si+1)+'): '+n+' lines, word timing on '+w+'. When the read changes there, the board re-times itself within a few seconds.</p>'+(w<n?'<p class="hint">For word timing on every line, open the short in Voice Magic and use Find word timing on the Mix page.</p>':'');return}
+  box.innerHTML='<p class="hint">Looking for audio in 20 Titles\\'+esc(SH.def.titleId)+'…</p>';
+  const files=await audioFiles();
+  box.innerHTML=(TM.src==='none'?'<p>There\'s no read from Voice Magic for this short yet'+(files.length?'. You can use an audio file from the short\'s folder instead.':', and no audio in its folder. Until there is one, the timing is estimated from the script.')+'</p>':'<p>Using <b>'+esc(ext.file)+'</b> as the read. '+(ext.lines&&ext.lines.length?'Word timing found '+new Date(ext.sttAt||0).toLocaleDateString()+'.':'Its word timing is estimated until you find it.')+'</p>')+
+    (files.length?'<div class="row"><select id="rdFile" style="max-width:520px">'+files.map(f=>'<option value="'+esc(f.path)+'"'+(ext&&ext.file===f.path?' selected':'')+'>'+esc(f.path)+'</option>').join('')+'</select><button id="rdUse">Use this read</button>'+(ext?'<button id="rdClear">Stop using it</button>':'')+'</div>':'')+
+    (ext?'<div class="row" style="margin-top:14px"><button id="rdStt" class="primary">Find word timing</button><span class="hint">Uses ElevenLabs Speech to Text with the key saved in Voice Magic. It costs a few credits per minute of audio; the board says how many it used afterwards.</span></div>':'')+
+    '<p class="hint" style="margin-top:14px">A read from Voice Magic always wins over a picked file.</p>';
+  const u=$('#rdUse');if(u)u.onclick=()=>{const v=$('#rdFile').value;change(()=>{BD.doc.read={file:v,lines:null,sttAt:0}});loadTiming().then(()=>{renderAll();toast('Using '+v.split('/').pop()+' as the read. The words are placed by estimate until you find the word timing.',6000)})};
+  const c=$('#rdClear');if(c)c.onclick=()=>{change(()=>{BD.doc.read=null});loadTiming().then(()=>renderAll())};
+  const s=$('#rdStt');if(s)s.onclick=findWordTiming;
+}
+function xiKey(){try{return localStorage.getItem('mpbooth.xi')||''}catch(e){return''}}
+async function xi(path,opt){const k=xiKey();if(!k)throw new Error('No ElevenLabs key yet. Paste it on the Voices page in Voice Magic.');const r=await fetch('https://api.elevenlabs.io'+path,{...(opt||{}),headers:{'xi-api-key':k}});if(!r.ok){let d=null;try{d=await r.json()}catch(e){}const det=d&&d.detail;throw Object.assign(new Error(typeof det==='string'?det:(det&&det.message)||'ElevenLabs answered '+r.status),{status:r.status})}return r}
+async function credits(){try{const j=await(await xi('/v1/user/subscription')).json();return j.character_limit-j.character_count}catch(e){return null}}
+const norm=w=>String(w).toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]/g,'');
+async function findWordTiming(){
+  const ext=BD.doc.read;if(!ext||!ext.file)return;if(!xiKey())return toast('Paste your ElevenLabs key in Voice Magic first (Voices page).',6000);
+  const root=await titleDir(SH.def),f=root&&await tryFile(root,ext.file);if(!f)return toast('Couldn\'t open '+ext.file+'.');
+  const len=TM.buf?TM.buf.duration:0;
+  if(!await ask('Find the word timing?','ElevenLabs Speech to Text listens to '+ext.file.split('/').pop()+(len?' ('+fmt(len)+')':'')+' and returns when each word is said. It uses a few credits from your ElevenLabs account. The board then lines every word up with the script.','Find it'))return;
+  const b=$('#rdStt');b.disabled=true;b.textContent='Listening…';
+  try{const before=await credits();let j=null,model='';
+    for(const mid of ['scribe_v2','scribe_v1']){const fd=new FormData();fd.append('file',f,f.name);fd.append('model_id',mid);fd.append('timestamps_granularity','word');fd.append('tag_audio_events','false');fd.append('language_code','en');
+      try{j=await(await xi('/v1/speech-to-text',{method:'POST',body:fd})).json();model=mid;break}catch(e){if((e.status===400||e.status===422)&&/model/i.test(e.message)&&mid==='scribe_v2')continue;throw e}}
+    const heard=(j.words||[]).filter(w=>(w.type==='word'||w.type==null)&&norm(w.text)).map(w=>({n:norm(w.text),at:w.start,end:w.end}));
+    const lines=alignToScript(heard),after=await credits(),used=before!=null&&after!=null&&before>=after?before-after:null;
+    change(()=>{BD.doc.read={file:ext.file,lines,sttAt:Date.now(),model,credits:used}});
+    await aiRow(model,ext.file,len,used);await loadTiming();renderAll();
+    const got=lines.filter(l=>l.start!=null).length;toast('Word timing found for '+got+' of '+lines.length+' lines'+(used!=null?', '+used.toLocaleString()+' credits':'')+'. The shots moved onto their words.',8000);
+  }catch(e){const perm=e.status===401||e.status===403;toast(perm?'Your ElevenLabs key isn\'t allowed to transcribe. In ElevenLabs: Developers, API keys, edit the key and turn on Speech to Text.':'Word timing didn\'t work: '+(e.message||e),10000)}
+  b.disabled=false;b.textContent='Find word timing';
+}
+function alignToScript(heard){ // line the heard words up with the script's words (edit-distance alignment)
+  const sc=[];for(const L of TM.lines){if(L.sfx||L.note)continue;splitWords(L.text).forEach((w,i)=>sc.push({line:L.line,i,word:w,n:norm(w)}))}
+  const n=sc.length,m=heard.length,W=m+1,D=new Float32Array((n+1)*W),B=new Uint8Array((n+1)*W);
+  for(let i=1;i<=n;i++){D[i*W]=-i;B[i*W]=1}for(let k=1;k<=m;k++){D[k]=-k*0.5;B[k]=2}
+  for(let i=1;i<=n;i++)for(let k=1;k<=m;k++){const a=sc[i-1].n,b=heard[k-1].n,s=a===b?2:(a&&b&&(a.startsWith(b)||b.startsWith(a)))?1:-1;
+    const d=D[(i-1)*W+k-1]+s,u=D[(i-1)*W+k]-1,l=D[i*W+k-1]-0.5;if(d>=u&&d>=l){D[i*W+k]=d;B[i*W+k]=0}else if(u>=l){D[i*W+k]=u;B[i*W+k]=1}else{D[i*W+k]=l;B[i*W+k]=2}}
+  let i=n,k=m;const at=new Array(n).fill(null);
+  while(i>0&&k>0){const b=B[i*W+k];if(b===0){if(sc[i-1].n===heard[k-1].n||sc[i-1].n.startsWith(heard[k-1].n)||heard[k-1].n.startsWith(sc[i-1].n))at[i-1]=heard[k-1];i--;k--}else if(b===1)i--;else k--}
+  // words not heard take the time between their neighbours
+  for(let q=0;q<n;q++)if(!at[q]){let p=q-1;while(p>=0&&!at[p])p--;let r=q+1;while(r<n&&!at[r])r++;const t0=p>=0?at[p].end:(r<n?Math.max(0,at[r].at-0.3*(r-q)):0),t1=r<n?at[r].at:t0+0.3*(q-p);const gap=r-p,k2=q-p;const a=t0+(t1-t0)*(k2-0.5)/gap;sc[q].fill={at:r3(Math.max(0,a-0.12)),end:r3(a+0.12)}}
+  const out=[];for(const L of TM.lines){if(L.sfx||L.note)continue;const ws=sc.filter(x=>x.line===L.line).map(x=>{const h=at[sc.indexOf(x)];return h?{word:x.word,at:r3(h.at),end:r3(h.end)}:{word:x.word,at:x.fill.at,end:x.fill.end,guess:true}});
+    out.push({line:L.line,start:ws.length?ws[0].at:null,end:ws.length?ws[ws.length-1].end:null,words:ws})}
+  return out;
+}
+async function aiRow(model,file,secs,used){
+  if(!F.titlesOk)return;try{const dir=await dirAt(F.titles,boardDirPath(SH.def),true);BD.dir=BD.dir||dir;let old='';try{old=await(await(await dir.getFileHandle('ai-log-rows.csv')).getFile()).text()}catch(e){}
+    const d=new Date(),ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()),cell=v=>'"'+String(v).replace(/"/g,'""')+'"';
+    const head=old?'':['Date','Tool','What went in','What came out','Saved where','Used in','Notes'].map(cell).join(',')+'\r\n';
+    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Board Room Magic.'].map(cell).join(',')+'\r\n';
+    const fh=await dir.getFileHandle('ai-log-rows.csv',{create:true}),w=await fh.createWritable();await w.write(old+head+row);await w.close()}catch(e){}
+}
+
+/* ---------- keys ---------- */
+const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
+  ['Shots',[['S','Split the shot on the word at the playhead'],['M','Merge with the next shot'],['Delete','Remove the shot'],['E','Next ease: smooth, hard start, hard land, even']]],
+  ['Frames',[['1  2','Edit the start frame, edit the end frame'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
+  ['Everywhere',[['C','Captions on the camera, on or off'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
+function keysSheet(){if(!$('#keys').hidden){$('#keys').hidden=true;return}$('#ksCols').innerHTML=KEYS.map(([g,ks])=>'<div class="ks-g"><h4>'+g+'</h4>'+ks.map(([k,d])=>'<div><span>'+esc(d)+'</span><span>'+k.split('  ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</span></div>').join('')+'</div>').join('');$('#keys').hidden=false}
+function onKey(e){
+  if(!$('#modal').hidden)return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
+  const ae=document.activeElement,tag=ae&&ae.tagName;if((tag==='INPUT'&&!/^(checkbox|range)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
+  const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(k==='?'){e.preventDefault();return keysSheet()}
+  if(ctrl&&(k==='z'||k==='Z')){e.preventDefault();return e.shiftKey?redo():undo()}
+  if(ctrl&&(k==='y'||k==='Y')){e.preventDefault();return redo()}
+  if(ctrl||e.altKey)return;
+  if(k==='Escape'){if(FSV.on)FSV.close();return}
+  if(!BD.doc)return;
+  const board=curPage()==='board';
+  if(k===' '){e.preventDefault();if(tag==='BUTTON')ae.blur();PL.play();return}
+  if(k==='f'||k==='F'){e.preventDefault();FSV.open();return}
+  if(k==='c'||k==='C'){change(()=>{BD.doc.captions=!BD.doc.captions},true);toast('Captions '+(BD.doc.captions?'on':'off')+'.',1300);return}
+  if(k==='Home'){e.preventDefault();PL.seek(0);return}
+  if(k==='j'||k==='J'){selectShot(BD.sel-1);return}
+  if(k==='l'||k==='L'){selectShot(BD.sel+1);return}
+  if(!board)return;
+  if(k==='s'||k==='S'){e.preventDefault();splitAt(PL.t);return}
+  if(k==='m'||k==='M'){mergeNext();return}
+  if(k==='Delete'||k==='Backspace'){e.preventDefault();removeShot();return}
+  if(k==='e'||k==='E'){cycleEase();return}
+  if(k==='1'){BD.edit='start';renderInsp();ED.draw();return}
+  if(k==='2'){BD.edit='end';renderInsp();ED.draw();return}
+  const m=e.shiftKey?6:1;
+  if(k==='ArrowLeft'){e.preventDefault();ED.nudge(-m,0);return}if(k==='ArrowRight'){e.preventDefault();ED.nudge(m,0);return}
+  if(k==='ArrowUp'){e.preventDefault();ED.nudge(0,-m);return}if(k==='ArrowDown'){e.preventDefault();ED.nudge(0,m);return}
+  if(k==='+'||k==='='){ED.nudge(0,0,0.95);return}if(k==='-'||k==='_'){ED.nudge(0,0,1/0.95);return}
+}
+
+/* ---------- the Lazarus switcher ---------- */
+function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':'./'+q+'#board'}
+function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};
+  document.addEventListener('click',e=>{if(!m.hidden&&!e.target.closest('#brand')){m.hidden=true;b.setAttribute('aria-expanded','false')}});
+  m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='board'){m.hidden=true;return}if(BD.dirty)await saveBoard();location.href=appUrl(a.dataset.app)})}
+
+/* ---------- opening a short ---------- */
+async function openShort(id,scene){
+  if(PL.on)PL.stop();if(BD.dirty)await saveBoard();
+  const def=SH.list.find(d=>d.id===id)||SH.list[0];if(!def){SH.def=null;renderAll();return}
+  SH.def=def;SH.scenes=parseScript(def.body);SH.si=clamp((scene||1)-1,0,SH.scenes.length-1);LS.set('short',def.id);$('#shortSel').value=def.id;
+  ED.path='';ED.bmp=null;PL.t=0;
+  const had=await loadBoard();
+  await Promise.all([scanArt(true),loadTiming()]);
+  if(!had){BD.doc=newDoc(def);await seedShots();BD.dirty=false}
+  else if(BD.doc.shots.length&&BD.doc.shots.every(s=>!s.painting)&&ART.items.some(i=>i.kind==='painting')){ // the art has landed since the first board
+    const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
+    change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
+    setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
+  TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
+  renderAll();
+  if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
+}
+async function boot2(){
+  await loadShorts();shortsSelect();
+  const q=new URLSearchParams(location.search),want=q.get('short')||LS.get('short',null),sc=+q.get('scene')||1;
+  const first=SH.list.find(d=>d.status==='working')||SH.list[0];
+  await openShort(SH.list.some(d=>d.id===want)?want:first&&first.id,sc);
+}
+async function poll(){
+  if(document.hidden||!SH.def||!F.recOk||PL.on)return;
+  const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
+  const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
+  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.',6000)}
+}
+async function boot(){
+  applyTheme();switcherInit();ED.init();TL.init();
+  $('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)go(b.dataset.page)});
+  $('#bKeys').onclick=keysSheet;$('#keysX').onclick=()=>$('#keys').hidden=true;
+  $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
+  $('#bTheme').onclick=cycleTheme;$('#bPlay').onclick=()=>PL.play();$('#bFull').onclick=()=>FSV.open();$('#bPrint').onclick=()=>print();
+  $('#shortSel').onchange=e=>openShort(e.target.value,1);
+  $('#optCap').onchange=e=>{if(BD.doc)change(()=>{BD.doc.captions=e.target.checked},true)};
+  $('#artQ').oninput=e=>{AV.q=e.target.value;AV.n=60;renderArt()};
+  $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};
+  $('#artMore').onclick=()=>{AV.n+=60;renderArt()};$('#bRescan').onclick=async()=>{await scanArt(true);renderAll()};
+  addEventListener('keydown',onKey);
+  addEventListener('beforeunload',e=>{if(BD.dirty){saveBoard();e.preventDefault();e.returnValue=''}});
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&FSV.on)FSV.close()});
+  const h=location.hash.slice(1);document.body.dataset.page=PAGES[h]?h:LS.get('page','board');go(curPage());
+  await idbOpen();await foldersLoad();
+  if(!F.rec||!F.titles){go('settings');$('#saved').textContent='Choose the folders to start.'}
+  await boot2();
+  setInterval(poll,4000);
+  window.LZB={SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
+}
+boot();
+
+</script>
+</body>
+</html>

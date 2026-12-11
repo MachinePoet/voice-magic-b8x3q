@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Session · Lazarus Voice Magic</title>
+<meta name="theme-color" content="#16171a">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#121315;--panel:#1b1c1f;--panel2:#222326;--line:#2c2d31;--line2:#3a3b40;--ink:#f1efe9;--mute:#9b9a95;--faint:#5d5c58;--red:#e5484d;--ok:#3fb56f;--gold:#d8a640;--r:14px;--shadow:0 18px 50px rgba(0,0,0,.35);color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f4f1ea;--panel:#fffdf8;--panel2:#f6f3ec;--line:#e4dfd3;--line2:#d4cebf;--ink:#1d1c1a;--mute:#6d6a63;--faint:#a19d93;--shadow:0 18px 50px rgba(60,40,10,.10);color-scheme:light}}
+:root[data-theme="light"]{--bg:#f4f1ea;--panel:#fffdf8;--panel2:#f6f3ec;--line:#e4dfd3;--line2:#d4cebf;--ink:#1d1c1a;--mute:#6d6a63;--faint:#a19d93;--shadow:0 18px 50px rgba(60,40,10,.10);color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--faint)}button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.rec{background:var(--red);border-color:var(--red);color:#fff;min-width:150px}
+button.rec.on{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--red) 25%,transparent)}}
+select{min-height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);padding:0 10px}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;background:var(--panel2);font:600 12px/1.5 inherit}
+.top{display:flex;align-items:center;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800}
+.brand i{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 25%,transparent)}
+.brand small{display:block;font-weight:500;color:var(--mute);font-size:12px}
+.grow{flex:1}
+.meter{width:140px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.meter b{display:block;height:100%;width:0;background:var(--ok);transition:width .05s}
+.hint{color:var(--mute);font-size:13.5px}
+main{max-width:1180px;margin:0 auto;padding:34px 28px 80px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px 32px;box-shadow:var(--shadow)}
+.panel+.panel{margin-top:28px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:18px;margin:0 0 10px}
+.drop{border:2px dashed var(--line2);border-radius:16px;padding:46px;text-align:center;margin-top:18px}
+.drop.on{border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:start}
+.list{display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 220px);overflow:auto;position:sticky;top:96px}
+.list h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:16px 0 6px}
+.list button{justify-content:flex-start;text-align:left;border-color:transparent;background:none;font-weight:500;min-height:38px;gap:10px}
+.list button.on{background:var(--panel2);border-color:var(--line2)}
+.list .n{color:var(--mute);font-variant-numeric:tabular-nums;width:22px;flex:none}
+.list .dot{width:9px;height:9px;border-radius:50%;background:var(--line2);flex:none}.list .dot.got{background:var(--ok)}
+.list .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .where{color:var(--mute);font-size:13px;letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+.ctx{color:var(--mute);font-size:15px;margin:22px 0 0;line-height:1.5}
+.ctx b{font-weight:700;color:var(--faint);font-size:12px;letter-spacing:.05em;text-transform:uppercase;margin-right:8px}
+.line{font-size:clamp(26px,3vw,38px);line-height:1.3;font-weight:650;margin:18px 0;letter-spacing:-.01em}
+.who{color:var(--gold);font-weight:800;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.takes{display:flex;flex-direction:column;gap:6px;margin-top:22px}
+.tk{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:14px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.tk.pick{border-color:var(--gold)}
+.tk canvas{width:100%;height:30px}
+.tk .star{min-height:32px;padding:0 10px;color:var(--faint)}.tk.pick .star{color:var(--gold)}
+.tk .pl{min-height:32px;width:36px;padding:0}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:10px}.prog b{display:block;height:100%;background:var(--ok)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;max-width:min(560px,calc(100vw - 32px));width:max-content;z-index:50;box-shadow:var(--shadow)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px;margin-top:10px}
+.keys dt{display:flex;gap:4px}.keys dd{margin:0;color:var(--mute)}
+.lvl{font-variant-numeric:tabular-nums;color:var(--mute);font-size:12.5px;min-width:52px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.list{position:static;max-height:260px}.top{flex-wrap:wrap;padding:14px 16px}main{padding:22px 16px 60px}.panel{padding:22px 18px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><i aria-hidden="true"></i><div>Lazarus Voice Magic<small>Recording session</small></div></div>
+  <span class="grow"></span>
+  <select id="mic" aria-label="Microphone"></select>
+  <div class="meter" aria-label="Input level"><b id="lv"></b></div><span class="lvl" id="lvd">–∞ dB</span>
+  <button id="bSave" title="Choose the folder your takes save into">Save to folder…</button>
+  <button id="bZip" title="Download every take and the list to send back">Download takes</button>
+  <button id="bKeys" title="Keyboard shortcuts (?)">?</button>
+</header>
+<main id="main"></main>
+<div class="toast" id="toast" hidden></div>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const toast=(t,ms)=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(e._t);e._t=setTimeout(()=>e.hidden=true,ms||3500)};
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const p2=n=>String(n).padStart(2,'0');
+/* storage */
+let DB=null;const idb=()=>DB||(DB=new Promise((res,rej)=>{const r=indexedDB.open('lvm-guff',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('takes')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+const get=async(st,k)=>{const d=await idb();return new Promise(r=>{const q=d.transaction(st).objectStore(st).get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
+const put=async(st,k,v)=>{const d=await idb();return new Promise(r=>{const t=d.transaction(st,'readwrite');t.objectStore(st).put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})};
+/* state */
+const G={ses:null,cur:0,takes:{},dir:null,rec:null,ctx:null,stream:null,an:null,playing:null};
+const it=()=>G.ses&&G.ses.items[G.cur];
+const takesOf=k=>G.takes[k]||(G.takes[k]={list:[],pick:null});
+/* audio */
+async function ctx(){if(!G.ctx)G.ctx=new AudioContext({sampleRate:48000});if(G.ctx.state==='suspended')await G.ctx.resume();return G.ctx}
+async function openMic(id){
+  try{if(G.stream)G.stream.getTracks().forEach(t=>t.stop());const c=await ctx();
+    G.stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+    const src=c.createMediaStreamSource(G.stream);G.an=c.createAnalyser();G.an.fftSize=1024;src.connect(G.an);G.src=src;
+    const ds=await navigator.mediaDevices.enumerateDevices(),mics=ds.filter(d=>d.kind==='audioinput');const cur=G.stream.getAudioTracks()[0].getSettings().deviceId;
+    $('#mic').innerHTML=mics.map(d=>'<option value="'+esc(d.deviceId)+'"'+(d.deviceId===cur?' selected':'')+'>'+esc(d.label||'Microphone')+'</option>').join('');put('kv','mic',cur);meter()}
+  catch(e){toast('The microphone isn\'t available. Allow it for this page, then pick it at the top.',7000)}
+}
+function meter(){const a=G.an;if(!a)return;const b=new Float32Array(a.fftSize);const f=()=>{a.getFloatTimeDomainData(b);let p=0;for(const x of b)p=Math.max(p,Math.abs(x));const db=20*Math.log10(p+1e-9);$('#lv').style.width=Math.max(0,Math.min(100,(db+60)/60*100))+'%';$('#lv').style.background=db>-1?'var(--red)':db>-6?'var(--gold)':'var(--ok)';$('#lvd').textContent=(db<-90?'–∞':db.toFixed(0))+' dB';requestAnimationFrame(f)};f()}
+async function recStart(){
+  if(!it())return;if(!G.stream)await openMic();if(!G.stream)return;stopPlay();const c=await ctx(),proc=c.createScriptProcessor(4096,1,1),chunks=[];
+  proc.onaudioprocess=e=>chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));G.src.connect(proc);proc.connect(c.destination);
+  G.rec={proc,chunks,t0:performance.now(),key:it().key};render();
+}
+async function recStop(discard){
+  const r=G.rec;if(!r)return;G.rec=null;try{G.src.disconnect(r.proc);r.proc.disconnect()}catch(e){}
+  let n=0;for(const c of r.chunks)n+=c.length;const d=new Float32Array(n);let o=0;for(const c of r.chunks){d.set(c,o);o+=c.length}
+  if(discard||n<4800){render();return}
+  // trim the first 60 ms (the key press)
+  const data=d.subarray(Math.round(0.06*48000));const T=takesOf(r.key),id=r.key+'#'+Date.now();await put('takes',id,data);
+  T.list.push({id,dur:+(data.length/48000).toFixed(2),at:Date.now()});await saveState();await writeTake(r.key,T.list.length-1,data);render();
+}
+const wav24=(f,sr)=>{const n=f.length,b=new Uint8Array(44+n*3),v=new DataView(b.buffer),w=(o,s)=>{for(let i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n*3,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*3,true);v.setUint16(32,3,true);v.setUint16(34,24,true);w(36,'data');v.setUint32(40,n*3,true);for(let i=0,o=44;i<n;i++,o+=3){const x=Math.max(-1,Math.min(1,f[i]));let q=Math.round(x<0?x*8388608:x*8388607);if(q<0)q+=16777216;b[o]=q&255;b[o+1]=(q>>8)&255;b[o+2]=(q>>16)&255}return b};
+function fileName(k,ti){const x=G.ses.items.find(i=>i.key===k);return x.titleId+'/'+x.titleId+'_s'+p2(x.scene)+'_line-'+p2(x.line)+'_take-'+(ti+1)+'.wav'}
+function manifest(){return{format:'lazarus-session-return/1',session:G.ses.id,voice:G.ses.voice,saved:new Date().toISOString(),items:G.ses.items.map(x=>{const T=G.takes[x.key];return{key:x.key,storyId:x.storyId,title:x.title,titleId:x.titleId,scene:x.scene,line:x.line,char:x.char,text:x.text,takes:T?T.list.map((t,i)=>({file:fileName(x.key,i),dur:t.dur,at:new Date(t.at).toISOString()})):[],pick:T&&T.pick!=null?T.pick:null}})}}
+async function writeIn(root,path,data){const parts=path.split('/'),name=parts.pop();let d=root;for(const p of parts)d=await d.getDirectoryHandle(p,{create:true});const w=await(await d.getFileHandle(name,{create:true})).createWritable();await w.write(data);await w.close()}
+async function writeTake(k,ti,data){if(!G.dir)return;try{await writeIn(G.dir,fileName(k,ti),wav24(data,48000));await writeIn(G.dir,'return.json',JSON.stringify(manifest(),null,1))}catch(e){toast('Couldn\'t save into the folder. Choose it again at the top.',6000);G.dir=null;dirTxt()}}
+async function saveAll(){if(!G.dir)return;for(const k in G.takes){for(let i=0;i<G.takes[k].list.length;i++){const d=await get('takes',G.takes[k].list[i].id);if(d)await writeIn(G.dir,fileName(k,i),wav24(d,48000))}}await writeIn(G.dir,'return.json',JSON.stringify(manifest(),null,1))}
+async function saveState(){await put('kv','takes:'+G.ses.id,G.takes);if(G.dir)try{await writeIn(G.dir,'return.json',JSON.stringify(manifest(),null,1))}catch(e){}}
+function stopPlay(){if(G.playing){try{G.playing.stop()}catch(e){}G.playing=null}}
+async function play(id){stopPlay();const d=id&&id.startsWith('data:')?null:await get('takes',id);const c=await ctx();let buf;
+  if(d){buf=c.createBuffer(1,d.length,48000);buf.copyToChannel(d,0)}else{buf=await c.decodeAudioData(await(await fetch(id)).arrayBuffer())}
+  const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start();G.playing=s;s.onended=()=>{if(G.playing===s)G.playing=null}}
+/* zip (stored) */
+function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=new Uint32Array(256);for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zip(files){const parts=[],cen=[];let off=0;const enc=new TextEncoder();for(const f of files){const nm=enc.encode(f.name),d=f.data,crc=crc32(d),h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);parts.push(new Uint8Array(h.buffer),nm,d);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length}
+  let cl=0;for(const x of cen)cl+=x.length;const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+async function downloadAll(){if(!G.ses)return;const files=[];for(const k in G.takes)for(let i=0;i<G.takes[k].list.length;i++){const d=await get('takes',G.takes[k].list[i].id);if(d)files.push({name:fileName(k,i),data:wav24(d,48000)})}
+  if(!files.length)return toast('No takes yet.');files.push({name:'return.json',data:new TextEncoder().encode(JSON.stringify(manifest(),null,1))});
+  const a=document.createElement('a');a.href=URL.createObjectURL(zip(files));a.download='lucky-guff-takes_'+G.ses.id+'.zip';a.click();toast('Downloaded. Send the zip back the way the session came.',6000)}
+/* session */
+async function loadSession(file){try{const o=JSON.parse(await file.text());if(o.format!=='lazarus-session/1'||!Array.isArray(o.items))throw 0;G.ses=o;G.cur=0;G.takes=(await get('kv','takes:'+o.id))||{};await put('kv','session',o);const c=await get('kv','cur:'+o.id);if(c!=null&&c<o.items.length)G.cur=c;render();toast(o.items.length+' lines to record. Press R to start.',5000)}catch(e){toast('That isn\'t a session file.',5000)}}
+function dirTxt(){$('#bSave').textContent=G.dir?'Saving to "'+G.dir.name+'"':'Save to folder…'}
+/* view */
+function render(){
+  const m=$('#main');
+  if(!G.ses){m.innerHTML='<div class="panel"><h1>Recording session</h1><p class="hint" style="font-size:15px">Open the session file you were sent. Your lines come up one at a time; record each as many times as you like and star the one you like best.</p><div class="drop" id="drop"><p style="margin:0 0 14px;font-weight:600">Drop the .lvmsession file here</p><button class="primary" id="bOpen">Open the session file…</button><input type="file" id="fIn" accept=".lvmsession,.json" hidden></div></div>'+keysPanel();
+    $('#bOpen').onclick=()=>$('#fIn').click();$('#fIn').onchange=e=>e.target.files[0]&&loadSession(e.target.files[0]);const d=$('#drop');d.ondragover=e=>{e.preventDefault();d.classList.add('on')};d.ondragleave=()=>d.classList.remove('on');d.ondrop=e=>{e.preventDefault();d.classList.remove('on');const f=e.dataTransfer.files[0];if(f)loadSession(f)};return}
+  const x=it(),T=takesOf(x.key),got=G.ses.items.filter(i=>(G.takes[i.key]||{list:[]}).list.length).length;
+  let lastT='';const list=G.ses.items.map((i,k)=>{const h=i.title+(i.sceneTitle&&i.sceneTitle!==i.title?' · '+i.sceneTitle:'');const head=h!==lastT?'<h3>'+esc(h)+'</h3>':'';lastT=h;const g=G.takes[i.key]&&G.takes[i.key].list.length;return head+'<button data-k="'+k+'" class="'+(k===G.cur?'on':'')+'"><span class="n">'+i.line+'</span><span class="dot'+(g?' got':'')+'"></span><span class="tx">'+esc(i.text)+'</span></button>'}).join('');
+  m.innerHTML='<div class="grid"><nav class="list" aria-label="Your lines"><div class="hint">'+got+' of '+G.ses.items.length+' lines recorded</div><div class="prog"><b style="width:'+(100*got/G.ses.items.length)+'%"></b></div>'+list+'</nav>'+
+   '<div><section class="panel card"><div class="where">'+esc(x.title)+(x.sceneTitle&&x.sceneTitle!==x.title?' · '+esc(x.sceneTitle):'')+' · line '+x.line+'</div>'+
+   (x.before?'<p class="ctx"><b>'+esc(x.before.who||'Before')+'</b>'+esc(x.before.text)+'</p>':'')+
+   '<div class="who" style="margin-top:22px">'+esc(x.char)+'</div><p class="line">'+esc(x.text)+'</p>'+
+   (x.after?'<p class="ctx" style="margin-top:0"><b>'+esc(x.after.who||'After')+'</b>'+esc(x.after.text)+'</p>':'')+
+   '<div class="row" style="margin-top:26px"><button class="rec'+(G.rec?' on':'')+'" id="bRec">'+(G.rec?'■ Stop':'● Record')+'</button>'+(x.guide?'<button id="bGuide" title="The author\'s read, for timing">▶ Guide read</button>':'')+'<span class="grow"></span><button id="bPrev">← Back</button><button id="bNext" class="primary">Next →</button></div>'+
+   '<div class="takes">'+(T.list.length?T.list.map((t,i)=>'<div class="tk'+(T.pick===i?' pick':'')+'" data-i="'+i+'"><button class="pl" data-a="play" aria-label="Play take '+(i+1)+'">▶</button><b>Take '+(i+1)+'</b><span class="hint">'+t.dur.toFixed(1)+' s</span><button class="star" data-a="pick" title="This is the one (K)">'+(T.pick===i?'★ The one':'☆ Pick')+'</button><button data-a="del" title="Throw it away" style="min-height:32px;padding:0 10px">×</button></div>').join(''):'<p class="hint">No takes yet. Press <kbd>R</kbd> to record, <kbd>R</kbd> again to stop.</p>')+'</div></section>'+keysPanel()+'</div></div>';
+  m.querySelectorAll('.list button[data-k]').forEach(b=>b.onclick=()=>go(+b.dataset.k));
+  $('#bRec').onclick=()=>G.rec?recStop():recStart();$('#bPrev').onclick=()=>go(G.cur-1);$('#bNext').onclick=()=>go(G.cur+1);const gb=$('#bGuide');if(gb)gb.onclick=()=>play(x.guide);
+  m.querySelectorAll('.tk button[data-a]').forEach(b=>b.onclick=async()=>{const i=+b.closest('.tk').dataset.i,a=b.dataset.a;if(a==='play')play(T.list[i].id);else if(a==='pick'){T.pick=T.pick===i?null:i;await saveState();render()}else if(a==='del'){if(!confirm('Throw away take '+(i+1)+'?'))return;T.list.splice(i,1);if(T.pick===i)T.pick=null;else if(T.pick>i)T.pick--;await saveState();if(G.dir)await saveAll().catch(()=>{});render()}});
+  const on=m.querySelector('.list button.on');if(on)on.scrollIntoView({block:'nearest'});
+}
+function keysPanel(){return'<section class="panel"><h2>Keys</h2><dl class="keys"><dt><kbd>R</kbd></dt><dd>Record, and stop</dd><dt><kbd>Esc</kbd></dt><dd>While recording: throw that take away</dd><dt><kbd>Space</kbd></dt><dd>Play the last take</dd><dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Play that take</dd><dt><kbd>K</kbd></dt><dd>Star the last take you played as the one</dd><dt><kbd>Enter</kbd> or <kbd>→</kbd></dt><dd>Next line</dd><dt><kbd>←</kbd></dt><dd>Back a line</dd><dt><kbd>G</kbd></dt><dd>Play the guide read, if there is one</dd></dl></section>'}
+async function go(k){if(!G.ses||G.rec)return;G.cur=Math.max(0,Math.min(G.ses.items.length-1,k));G.lastPlayed=null;await put('kv','cur:'+G.ses.id,G.cur);render();scrollTo({top:0,behavior:'smooth'})}
+addEventListener('keydown',async e=>{if(!G.ses||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement||{}).tagName))return;const k=e.key,x=it(),T=x&&takesOf(x.key);
+  if(k==='r'||k==='R'){e.preventDefault();G.rec?recStop():recStart()}
+  else if(k==='Escape'&&G.rec){recStop(true);toast('Take thrown away.')}
+  else if(G.rec)return;
+  else if(k===' '){e.preventDefault();if(G.playing){stopPlay();return}if(T.list.length){G.lastPlayed=T.list.length-1;play(T.list[G.lastPlayed].id)}}
+  else if(/^[1-9]$/.test(k)&&T.list[+k-1]){G.lastPlayed=+k-1;play(T.list[+k-1].id)}
+  else if(k==='k'||k==='K'){const i=G.lastPlayed!=null?G.lastPlayed:T.list.length-1;if(i>=0){T.pick=i;await saveState();render();toast('Take '+(i+1)+' is the one.')}}
+  else if(k==='Enter'||k==='ArrowRight'||k==='ArrowDown'){e.preventDefault();go(G.cur+1)}
+  else if(k==='ArrowLeft'||k==='ArrowUp'){e.preventDefault();go(G.cur-1)}
+  else if((k==='g'||k==='G')&&x.guide)play(x.guide);
+  else if(k==='?'){const p=document.querySelector('.keys');if(p)p.scrollIntoView({behavior:'smooth',block:'center'})}});
+$('#bSave').onclick=async()=>{if(!window.showDirectoryPicker)return toast('This browser can\'t save into a folder. Use Download takes instead.',6000);try{G.dir=await showDirectoryPicker({id:'guff-takes',mode:'readwrite'});await put('kv','dir',G.dir);dirTxt();if(G.ses){await saveAll();toast('Every take is saved in "'+G.dir.name+'", and each new one goes there as you record.',6000)}}catch(e){}};
+$('#bZip').onclick=downloadAll;$('#bKeys').onclick=()=>{const p=document.querySelector('.keys');if(p)p.scrollIntoView({behavior:'smooth',block:'center'})};
+$('#mic').onchange=e=>openMic(e.target.value);
+(async()=>{G.ses=await get('kv','session');if(G.ses){G.takes=(await get('kv','takes:'+G.ses.id))||{};const c=await get('kv','cur:'+G.ses.id);if(c!=null&&c<G.ses.items.length)G.cur=c}
+  const d=await get('kv','dir');if(d){try{if(await d.queryPermission({mode:'readwrite'})==='granted')G.dir=d}catch(e){}}dirTxt();render();
+  const mic=await get('kv','mic');document.addEventListener('pointerdown',function once(){document.removeEventListener('pointerdown',once);openMic(mic)},{once:true});
+  addEventListener('beforeunload',e=>{if(G.rec){e.preventDefault();e.returnValue=''}})})();
+}
+</script>
+</body>
+</html>

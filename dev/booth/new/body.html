@@ -1,0 +1,253 @@
+<body data-page="record">
+<div class="app">
+<aside class="side" id="side" aria-label="Lazarus Voice Magic">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><div class="bn">Lazarus Voice Magic<span>Recording studio</span></div></div>
+  <div class="side-story"><span class="side-lab">Story</span><select id="storySel" aria-label="Story"></select></div>
+  <nav class="nav" id="nav" aria-label="Pages">
+    <span class="side-lab">Make</span>
+    <button data-page="record" title="Record the script, line by line"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg>Record</button>
+    <button data-page="tracks" title="The multitrack and every take"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg>Tracks</button>
+    <button data-page="mix" title="Line timing, effects, ambience, music and the final mix"><svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="7" width="4" height="3" rx="1"/><rect x="16" y="15" width="4" height="3" rx="1"/></svg>Mix</button>
+    <span class="side-lab">Hear</span>
+    <button data-page="listen" title="Play the whole story, spacing and retakes"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></svg>Listen</button>
+    <span class="side-lab">Shape</span>
+    <button data-page="casting" title="A card per role: candidates, samples, scores, who's cast"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18.5 19a5.5 5.5 0 0 0-3-4.9"/></svg>Casting</button>
+    <button data-page="voices" title="Cast, voices and ElevenLabs conversion"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Voices</button>
+    <button data-page="sounds" title="The shared sound library"><svg viewBox="0 0 24 24"><path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3"/></svg>Sounds<span class="badge" id="libCount"></span></button>
+    <span class="side-lab">Deliver</span>
+    <button data-page="progress" title="Where every story and short stands"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/></svg>Progress</button>
+    <button data-page="export" title="Stems for Sound &amp; Music and ElevenLabs"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>Export</button>
+    <button data-page="settings" title="Mic, headphones, sound check, folder"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>Settings</button>
+  </nav>
+  <div class="side-foot">
+    <div class="mrow"><button id="stChip" class="stchip off" title="Turn the mic on or off">MIC OFF</button><span class="mini"><button id="bMic2" title="Connect the microphone">Connect mic</button><span class="meter mm" title="Input level: aim for the green band"><span class="zone" id="zone2" style="position:absolute;top:0;bottom:0"></span><span class="bar" id="mbar2" style="position:absolute;left:0;top:0;bottom:0"></span></span><button class="clip" id="clipLight2" title="Latches red when the input clips. Click to reset.">CLIP</button></span></div>
+    <button id="checkPill" class="pill" title="Sound check and the rest of the setup">Sound check</button>
+    <button id="bFolder" class="fold" hidden></button>
+    <div class="mrow"><span id="saved" class="saved grow">Loading…</span><span class="icons"><button id="bTheme" class="ic" title="Dark or light" aria-label="Dark or light">◐</button><button id="bHelp" class="ic" title="How it works (?)" aria-label="How it works">?</button><button id="bSetup" class="ic" title="Setup" aria-label="Setup">⚙</button></span></div>
+  </div>
+</aside>
+
+<div class="stage">
+<div class="topbox" id="topbox">
+<header class="top">
+  <div class="crumb">
+    <button class="ic menu" id="bMenu" aria-label="Pages">☰</button>
+    <h1 id="pgTitle">Record</h1>
+    <div class="scenepick"><button id="scPrev" title="Previous scene" aria-label="Previous scene">‹</button><select id="sceneSel" aria-label="Scene"></select><button id="scNext" title="Next scene" aria-label="Next scene">›</button></div>
+  </div>
+  <div class="ctx">
+    <label class="armlab read-only">Who <select id="armSel" aria-label="Character to record"></select></label>
+    <label class="armlab" title="Line by line: one line per take. Straight through: one long take with ↓ at each new line.">Mode <select id="modeSel" aria-label="Recording mode"><option value="line">Line by line</option><option value="run">Straight through · one character</option><option value="scratch">Straight through · everyone (scratch)</option><option value="dub">Overdub at the playhead</option></select></label>
+    <button id="bFocus" class="read-only" title="Focus view: just the line (V)">⛶ Focus</button>
+  </div>
+  <div class="transport">
+    <button id="bLinePrev" class="ic" title="Previous line (↑)" aria-label="Previous line">↑</button>
+    <button id="bRec" class="rec" title="Record or stop (R)">● Record</button>
+    <button id="bLineNext" class="ic" title="Next line (↓)" aria-label="Next line">↓</button>
+    <span class="tsep" aria-hidden="true"></span>
+    <button id="bHome" class="ic" title="Back to the start (Home)" aria-label="Back to the start">⏮</button>
+    <button id="bPlay" title="Play or pause the scene">Play</button>
+    <span id="tc" class="tc">0:00.00</span>
+  </div>
+  <div class="seg" role="group" aria-label="Screen" hidden><button id="vRead">Record</button><button id="vEdit">Tracks</button></div>
+</header>
+<div id="light" class="light off" role="status" aria-live="polite"><span class="lmic"><span class="ldot" aria-hidden="true"></span><span class="lcap" id="lCap">MIC OFF</span></span><div class="lbody"><div class="l1" id="l1">Loading…</div><div class="l2" id="l2" hidden></div><div class="l3" id="l3" hidden></div></div><span class="lmeter" id="lMeter" title="Input level: aim for the green band" hidden><span class="zone" id="zone3"></span><span class="bar" id="mbar3"></span></span><div class="lacts" id="lActs"></div></div>
+</div>
+<div id="banner" class="banner" hidden></div>
+
+<main id="main">
+<!-- RECORD -->
+<section class="page" data-page="record" aria-label="Record">
+  <div class="stand">
+    <div id="prog" class="prog" aria-label="Progress"></div>
+    <div id="now" class="now" aria-live="polite"><div class="tp-cur"><div class="who">—</div><div class="txt">Pick a line.</div></div></div>
+    <div class="keystrip" aria-label="Keys"><span><kbd>R</kbd> record</span><span><kbd>Enter</kbd> another take, while recording</span><span><kbd>Space</kbd> play</span><span><kbd>↑</kbd><kbd>↓</kbd> lines</span><span><kbd>L</kbd> all lines</span><span><kbd>?</kbd> every key</span></div>
+    <div class="stand-tools">
+      <label class="hint"><input type="checkbox" id="follow"> Only the armed character's lines</label>
+      <span class="grow"></span>
+      <span class="sizer" role="group" aria-label="Text size"><button id="fsDown" title="Smaller text">A−</button><button id="fsUp" title="Larger text">A+</button></span>
+      <button id="bEditScript">Edit script</button>
+    </div>
+    <div id="lines" class="lines" role="list"></div>
+    <div id="editBox" hidden>
+      <p class="hint">Format: <b>NAME: line</b>. <b>## Title</b> starts a scene. <b>SFX:</b> is a cue, not recorded. A leading <b>?</b> marks a speaker to check. <b>A &amp; B:</b> is both.</p>
+      <textarea id="scriptTa" class="script" spellcheck="false"></textarea>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="bScriptCancel">Cancel</button><button id="bScriptApply" class="primary">Apply</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- TRACKS -->
+<section class="page" data-page="tracks" aria-label="Tracks">
+  <div class="tracks-grid">
+  <section class="panel" id="pTl" aria-label="Multitrack">
+    <div class="tlbar">
+      <h2 id="tlTitle">Scene</h2>
+      <span class="grow"></span>
+      <div class="seg sm" role="group" aria-label="Which voices play"><button id="hMine" title="Hear your own reads">My voice</button><button id="hConv" title="Hear the converted voices, where takes have been converted">Converted</button></div>
+      <button id="bPickup" title="Flag the line under the playhead for a retake (F)">⚑ Flag retake</button>
+      <button id="bDock" class="read-only">Hide tracks</button>
+      <span class="edit-only" style="display:contents"><button id="bSplit" title="Split the clip under the playhead (S)">Split</button>
+      <button id="bUse" title="Use or drop the selected clip in the export (M)">Use / drop</button>
+      <button id="bDel" title="Delete the selected clip (Delete)">Delete</button>
+      <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="bRedo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <label class="hint">Zoom <input type="range" id="zoom" min="8" max="400" value="40" style="width:120px;vertical-align:middle"></label></span>
+    </div>
+    <div class="tlgrid">
+      <div class="heads" id="heads"></div>
+      <div class="lanes" id="lanes"><canvas id="cv"></canvas><div class="spacer" id="spacer"></div></div>
+    </div>
+    <div class="row edit-only" style="margin-top:16px">
+      <button id="bAddTrack">+ Character track</button>
+      <button id="bImport" title="Put an audio file on the selected track at the playhead">Import audio to track</button>
+      <input type="file" id="fileIn" accept="audio/*" hidden>
+      <span class="grow"></span>
+      <button id="bClearScene">Clear this scene</button>
+    </div>
+    <div class="keys edit-only"><kbd>Space</kbd> play/pause · <kbd>R</kbd> record · <kbd>S</kbd> split · <kbd>M</kbd> use/drop clip · <kbd>Del</kbd> delete · <kbd>←</kbd><kbd>→</kbd> nudge 10 ms (<kbd>Shift</kbd> 100 ms) · <kbd>↑</kbd><kbd>↓</kbd> cue · <kbd>Home</kbd> start · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>+</kbd><kbd>−</kbd> zoom. Drag a clip to move it; drag its edges to trim.</div>
+  </section>
+  <section class="panel" id="pTakes" aria-label="Takes">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Takes <span id="takesCount" class="hint" style="font-weight:600"></span></h2><div class="seg sm" role="group" aria-label="Which takes to list"><button id="tsLine">This line</button><button id="tsScene">This scene</button><button id="tsStory">Whole story</button></div></div>
+    <p class="where" id="takesWhere"></p>
+    <div id="takes" class="takes"></div>
+  </section>
+  </div>
+</section>
+
+<!-- MIX -->
+<section class="page" data-page="mix" aria-label="Mix" id="pMix"></section>
+
+<!-- LISTEN -->
+<section class="page" data-page="listen" aria-label="Listen">
+  <div class="panel" id="pListen">
+    <h2>The whole story</h2>
+    <p class="lede">Scenes play back to back, in the voices picked on Tracks: My voice or Converted.</p>
+    <div class="row"><button id="bStory" class="primary">▶ Play the whole story</button></div>
+    <h3 class="sub">Space between lines</h3>
+    <div class="row"><select id="gapSel" aria-label="Space between lines"><option value="0.2">0.2 s</option><option value="0.4">0.4 s</option><option value="0.6">0.6 s</option><option value="0.8">0.8 s</option><option value="1">1 s</option></select><button id="bRespace" title="Replaces the timing in this scene. Ctrl+Z puts it back.">Re-space this scene</button><button id="bRespaceAll" title="Replaces the timing in every scene. This one can't be undone.">Re-space every scene</button></div>
+    <p class="hint">New takes land with this much space after the line before. Re-space lays the used takes out again in script order, this far apart. For line-by-line timing, use Line timing on the Mix page.</p>
+    <h3 class="sub">Retakes <span id="pkCount" class="hint"></span></h3>
+    <p class="hint" style="margin:0 0 6px">While you listen, press <kbd>F</kbd> on any line you want to redo. A new take of that line clears it.</p>
+    <div id="pkList"></div>
+    <h3 class="sub">Listening copy</h3>
+    <div class="row"><button id="bMix">Export the whole story as one file</button><label class="hint"><input type="checkbox" id="lsConv" checked> Converted voices where there are any</label></div>
+    <p class="hint">One WAV of the dialogue for the whole story, every line at an even volume. The finished mix, with effects and music, comes from the Mix page.</p>
+  </div>
+</section>
+
+<!-- CASTING -->
+<section class="page cb-board-wrap" data-page="casting" aria-label="Casting">
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Casting board</h2><span class="row" style="margin:0"><span class="hint" id="cbSum"></span><button id="cbSheet" title="An HTML page with every role, candidate, score and sample, to share">Casting sheet to share</button></span></div>
+    <p class="lede">One card per role. ▶ plays each voice's ElevenLabs sample, the stars are your score, and Cast puts the voice into the booth for conversion. Searching and samples cost no credits.</p>
+    <h3 class="sub">Find voices in the ElevenLabs library</h3>
+    <div class="row"><input type="search" id="cbQ" placeholder="deadpan, gravelly, British, salesman…" aria-label="Search the voice library" style="flex:1;min-width:220px"><select id="cbGender" aria-label="Gender"><option value="">Any gender</option><option value="female">Female</option><option value="male">Male</option><option value="neutral">Neutral</option></select><select id="cbAge" aria-label="Age"><option value="">Any age</option><option value="young">Young</option><option value="middle_aged">Middle-aged</option><option value="old">Old</option></select><button id="cbSearch" class="primary">Search</button></div>
+    <div id="cbFind" class="cb-find"></div>
+  </div>
+  <div id="castBoard" class="cb-grid"></div>
+</section>
+
+<!-- VOICES -->
+<section class="page" data-page="voices" aria-label="Voices">
+  <div class="panel" id="pCast">
+    <h2>Cast &amp; voices</h2>
+    <p class="lede">Pick each character's voice from the troupe, set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
+    <div class="xi" id="xiBox">
+      <h3 class="sub">ElevenLabs</h3>
+      <div class="row"><span id="xiState" class="hint">No key yet.</span><input type="password" id="xiKeyIn" placeholder="Paste your ElevenLabs API key here" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px"><button id="xiSave" class="primary">Save key</button><button id="xiForget" hidden>Forget key</button></div>
+      <p class="hint" id="xiHelp" style="margin:10px 0 0">Make the key in ElevenLabs: Developers, API keys, Create key. Turn on Restrict key and allow only Voice Changer, Voices (read and write) and User (read), and set a monthly credit limit. The key stays in this Chrome on this computer and goes only to ElevenLabs.</p>
+      <div class="row" style="margin-top:14px"><button id="bConvScene" class="primary" disabled>Convert this scene…</button><button id="bConvStory" disabled>Convert the whole story…</button><span class="hint" id="xiCred"></span></div>
+      <div id="convLog"></div>
+    </div>
+    <div class="scroll"><table id="castTable"></table></div>
+    <datalist id="voiceList"></datalist>
+  </div>
+</section>
+
+<!-- SOUNDS -->
+<section class="page" data-page="sounds" aria-label="Sounds">
+  <div class="panel"><h2>Sound library</h2><p class="lede">Every effect and ambience in Shared Sound Effects. Search by name or category, press ▶ to hear one, copy its path, or add it to the mix. Drop a file in the folder and it shows up here.</p><div id="libPage"></div></div>
+</section>
+
+<!-- EXPORT -->
+<!-- PROGRESS -->
+<section class="page" data-page="progress" aria-label="Progress">
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Where everything stands</h2><span class="hint" id="progSum"></span></div>
+    <p class="lede">Every story and short in the booth: lines kept, translated, picture in, the mix and the hand-off. Click one to go to it.</p>
+    <div id="progBoard"></div>
+  </div>
+</section>
+
+<section class="page" data-page="export" aria-label="Export">
+  <div class="panel" id="pExp">
+    <h2>Stems for this scene</h2>
+    <p class="lede">One file per character: dry, mono, 48 kHz, 24-bit WAV. Every stem starts at 0:00, so they drop back in lined up. Only clips marked used go in. The finished mix comes from the Mix page.</p>
+    <div class="row">
+      <button id="bExport" class="primary">Export this scene (.zip)</button>
+      <button id="bZip" hidden>Download .zip instead</button>
+      <label class="hint"><input type="checkbox" id="lead" checked> 0.4 s of silence at the head of every stem</label>
+      <label class="hint"><input type="checkbox" id="expConv" checked> Converted voices where there are any</label>
+    </div>
+    <div id="expTable" class="scroll" style="margin-top:18px"></div>
+    <ul id="expWarn" class="warns"></ul>
+  </div>
+  <div class="panel" style="margin-top:var(--gap)">
+    <h2>Lucky Guff's session</h2>
+    <p class="lede">Make a session file with his lines, send it to him with the link, and he records them on his own page. Bring his takes back in and they land on the tracks in place of yours, ready for the mix.</p>
+    <div id="guffBox"></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="page" data-page="settings" aria-label="Settings">
+  <div class="split">
+  <section class="panel" id="pMic" aria-label="Input">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <h2 style="margin:0">Mic &amp; headphones</h2>
+      <span class="hint" id="micInfo">Not connected</span><button id="bSetupClose" class="ic" title="Close (Esc)" aria-label="Close setup">✕</button>
+    </div>
+    <div class="row">
+      <button id="bMic" class="primary">Turn mic on</button>
+      <select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select>
+    </div>
+    <div class="row">
+      <div class="meter" id="meter" title="Record peaks in the green band"><div class="zone" id="zone"></div><div class="bar" id="mbar"></div><div class="hold" id="mhold"></div><div class="ticks"><span>−60</span><span>−40</span><span>−24</span><span>−12</span><span>−6</span><span>0</span></div></div>
+      <span class="db" id="mdb">−∞</span>
+      <button class="clip" id="clipLight" title="Latches red when the input clips. Click to reset.">CLIP</button>
+    </div>
+    <p class="hint">Raw capture, no browser processing. Aim for peaks between −12 and −6 dB. Bluetooth headsets add delay and record at phone quality, so measure the delay once for each device; the booth remembers it per device.</p>
+    <div class="row">
+      <span><b>Headphone delay:</b> <span id="latTxt">—</span></span>
+      <button id="bLat" title="Hold an ear cup against the mic and let it time eight clicks">Measure</button>
+      <button id="bClap" title="For Bluetooth headsets that cancel the clicks: clap along instead">Clap test</button>
+      <label class="hint">or set <input type="number" id="latIn" step="0.5" min="0" max="500" style="width:84px"> ms</label>
+      <label class="hint" hidden>Count-in <select id="countIn"><option value="0">none</option><option value="1">1 s</option><option value="2" selected>2 s</option><option value="3">3 s</option></select></label>
+    </div>
+    <div class="row">
+      <label class="hint" title="Before you record a line, the booth plays the line just before it, so you're answering someone"><input type="checkbox" id="playIn"> Play the line before mine first</label>
+      <label class="hint" title="Where the booth's sound goes">Play through <select id="outSel" aria-label="Play through"><option value="">Windows default</option></select></label>
+    </div>
+    <h3 class="sub">Sound check</h3>
+    <div class="row"><button id="bCheck" title="20 seconds: 8 of room quiet, then 8 of your loudest line">Run a sound check</button><span class="hint" id="checkTxt"></span></div>
+  </section>
+  <section class="panel" id="pStore" aria-label="Storage">
+    <h2>Folders</h2>
+    <h3 class="sub">Recordings folder</h3>
+    <p style="margin:0 0 12px" id="fsTxt">—</p>
+    <div class="row" style="margin-bottom:12px"><button id="bPick" class="primary">Choose folder…</button><button id="bRestore">Restore from folder</button><button id="bUnpick">Stop saving to folder</button></div>
+    <p class="hint" style="margin:0 0 6px">Use 10 Library\Recordings\raw in your Drive. Each take lands there as a WAV the moment you stop, exports go in an exports folder, booth-state.json keeps the layout, and each scene's mix plan sits in a mix folder, so Claude and GPT can read and write it.</p>
+    <h3 class="sub">Sounds folder</h3>
+    <p style="margin:0 0 12px" id="libTxt">—</p>
+    <div class="row"><button id="bLibPick">Choose Sounds folder…</button><button id="bLibScan">Scan again</button></div>
+    <h3 class="sub">In this browser</h3>
+    <p style="margin:0 0 12px" id="storeTxt">—</p>
+    <div class="row"><button id="bClean">Remove audio no clip uses</button></div>
+    <div class="tabs" role="tablist" hidden><button id="tabExp" role="tab">Export</button><button id="tabCast" role="tab">Cast</button><button id="tabListen" role="tab">Listen</button><button id="tabStore" role="tab">Storage</button></div>
+  </section>
+  </div>
+</section>
+</main>
+</div>
+</div>

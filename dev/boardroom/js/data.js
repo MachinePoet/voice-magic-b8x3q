@@ -1,0 +1,127 @@
+/* ---------- shorts and scripts (the same files Voice Magic reads) ---------- */
+function parseScript(text){ // identical to the booth's, so line numbers match the mix plans
+  const scenes=[];let cur=null;
+  for(const raw of text.split('\n')){
+    const l=raw.trim();if(!l)continue;
+    if(l.startsWith('## ')){cur={title:l.slice(3).trim(),lines:[]};scenes.push(cur);continue}
+    if(!cur){cur={title:'Scene 1',lines:[]};scenes.push(cur)}
+    let s=l;if(s[0]==='?')s=s.slice(1);
+    const m=s.match(/^([A-Z][A-Z0-9 .'()&-]{0,40}?):\s+(.*)$/);
+    if(!m){cur.lines.push({speakers:[],text:s,note:true});continue}
+    const name=m[1].trim();
+    if(name==='SFX'){cur.lines.push({speakers:[],text:m[2],sfx:true});continue}
+    cur.lines.push({speakers:name.split(/\s*&\s*/).map(x=>x.trim()).filter(Boolean),text:m[2]});
+  }
+  if(!scenes.length)scenes.push({title:'Scene 1',lines:[]});
+  return scenes;
+}
+function frontMatter(txt){const m=txt.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?/);const fm={};if(m)for(const l of m[1].split('\n')){const i=l.indexOf(':');if(i>0)fm[l.slice(0,i).trim()]=l.slice(i+1).trim()}return{fm,body:m?txt.replace(/\r/g,'').slice(m[0].length):txt.replace(/\r/g,'')}}
+const SH={list:[],def:null,scenes:null,si:0};
+async function loadShorts(){
+  SH.list=[];if(!F.recOk)return;
+  let d;try{d=await dirAt(F.rec,'scripts')}catch(e){return}
+  for await(const [name,h] of d.entries()){
+    if(h.kind!=='file'||!/\.md$/i.test(name)||/^readme\.md$/i.test(name))continue;
+    try{const txt=await(await h.getFile()).text(),{fm,body}=frontMatter(txt),id=(fm.id||name.replace(/\.md$/i,'')).trim();
+      SH.list.push({id,titleId:(fm.titleId||id).trim(),title:fm.title||id,note:fm.note||'',group:fm.group||'',order:+fm.order||999,status:(fm.status||'').toLowerCase(),body})}catch(e){}
+  }
+  const rank=d=>d.status==='working'?0:d.status==='done'?2:1;
+  SH.list.sort((a,b)=>rank(a)-rank(b)||a.order-b.order||a.title.localeCompare(b.title));
+}
+function shortsSelect(){
+  const sel=$('#shortSel'),g={0:'In the works',1:'Coming up',2:'Done'};let h='',last=-1;
+  if(!SH.list.length){sel.innerHTML='<option>'+(F.recOk?'No scripts yet':'Choose the folders first')+'</option>';sel.disabled=true;return}
+  sel.disabled=false;
+  for(const d of SH.list){const r=d.status==='working'?0:d.status==='done'?2:1;if(r!==last){if(last>=0)h+='</optgroup>';h+='<optgroup label="'+g[r]+'">';last=r}h+='<option value="'+esc(d.id)+'">'+esc(d.title)+'</option>'}
+  sel.innerHTML=h+'</optgroup>';if(SH.def)sel.value=SH.def.id;
+}
+
+/* ---------- where a short's things live ---------- */
+const isTest=def=>def&&def.status==='done'; // finished shorts are only practised on: their boards go to a test folder
+function boardDirPath(def){return isTest(def)?'board-tests/'+def.titleId:def.titleId+'/board'}
+async function titleDir(def,create){if(!F.titlesOk)return null;try{return await dirAt(F.titles,def.titleId,create)}catch(e){return null}}
+const planPath=si=>SH.def.titleId+'/mix/scene-'+pad2(si+1)+'.mix.json';
+const readPath=si=>SH.def.titleId+'/mix/scene-'+pad2(si+1)+'.read.wav';
+
+/* ---------- the read and its timing ---------- */
+const TM={lines:[],words:[],end:8,est:true,src:'none',plan:null,planMod:0,readMod:0,buf:null,peaks:null,readName:'',sttAt:0};
+let ACTX=null;const actx=()=>ACTX||(ACTX=new (window.AudioContext||window.webkitAudioContext)());
+async function decodeFile(f){const ab=await f.arrayBuffer();return await actx().decodeAudioData(ab)}
+function splitWords(text){return String(text).split(/\s+/).filter(w=>/[\w']/.test(w))}
+async function loadTiming(quiet){
+  const def=SH.def,si=SH.si,P=SH.scenes[si];if(!def||!P)return;
+  let plan=null,planF=null,readF=null;
+  if(F.recOk){planF=await tryFile(F.rec,planPath(si));readF=await tryFile(F.rec,readPath(si))}
+  if(planF){try{plan=JSON.parse(await planF.text())}catch(e){plan=null}}
+  const ext=BD.doc&&BD.doc.read&&BD.doc.read.file?BD.doc.read:null;
+  // the audio: the booth's read first; else a file picked for this short
+  let buf=null,src='none',name='';
+  if(readF){if(readF.lastModified!==TM.readMod||!TM.buf||TM.src!=='booth'){try{buf=await decodeFile(readF)}catch(e){}}else buf=TM.buf;if(buf){src='booth';name='Voice Magic read'}}
+  if(!buf&&ext){const td=await titleDir(def);const f=td?await tryFile(td,ext.file):null;if(f){if(TM.src==='file'&&TM.readName===ext.file&&TM.buf)buf=TM.buf;else{try{buf=await decodeFile(f)}catch(e){}}if(buf){src='file';name=ext.file}}}
+  TM.planMod=planF?planF.lastModified:0;TM.readMod=readF?readF.lastModified:0;TM.plan=plan;
+  if(buf!==TM.buf){TM.buf=buf;TM.peaks=null}
+  TM.src=src;TM.readName=name;
+  // the lines: the plan's when the booth has one (same numbering), else the script's
+  const src_lines=plan&&Array.isArray(plan.lines)&&plan.lines.length?plan.lines:P.lines.map((l,i)=>({line:i+1,who:l.speakers.join(' & '),text:l.text,sfx:!!l.sfx,note:!!l.note,start:null,end:null}));
+  const sttLines=src!=='booth'&&ext&&Array.isArray(ext.lines)?ext.lines:null;
+  const out=[];let t=0.5,anyEst=false;
+  for(const l0 of src_lines){
+    const L={line:l0.line,who:l0.who||'',text:l0.text||'',sfx:!!l0.sfx,note:!!l0.note,start:null,end:null,words:[],est:false};
+    const st=sttLines&&sttLines.find(x=>x.line===L.line);
+    if(src==='booth'&&l0.start!=null){L.start=l0.start;L.end=l0.end;if(Array.isArray(l0.words)&&l0.words.length)L.words=l0.words.map(w=>({word:w.word,at:w.at,end:w.end}))}
+    else if(st&&st.start!=null){L.start=st.start;L.end=st.end;L.words=(st.words||[]).map(w=>({word:w.word,at:w.at,end:w.end}))}
+    if(L.sfx||L.note){L.start=L.start==null?t:L.start;L.end=L.start;out.push(L);continue}
+    if(L.start==null){const n=splitWords(L.text).length;L.start=t+(out.length?0.35:0);L.end=L.start+Math.max(0.8,n*60/150);L.est=true;anyEst=true}
+    if(!L.words.length){const ws=splitWords(L.text),tot=ws.reduce((a,w)=>a+w.length+1,0)||1;let x=L.start;for(const w of ws){const d=(L.end-L.start)*(w.length+1)/tot;L.words.push({word:w,at:r3(x),end:r3(x+d),est:true});x+=d}if(!L.est)L.wordsEst=true}
+    t=Math.max(t,L.end);out.push(L);
+  }
+  TM.lines=out;TM.est=anyEst||src==='none';
+  TM.words=[];for(const L of out){if(L.sfx||L.note)continue;L.words.forEach((w,i)=>TM.words.push({line:L.line,idx:i+1,word:w.word,at:w.at,end:w.end,est:!!(w.est||L.est)}))}
+  TM.words.sort((a,b)=>a.at-b.at);
+  TM.end=r3(Math.max(t,buf?buf.duration:0)+1.5);
+  readChip();
+}
+function readChip(){
+  const c=$('#readChip');if(!SH.def){c.hidden=true;return}c.hidden=false;
+  const wEst=TM.words.some(w=>w.est);
+  if(TM.src==='none'){c.className='chip warn est';c.textContent='No read yet: timing estimated';c.title='Record the short in Voice Magic, or pick a read in Settings. Shots stay on their words when the read arrives.'}
+  else{c.className='chip'+(TM.est||wEst?' est':' ok');c.textContent=(TM.src==='booth'?'Read from Voice Magic':'Read: '+TM.readName.split('/').pop())+(TM.est?' · some lines estimated':wEst?' · words estimated':'');c.title=wEst?'Word timing comes from Voice Magic (Find word timing on the Mix page) or from Settings here.':''}
+}
+function lineOf(n){return TM.lines.find(l=>l.line===n)}
+
+/* ---------- art: every picture in the short's folder, zips included ---------- */
+const ART={items:[],byPath:new Map(),scanned:'',busy:false,thumbs:new Map(),bmp:new Map(),ready:new Map()};
+const IMG=/\.(png|jpe?g|webp)$/i;
+function kindOf(path){const n=path.split('/').pop().toLowerCase();if(/_plate(\b|[._-])/.test(n)||/(^|[_-])plate(s)?[._-]/.test(n))return'plate';if(/_layer-/.test(n)||/(^|[_-])layer[._-]/.test(n))return'layer';return'painting'}
+async function scanArt(force){
+  const def=SH.def;if(!def)return;const key=def.titleId;if(ART.scanned===key&&!force)return;
+  ART.busy=true;ART.items=[];ART.byPath.clear();renderArt();
+  const root=await titleDir(def);
+  if(root){
+    const walk=async(dir,pre,depth)=>{
+      for await(const [name,h] of dir.entries()){
+        if(name.startsWith('.')||name==='desktop.ini')continue;
+        if(h.kind==='directory'){if(depth<5&&name!=='board')await walk(h,pre+name+'/',depth+1);continue}
+        if(IMG.test(name)){const f=await h.getFile();add({path:pre+name,name,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h})}
+        else if(/\.zip$/i.test(name)){try{const f=await h.getFile(),ents=await zipList(f);for(const en of ents){if(!IMG.test(en.name)||/(^|\/)__MACOSX\//.test(en.name))continue;add({path:pre+name+'/'+en.name,name:en.name.split('/').pop(),folder:pre+name,size:en.usize,mod:f.lastModified,fh:h,en})}}catch(e){}}
+      }
+    };
+    try{await walk(root,'',0)}catch(e){}
+  }
+  ART.items.sort((a,b)=>b.mod-a.mod||a.path.localeCompare(b.path));
+  ART.scanned=key;ART.busy=false;$('#artCount').textContent=ART.items.length||'';renderArt();
+  function add(it){it.kind=(BD.doc&&BD.doc.kinds&&BD.doc.kinds[it.path])||kindOf(it.path);ART.items.push(it);ART.byPath.set(it.path,it)}
+}
+async function artBlob(it){const f=await it.fh.getFile();return it.en?await zipRead(f,it.en):f}
+async function picBitmap(path){
+  if(!path)return null;if(ART.bmp.has(path))return ART.bmp.get(path);
+  const it=ART.byPath.get(path);if(!it)return null;
+  const p=(async()=>{try{return await createImageBitmap(await artBlob(it))}catch(e){return null}})();
+  ART.bmp.set(path,p);if(ART.bmp.size>12){const k=ART.bmp.keys().next().value;ART.bmp.delete(k);ART.ready.delete(k)}
+  const b=await p;if(b){it.w=b.width;it.h=b.height;if(ART.bmp.has(path))ART.ready.set(path,b)}return b;
+}
+async function thumbUrl(it){
+  if(ART.thumbs.has(it.path))return ART.thumbs.get(it.path);
+  const p=(async()=>{try{const b=await createImageBitmap(await artBlob(it),{resizeWidth:320,resizeQuality:'medium'});const c=new OffscreenCanvas(b.width,b.height);c.getContext('2d').drawImage(b,0,0);it.ratio=b.height/b.width;const bl=await c.convertToBlob({type:'image/jpeg',quality:.82});return URL.createObjectURL(bl)}catch(e){return''}})();
+  ART.thumbs.set(it.path,p);return p;
+}
