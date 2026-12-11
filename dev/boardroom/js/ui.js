@@ -31,7 +31,8 @@ const ED={bmp:null,path:'',v:null,drag:null,
     const act=BD.edit,oth=act==='start'?'end':'start';return tryF(s[act],act)||tryF(s[oth],oth)},
   init(){
     const c=$('#edCv');
-    c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
+    if(LS.get('tipSeen',false))$('#edTip').hidden=true;
+    c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;if(!LS.get('tipSeen',false)){LS.set('tipSeen',true);$('#edTip').hidden=true}const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
       c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,undo:snap(),moved:false};e.preventDefault()});
     c.addEventListener('pointermove',e=>{if(!this.v)return;const p=this.toP(e);
       if(!this.drag){const h=this.hit(p);c.style.cursor=!h?'default':h.h==='move'?'move':(h.h==='tl'||h.h==='br')?'nwse-resize':'nesw-resize';return}
@@ -55,7 +56,8 @@ function frameAt(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>
 const CAM={cv:null,want:new Set(),
   draw(cv){cv=cv||$('#camCv');const g=cv.getContext('2d'),W=cv.width,H=cv.height;g.fillStyle='#000';g.fillRect(0,0,W,H);
     const T=timed();if(!T.length)return;const t=PL.t,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];
-    if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t);
+    if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t)+(PL.loopShot?' · looping':'');
+    if(cv.id==='fsCv'){const o=$('#fsOv');if(o){const L=lineOf(x.s.cue.line);o.textContent='Shot '+x.n+' of '+T.length+' · '+shotName(x.s)+' · '+fmt(t)+(L?' · line '+L.line:'')}}
     const f=frameAt(x,t),bm=x.s.painting?ART.ready.get(x.s.painting):null;
     if(bm&&f){g.imageSmoothingQuality='high';g.drawImage(bm,f.x,f.y,f.w,f.h,0,0,W,H)}
     else if(x.s.painting&&!this.want.has(x.s.painting)){this.want.add(x.s.painting);picBitmap(x.s.painting).then(v=>{this.want.delete(x.s.painting);if(v)this.drawSoon()})}
@@ -75,8 +77,10 @@ const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
     if(TM.buf){const c=actx();await c.resume();const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
     this.on=true;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';this.loop()},
   stop(){if(!this.on)return;this.t=this.now();this.on=false;try{this.src&&this.src.stop()}catch(e){}this.src=null;$('#bPlay').classList.remove('on');$('#bPlay').textContent='▶ Play';renderAll(true)},
-  loop(){if(!this.on)return;this.t=this.now();if(this.t>=TM.end){this.t=TM.end;this.stop();return}
-    const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
+  loop(){if(!this.on)return;this.t=this.now();
+    if(this.loopShot){const x=timed()[BD.sel];if(x&&(this.t>=x.end||this.t<x.at-0.05)){this.stop();this.t=x.at;this.play();return}}
+    if(this.t>=TM.end){this.t=TM.end;this.stop();return}
+    const T=timed(),i=this.loopShot?BD.sel:T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
     CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));tick();requestAnimationFrame(()=>this.loop())},
   seek(t){const was=this.on;if(was)this.stop();this.t=clamp(t,0,TM.end);const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0)BD.sel=i;renderAll(true);if(was)this.play()}
 };
@@ -145,6 +149,7 @@ function renderInsp(soft){
   el.innerHTML='<span class="sn">Shot '+x.n+'<span class="hint" style="font-weight:600;font-size:13px"> of '+T.length+'</span></span>'+
     '<label>Painting <select id="iPaint"><option value="">'+(paints.length?'Pick a painting…':'No art in the folder yet')+'</option>'+cur.concat(paints).map(p=>'<option value="'+esc(p.path)+'"'+(p.path===s.painting?' selected':'')+' title="'+esc(p.path)+'">'+esc(p.name)+'</option>').join('')+'</select></label>'+
     '<span class="seg" role="group" aria-label="Which frame you are editing"><button class="s'+(BD.edit==='start'?' on':'')+'" data-e="start" title="Edit the start frame (1)">Start</button><button class="e'+(BD.edit==='end'?' on':'')+'" data-e="end" title="Edit the end frame (2)">End</button></span>'+
+    '<span class="seg sz" role="group" aria-label="Shot size for the frame you are editing">'+[['1','Wide','The whole painting, top to bottom (W)'],['0.62','Medium','About two thirds of the wide'],['0.4','Close','About two fifths of the wide'],['0.24','XC','Extreme close: about a quarter of the wide']].map(([k,l,t])=>'<button data-sz="'+k+'" title="'+t+'">'+l+'</button>').join('')+'</span>'+
     '<label>Ease <select id="iEase">'+EASES.map(([k,l])=>'<option value="'+k+'"'+(k===(s.ease||'smooth')?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '<label>Move <input type="text" id="iName" value="'+esc(s.autoName===false?s.name:'')+'" placeholder="'+esc(moveName(s))+'"></label>'+
     '<label title="Mark a still frame as on purpose, so it isn\'t flagged"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose</label>'+
@@ -158,8 +163,11 @@ function renderInsp(soft){
   $('#iName').onchange=e=>change(()=>{const v=e.target.value.trim();s.name=v;s.autoName=!v},true);
   $('#iHold').onchange=e=>change(()=>{s.hold=e.target.checked},true);
   $('#iNote').onchange=e=>change(()=>{s.note=e.target.value.slice(0,600)},true);
+  el.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>shotSize(+b.dataset.sz));
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
+async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
+  change(()=>{x.s[BD.edit]=fitIn({x:cx-nw/2,y:cy-nh/2,w:nw,h:nh},b.width,b.height)},true)}
 function flagsHtml(x){const f=flagsOf(x);return f.map(t=>'<span class="chip warn">'+esc(t)+'</span>').join('')}
 function renderStrip(){
   const el=$('#strip'),T=timed();

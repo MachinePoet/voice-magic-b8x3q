@@ -171,6 +171,10 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 .cam canvas{width:100%;height:100%;display:block}
 .cam .cam-lab{position:absolute;left:10px;top:10px;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:3px 8px;letter-spacing:.02em}
 .cam-wrap{display:flex;justify-content:center}
+.cam-bar{display:flex;gap:8px;justify-content:center}.cam-bar button{min-height:34px;font-size:13px}.cam-bar button.on{background:var(--gold);border-color:var(--gold);color:#111;font-weight:700}
+.insp .seg.sz button{padding:0 10px}
+.prop{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;background:color-mix(in srgb,var(--blue) 12%,var(--panel));border:1px solid var(--blue);border-radius:var(--r2);padding:12px 16px}
+.prop b{font-weight:800}
 .cam-wrap .cam{width:auto;height:min(560px,calc(100vh - 380px));min-height:300px}
 .strip{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:10px;box-shadow:var(--shadow);max-height:calc(100vh - 120px);overflow:auto;display:flex;flex-direction:column;gap:6px}
 .strip h3{margin:4px 6px 6px;font-size:13px;color:var(--mute);font-weight:700;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
@@ -310,7 +314,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 <div class="topbox">
 <header class="top">
   <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
-  <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small></div>
+  <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small><select id="sceneSel" hidden aria-label="Scene"></select></div>
   <div class="top-acts">
     <span id="readChip" class="chip" hidden></span>
     <span class="tc" id="tc">0:00.0</span>
@@ -324,6 +328,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 <section class="page" data-page="board">
   <div class="bd">
     <div class="bd-main">
+      <div class="prop" id="prop" hidden></div>
       <div class="insp" id="insp"></div>
       <div class="ed" id="ed"><canvas id="edCv"></canvas><div class="empty" id="edEmpty" hidden></div><span class="ed-tip" id="edTip">Drag a frame to move it, a corner to size it. 1 and 2 pick the start or end frame.</span></div>
       <div class="tl" id="tl">
@@ -333,6 +338,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
     </div>
     <div class="bd-side">
       <div class="cam-wrap"><div class="cam" id="cam"><canvas id="camCv" width="540" height="960"></canvas><span class="cam-lab" id="camLab">Camera</span></div></div>
+      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button></div>
       <div class="strip" id="strip"></div>
     </div>
   </div>
@@ -729,7 +735,11 @@ The move between start and end runs over the shot's length with its ease. The zo
 
 ## Changing a board
 
-Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Until Board Room Magic picks proposals up by itself (coming in a later version), tell the Hub it's there.
+Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Board Room Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
+
+## Camera in other notation
+
+If you think in centre and zoom on a 1024 × 1536 painting (as in the BOSS proposal: an 864 × 1536 window at 1.00×), convert: w = 864 / zoom, h = 1536 / zoom, x = cx − w/2, y = cy − h/2.
 `;
 
 /* ---------- the editor: the painting with the shot's start and end frames ---------- */
@@ -765,7 +775,8 @@ const ED={bmp:null,path:'',v:null,drag:null,
     const act=BD.edit,oth=act==='start'?'end':'start';return tryF(s[act],act)||tryF(s[oth],oth)},
   init(){
     const c=$('#edCv');
-    c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
+    if(LS.get('tipSeen',false))$('#edTip').hidden=true;
+    c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;if(!LS.get('tipSeen',false)){LS.set('tipSeen',true);$('#edTip').hidden=true}const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
       c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,undo:snap(),moved:false};e.preventDefault()});
     c.addEventListener('pointermove',e=>{if(!this.v)return;const p=this.toP(e);
       if(!this.drag){const h=this.hit(p);c.style.cursor=!h?'default':h.h==='move'?'move':(h.h==='tl'||h.h==='br')?'nwse-resize':'nesw-resize';return}
@@ -789,7 +800,8 @@ function frameAt(x,t){const s=x.s;if(!s.start||!s.end)return null;const k=x.len>
 const CAM={cv:null,want:new Set(),
   draw(cv){cv=cv||$('#camCv');const g=cv.getContext('2d'),W=cv.width,H=cv.height;g.fillStyle='#000';g.fillRect(0,0,W,H);
     const T=timed();if(!T.length)return;const t=PL.t,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];
-    if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t);
+    if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t)+(PL.loopShot?' · looping':'');
+    if(cv.id==='fsCv'){const o=$('#fsOv');if(o){const L=lineOf(x.s.cue.line);o.textContent='Shot '+x.n+' of '+T.length+' · '+shotName(x.s)+' · '+fmt(t)+(L?' · line '+L.line:'')}}
     const f=frameAt(x,t),bm=x.s.painting?ART.ready.get(x.s.painting):null;
     if(bm&&f){g.imageSmoothingQuality='high';g.drawImage(bm,f.x,f.y,f.w,f.h,0,0,W,H)}
     else if(x.s.painting&&!this.want.has(x.s.painting)){this.want.add(x.s.painting);picBitmap(x.s.painting).then(v=>{this.want.delete(x.s.painting);if(v)this.drawSoon()})}
@@ -809,8 +821,10 @@ const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
     if(TM.buf){const c=actx();await c.resume();const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
     this.on=true;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';this.loop()},
   stop(){if(!this.on)return;this.t=this.now();this.on=false;try{this.src&&this.src.stop()}catch(e){}this.src=null;$('#bPlay').classList.remove('on');$('#bPlay').textContent='▶ Play';renderAll(true)},
-  loop(){if(!this.on)return;this.t=this.now();if(this.t>=TM.end){this.t=TM.end;this.stop();return}
-    const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
+  loop(){if(!this.on)return;this.t=this.now();
+    if(this.loopShot){const x=timed()[BD.sel];if(x&&(this.t>=x.end||this.t<x.at-0.05)){this.stop();this.t=x.at;this.play();return}}
+    if(this.t>=TM.end){this.t=TM.end;this.stop();return}
+    const T=timed(),i=this.loopShot?BD.sel:T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0&&i!==BD.sel){BD.sel=i;renderInsp();renderStrip();renderTlShots();ED.draw()}else if(curPage()==='board')ED.draw();
     CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));tick();requestAnimationFrame(()=>this.loop())},
   seek(t){const was=this.on;if(was)this.stop();this.t=clamp(t,0,TM.end);const T=timed(),i=T.findIndex(y=>this.t>=y.at&&this.t<y.end);if(i>=0)BD.sel=i;renderAll(true);if(was)this.play()}
 };
@@ -879,6 +893,7 @@ function renderInsp(soft){
   el.innerHTML='<span class="sn">Shot '+x.n+'<span class="hint" style="font-weight:600;font-size:13px"> of '+T.length+'</span></span>'+
     '<label>Painting <select id="iPaint"><option value="">'+(paints.length?'Pick a painting…':'No art in the folder yet')+'</option>'+cur.concat(paints).map(p=>'<option value="'+esc(p.path)+'"'+(p.path===s.painting?' selected':'')+' title="'+esc(p.path)+'">'+esc(p.name)+'</option>').join('')+'</select></label>'+
     '<span class="seg" role="group" aria-label="Which frame you are editing"><button class="s'+(BD.edit==='start'?' on':'')+'" data-e="start" title="Edit the start frame (1)">Start</button><button class="e'+(BD.edit==='end'?' on':'')+'" data-e="end" title="Edit the end frame (2)">End</button></span>'+
+    '<span class="seg sz" role="group" aria-label="Shot size for the frame you are editing">'+[['1','Wide','The whole painting, top to bottom (W)'],['0.62','Medium','About two thirds of the wide'],['0.4','Close','About two fifths of the wide'],['0.24','XC','Extreme close: about a quarter of the wide']].map(([k,l,t])=>'<button data-sz="'+k+'" title="'+t+'">'+l+'</button>').join('')+'</span>'+
     '<label>Ease <select id="iEase">'+EASES.map(([k,l])=>'<option value="'+k+'"'+(k===(s.ease||'smooth')?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '<label>Move <input type="text" id="iName" value="'+esc(s.autoName===false?s.name:'')+'" placeholder="'+esc(moveName(s))+'"></label>'+
     '<label title="Mark a still frame as on purpose, so it isn\'t flagged"><input type="checkbox" id="iHold"'+(s.hold?' checked':'')+'> Still on purpose</label>'+
@@ -892,8 +907,11 @@ function renderInsp(soft){
   $('#iName').onchange=e=>change(()=>{const v=e.target.value.trim();s.name=v;s.autoName=!v},true);
   $('#iHold').onchange=e=>change(()=>{s.hold=e.target.checked},true);
   $('#iNote').onchange=e=>change(()=>{s.note=e.target.value.slice(0,600)},true);
+  el.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>shotSize(+b.dataset.sz));
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
+async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
+  change(()=>{x.s[BD.edit]=fitIn({x:cx-nw/2,y:cy-nh/2,w:nw,h:nh},b.width,b.height)},true)}
 function flagsHtml(x){const f=flagsOf(x);return f.map(t=>'<span class="chip warn">'+esc(t)+'</span>').join('')}
 function renderStrip(){
   const el=$('#strip'),T=timed();
@@ -1008,10 +1026,10 @@ async function aiRow(model,file,secs,used){
 }
 
 /* ---------- keys ---------- */
-const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
+const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['Enter','Play from the start of the selected shot'],['O','Loop the selected shot, on or off'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
   ['Shots',[['S','Split the shot on the word at the playhead'],['M','Merge with the next shot'],['Delete','Remove the shot'],['E','Next ease: smooth, hard start, hard land, even']]],
-  ['Frames',[['1  2','Edit the start frame, edit the end frame'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
-  ['Everywhere',[['C','Captions on the camera, on or off'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
+  ['Frames',[['1  2','Edit the start frame, edit the end frame'],['W','Frame the whole painting (wide)'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
+  ['Everywhere',[['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
 function keysSheet(){if(!$('#keys').hidden){$('#keys').hidden=true;return}$('#ksCols').innerHTML=KEYS.map(([g,ks])=>'<div class="ks-g"><h4>'+g+'</h4>'+ks.map(([k,d])=>'<div><span>'+esc(d)+'</span><span>'+k.split('  ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</span></div>').join('')+'</div>').join('');$('#keys').hidden=false}
 function onKey(e){
   if(!$('#modal').hidden)return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
@@ -1028,6 +1046,9 @@ function onKey(e){
   if(k==='f'||k==='F'){e.preventDefault();FSV.open();return}
   if(k==='c'||k==='C'){change(()=>{BD.doc.captions=!BD.doc.captions},true);toast('Captions '+(BD.doc.captions?'on':'off')+'.',1300);return}
   if(k==='Home'){e.preventDefault();PL.seek(0);return}
+  if(k==='o'||k==='O'){toggleLoop();return}
+  if(k==='Enter'){e.preventDefault();playFromShot();return}
+  if((k==='k'||k==='K')&&PROP.cur){keepProposal();return}
   if(k==='j'||k==='J'){selectShot(BD.sel-1);return}
   if(k==='l'||k==='L'){selectShot(BD.sel+1);return}
   if(!board)return;
@@ -1035,6 +1056,7 @@ function onKey(e){
   if(k==='m'||k==='M'){mergeNext();return}
   if(k==='Delete'||k==='Backspace'){e.preventDefault();removeShot();return}
   if(k==='e'||k==='E'){cycleEase();return}
+  if(k==='w'||k==='W'){shotSize(1);return}
   if(k==='1'){BD.edit='start';renderInsp();ED.draw();return}
   if(k==='2'){BD.edit='end';renderInsp();ED.draw();return}
   const m=e.shiftKey?6:1;
@@ -1042,6 +1064,27 @@ function onKey(e){
   if(k==='ArrowUp'){e.preventDefault();ED.nudge(0,-m);return}if(k==='ArrowDown'){e.preventDefault();ED.nudge(0,m);return}
   if(k==='+'||k==='='){ED.nudge(0,0,0.95);return}if(k==='-'||k==='_'){ED.nudge(0,0,1/0.95);return}
 }
+
+function toggleLoop(){PL.loopShot=!PL.loopShot;$('#bLoop').classList.toggle('on',PL.loopShot);$('#bLoop').textContent=PL.loopShot?'Looping this shot':'Loop this shot';if(PL.loopShot){const x=selShot();if(x){if(PL.on)PL.stop();PL.t=x.at;PL.play()}}else CAM.draw()}
+function playFromShot(){const x=selShot();if(!x)return;if(PL.on)PL.stop();PL.t=x.at;PL.play()}
+
+/* ---------- proposals: Claude or GPT writes <short>_board.from-<who>-vN.json beside the board ---------- */
+const PROP={cur:null,seen:{}};
+async function checkProposals(){
+  if(!BD.dir||!BD.doc)return;const pre=SH.def.titleId+'_board.from-';let best=null;
+  try{for await(const [name,h] of BD.dir.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
+  if(!best)return;const key=best.name+'@'+best.f.lastModified;const done=BD.doc.proposals||{};if(done[key]||PROP.seen[key])return;
+  let o;try{o=JSON.parse(await best.f.text())}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
+  const shots=normShots(o.shots);if(!shots.length){PROP.seen[key]=1;return}
+  PROP.cur={key,name:best.name,o,shots,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
+}
+function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
+  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:{line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
+  el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
+  $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
 function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':'./'+q+'#board'}
@@ -1062,6 +1105,8 @@ async function openShort(id,scene){
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
     change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
     setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
+  const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
+  PROP.cur=null;showProposal();checkProposals();
   TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
   renderAll();
   if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
@@ -1073,7 +1118,7 @@ async function boot2(){
   await openShort(SH.list.some(d=>d.id===want)?want:first&&first.id,sc);
 }
 async function poll(){
-  if(document.hidden||!SH.def||!F.recOk||PL.on)return;
+  if(document.hidden||!SH.def||PL.on)return;checkProposals();if(!F.recOk)return;
   const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
   const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
   if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.',6000)}
@@ -1084,7 +1129,8 @@ async function boot(){
   $('#bKeys').onclick=keysSheet;$('#keysX').onclick=()=>$('#keys').hidden=true;
   $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
   $('#bTheme').onclick=cycleTheme;$('#bPlay').onclick=()=>PL.play();$('#bFull').onclick=()=>FSV.open();$('#bPrint').onclick=()=>print();
-  $('#shortSel').onchange=e=>openShort(e.target.value,1);
+  $('#shortSel').onchange=e=>openShort(e.target.value,1);$('#sceneSel').onchange=e=>openShort(SH.def.id,+e.target.value);
+  $('#bLoop').onclick=toggleLoop;$('#bFromShot').onclick=playFromShot;
   $('#optCap').onchange=e=>{if(BD.doc)change(()=>{BD.doc.captions=e.target.checked},true)};
   $('#artQ').oninput=e=>{AV.q=e.target.value;AV.n=60;renderArt()};
   $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};
@@ -1097,7 +1143,7 @@ async function boot(){
   if(!F.rec||!F.titles){go('settings');$('#saved').textContent='Choose the folders to start.'}
   await boot2();
   setInterval(poll,4000);
-  window.LZB={SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
+  window.LZB={PROP,checkProposals,keepProposal,SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
 }
 boot();
 

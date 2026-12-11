@@ -63,10 +63,10 @@ async function aiRow(model,file,secs,used){
 }
 
 /* ---------- keys ---------- */
-const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
+const KEYS=[['Play',[['Space','Play the animatic from the playhead, or stop'],['Enter','Play from the start of the selected shot'],['O','Loop the selected shot, on or off'],['J  L','Back and forward one shot'],['Home','To the start'],['F','The camera full screen'],['Esc','Close full screen']]],
   ['Shots',[['S','Split the shot on the word at the playhead'],['M','Merge with the next shot'],['Delete','Remove the shot'],['E','Next ease: smooth, hard start, hard land, even']]],
-  ['Frames',[['1  2','Edit the start frame, edit the end frame'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
-  ['Everywhere',[['C','Captions on the camera, on or off'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
+  ['Frames',[['1  2','Edit the start frame, edit the end frame'],['W','Frame the whole painting (wide)'],['Arrows','Nudge the frame (Shift: more)'],['+  −','Bigger or smaller frame (closer or wider)'],['Double-click','Frame the whole painting'],['Wheel','Size the frame over the painting']]],
+  ['Everywhere',[['C','Captions on the camera, on or off'],['K','Keep a board proposal from Claude or GPT'],['Ctrl+Z','Undo (Ctrl+Shift+Z: redo)'],['?','This sheet']]]];
 function keysSheet(){if(!$('#keys').hidden){$('#keys').hidden=true;return}$('#ksCols').innerHTML=KEYS.map(([g,ks])=>'<div class="ks-g"><h4>'+g+'</h4>'+ks.map(([k,d])=>'<div><span>'+esc(d)+'</span><span>'+k.split('  ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</span></div>').join('')+'</div>').join('');$('#keys').hidden=false}
 function onKey(e){
   if(!$('#modal').hidden)return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
@@ -83,6 +83,9 @@ function onKey(e){
   if(k==='f'||k==='F'){e.preventDefault();FSV.open();return}
   if(k==='c'||k==='C'){change(()=>{BD.doc.captions=!BD.doc.captions},true);toast('Captions '+(BD.doc.captions?'on':'off')+'.',1300);return}
   if(k==='Home'){e.preventDefault();PL.seek(0);return}
+  if(k==='o'||k==='O'){toggleLoop();return}
+  if(k==='Enter'){e.preventDefault();playFromShot();return}
+  if((k==='k'||k==='K')&&PROP.cur){keepProposal();return}
   if(k==='j'||k==='J'){selectShot(BD.sel-1);return}
   if(k==='l'||k==='L'){selectShot(BD.sel+1);return}
   if(!board)return;
@@ -90,6 +93,7 @@ function onKey(e){
   if(k==='m'||k==='M'){mergeNext();return}
   if(k==='Delete'||k==='Backspace'){e.preventDefault();removeShot();return}
   if(k==='e'||k==='E'){cycleEase();return}
+  if(k==='w'||k==='W'){shotSize(1);return}
   if(k==='1'){BD.edit='start';renderInsp();ED.draw();return}
   if(k==='2'){BD.edit='end';renderInsp();ED.draw();return}
   const m=e.shiftKey?6:1;
@@ -97,6 +101,27 @@ function onKey(e){
   if(k==='ArrowUp'){e.preventDefault();ED.nudge(0,-m);return}if(k==='ArrowDown'){e.preventDefault();ED.nudge(0,m);return}
   if(k==='+'||k==='='){ED.nudge(0,0,0.95);return}if(k==='-'||k==='_'){ED.nudge(0,0,1/0.95);return}
 }
+
+function toggleLoop(){PL.loopShot=!PL.loopShot;$('#bLoop').classList.toggle('on',PL.loopShot);$('#bLoop').textContent=PL.loopShot?'Looping this shot':'Loop this shot';if(PL.loopShot){const x=selShot();if(x){if(PL.on)PL.stop();PL.t=x.at;PL.play()}}else CAM.draw()}
+function playFromShot(){const x=selShot();if(!x)return;if(PL.on)PL.stop();PL.t=x.at;PL.play()}
+
+/* ---------- proposals: Claude or GPT writes <short>_board.from-<who>-vN.json beside the board ---------- */
+const PROP={cur:null,seen:{}};
+async function checkProposals(){
+  if(!BD.dir||!BD.doc)return;const pre=SH.def.titleId+'_board.from-';let best=null;
+  try{for await(const [name,h] of BD.dir.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
+  if(!best)return;const key=best.name+'@'+best.f.lastModified;const done=BD.doc.proposals||{};if(done[key]||PROP.seen[key])return;
+  let o;try{o=JSON.parse(await best.f.text())}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
+  const shots=normShots(o.shots);if(!shots.length){PROP.seen[key]=1;return}
+  PROP.cur={key,name:best.name,o,shots,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
+}
+function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
+  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:{line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
+  el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
+  $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
+function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
 function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':'./'+q+'#board'}
@@ -117,6 +142,8 @@ async function openShort(id,scene){
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
     change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
     setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
+  const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
+  PROP.cur=null;showProposal();checkProposals();
   TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
   renderAll();
   if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
@@ -128,7 +155,7 @@ async function boot2(){
   await openShort(SH.list.some(d=>d.id===want)?want:first&&first.id,sc);
 }
 async function poll(){
-  if(document.hidden||!SH.def||!F.recOk||PL.on)return;
+  if(document.hidden||!SH.def||PL.on)return;checkProposals();if(!F.recOk)return;
   const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
   const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
   if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.',6000)}
@@ -139,7 +166,8 @@ async function boot(){
   $('#bKeys').onclick=keysSheet;$('#keysX').onclick=()=>$('#keys').hidden=true;
   $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
   $('#bTheme').onclick=cycleTheme;$('#bPlay').onclick=()=>PL.play();$('#bFull').onclick=()=>FSV.open();$('#bPrint').onclick=()=>print();
-  $('#shortSel').onchange=e=>openShort(e.target.value,1);
+  $('#shortSel').onchange=e=>openShort(e.target.value,1);$('#sceneSel').onchange=e=>openShort(SH.def.id,+e.target.value);
+  $('#bLoop').onclick=toggleLoop;$('#bFromShot').onclick=playFromShot;
   $('#optCap').onchange=e=>{if(BD.doc)change(()=>{BD.doc.captions=e.target.checked},true)};
   $('#artQ').oninput=e=>{AV.q=e.target.value;AV.n=60;renderArt()};
   $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};
@@ -152,6 +180,6 @@ async function boot(){
   if(!F.rec||!F.titles){go('settings');$('#saved').textContent='Choose the folders to start.'}
   await boot2();
   setInterval(poll,4000);
-  window.LZB={SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
+  window.LZB={PROP,checkProposals,keepProposal,SH,BD,TM,ART,PL,timed,cueTime,anchorAt,openShort,saveBoard,fileObj,go,selectShot,splitAt,mergeNext,F};
 }
 boot();

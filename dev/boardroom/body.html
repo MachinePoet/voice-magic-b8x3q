@@ -29,7 +29,7 @@
 <div class="topbox">
 <header class="top">
   <button class="menu ic" id="bMenu" aria-label="Pages">☰</button>
-  <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small></div>
+  <div class="crumb"><h1 id="pgTitle">Board</h1><small id="pgSub"></small><select id="sceneSel" hidden aria-label="Scene"></select></div>
   <div class="top-acts">
     <span id="readChip" class="chip" hidden></span>
     <span class="tc" id="tc">0:00.0</span>
@@ -43,6 +43,7 @@
 <section class="page" data-page="board">
   <div class="bd">
     <div class="bd-main">
+      <div class="prop" id="prop" hidden></div>
       <div class="insp" id="insp"></div>
       <div class="ed" id="ed"><canvas id="edCv"></canvas><div class="empty" id="edEmpty" hidden></div><span class="ed-tip" id="edTip">Drag a frame to move it, a corner to size it. 1 and 2 pick the start or end frame.</span></div>
       <div class="tl" id="tl">
@@ -52,6 +53,7 @@
     </div>
     <div class="bd-side">
       <div class="cam-wrap"><div class="cam" id="cam"><canvas id="camCv" width="540" height="960"></canvas><span class="cam-lab" id="camLab">Camera</span></div></div>
+      <div class="cam-bar"><button id="bLoop" title="Play the selected shot over and over (O)">Loop this shot</button><button id="bFromShot" title="Play from the start of the selected shot (Enter)">▶ From this shot</button></div>
       <div class="strip" id="strip"></div>
     </div>
   </div>

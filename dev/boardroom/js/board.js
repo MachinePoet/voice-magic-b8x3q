@@ -138,5 +138,9 @@ The move between start and end runs over the shot's length with its ease. The zo
 
 ## Changing a board
 
-Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Until Board Room Magic picks proposals up by itself (coming in a later version), tell the Hub it's there.
+Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Board Room Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
+
+## Camera in other notation
+
+If you think in centre and zoom on a 1024 × 1536 painting (as in the BOSS proposal: an 864 × 1536 window at 1.00×), convert: w = 864 / zoom, h = 1536 / zoom, x = cx − w/2, y = cy − h/2.
 `;
