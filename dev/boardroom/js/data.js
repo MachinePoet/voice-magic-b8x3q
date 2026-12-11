@@ -122,6 +122,7 @@ async function picBitmap(path){
 }
 async function thumbUrl(it){
   if(ART.thumbs.has(it.path))return ART.thumbs.get(it.path);
-  const p=(async()=>{try{const b=await createImageBitmap(await artBlob(it),{resizeWidth:320,resizeQuality:'medium'});const c=new OffscreenCanvas(b.width,b.height);c.getContext('2d').drawImage(b,0,0);it.ratio=b.height/b.width;const bl=await c.convertToBlob({type:'image/jpeg',quality:.82});return URL.createObjectURL(bl)}catch(e){return''}})();
+  const p=(async()=>{try{const b=await createImageBitmap(await artBlob(it),{resizeWidth:320,resizeQuality:'medium'});const c=new OffscreenCanvas(b.width,b.height),cg=c.getContext('2d');cg.drawImage(b,0,0);it.ratio=b.height/b.width;
+    if(/\.png$/i.test(it.name)&&it.kind==='painting'&&!(BD.doc&&BD.doc.kinds&&BD.doc.kinds[it.path])){const d=cg.getImageData(0,0,b.width,b.height).data;let n=0,tot=0;for(let i=3;i<d.length;i+=4*7){tot++;if(d[i]<200)n++}if(n/tot>0.03){it.kind='layer';const card=document.querySelector('.ac[data-p="'+CSS.escape(it.path)+'"] .kb');if(card)card.textContent='layer'}}const bl=await c.convertToBlob({type:'image/jpeg',quality:.82});return URL.createObjectURL(bl)}catch(e){return''}})();
   ART.thumbs.set(it.path,p);return p;
 }

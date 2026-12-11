@@ -58,9 +58,9 @@ const CAM={cv:null,want:new Set(),
     const T=timed();if(!T.length)return;const t=PL.t,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];
     if(cv.id==='camCv')$('#camLab').textContent='Shot '+x.n+' · '+fmt(t)+(PL.loopShot?' · looping':'');
     if(cv.id==='fsCv'){const o=$('#fsOv');if(o){const L=lineOf(x.s.cue.line);o.textContent='Shot '+x.n+' of '+T.length+' · '+shotName(x.s)+' · '+fmt(t)+(L?' · line '+L.line:'')}}
-    const f=frameAt(x,t),bm=x.s.painting?ART.ready.get(x.s.painting):null;
-    if(bm&&f){g.imageSmoothingQuality='high';g.drawImage(bm,f.x,f.y,f.w,f.h,0,0,W,H)}
-    else if(x.s.painting&&!this.want.has(x.s.painting)){this.want.add(x.s.painting);picBitmap(x.s.painting).then(v=>{this.want.delete(x.s.painting);if(v)this.drawSoon()})}
+    const want=p=>{if(this.want.has(p))return;this.want.add(p);picBitmap(p).then(v=>{this.want.delete(p);if(v)this.drawSoon()})};
+    if(x.s.painting&&!ART.ready.get(x.s.painting))want(x.s.painting);
+    drawShot(g,W,H,x,t,want);
     if(BD.doc&&BD.doc.captions)this.caption(g,W,H,t);
   },
   drawSoon(){cancelAnimationFrame(this.raf);this.raf=requestAnimationFrame(()=>{this.draw();if(FSV.on)this.draw($('#fsCv'))})},
@@ -185,7 +185,7 @@ function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body
   try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
 function renderAll(soft){
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
-  if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();tick()}
+  if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();renderLayers();tick()}
   CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));
   if(p==='shots')renderShotsPage();if(p==='art'&&!soft)renderArt();if(p==='settings'&&!soft)renderSettings();
   savedUi();

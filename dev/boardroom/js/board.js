@@ -52,13 +52,13 @@ async function seedShots(){
   const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
   if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
   const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
-  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph);return{id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''}});
+  BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
 }
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
 function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];fn();touched(soft)}
-function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots()}}
+function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
 function undo(){if(!BD.undo.length)return toast('Nothing to undo.');BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());touched();toast('Undone.',1500)}
 function redo(){if(!BD.redo.length)return;BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());touched();toast('Redone.',1500)}
 function fileObj(){
@@ -110,7 +110,8 @@ function removeShot(){const T=timed(),x=T[BD.sel];if(!x)return;if(T.length<2)ret
 function setCue(s,cue){change(()=>{s.cue=cue},true)}
 async function setPainting(s,path){
   const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;
-  change(()=>{const keep=s.painting===path;s.painting=path;if(!keep||!s.start){const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph)}else{s.start=fitIn(s.start,pw,ph);s.end=fitIn(s.end,pw,ph)}});
+  change(()=>{const keep=s.painting===path;s.painting=path;if(!keep||!s.start){const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph)}else{s.start=fitIn(s.start,pw,ph);s.end=fitIn(s.end,pw,ph)}
+    if(!keep){s.layers=[];s.plate=null;applyParts(s)}});
 }
 function cycleEase(){const x=selShot();if(!x)return;const i=EASES.findIndex(e=>e[0]===(x.s.ease||'smooth'));change(()=>{x.s.ease=EASES[(i+1)%EASES.length][0]},true);toast('Ease: '+EASES[(i+1)%EASES.length][1],1400)}
 
@@ -128,6 +129,8 @@ This folder holds the board for one short: every shot, where the camera starts a
 - **cue**: where the shot starts. line (the script's line number), word (1 is the line's first word), offset (seconds after that word starts). A shot ends where the next one starts; the last ends at the end of the scene.
 - **at**, **length**, **move**, **cueText**, **flags**: written by the app so you can read the board at a glance. They are ignored when the file is read back: cue decides the timing.
 - **hold**: true when a still frame is on purpose.
+- **plate** (optional): the painting's clean plate, drawn behind the layers instead of the painting.
+- **layers** (optional): cutouts stacked on the plate, back to front by depth. Each: **file** (path, registered to the painting at the same size), **depth** (0 the plate, 10 at the lens), **life** (none, breath or sway), **move** (null, or dx and dy in painting pixels and scale, reached by the end of the shot with the shot's ease).
 - **note**: a note on the shot.
 
 **lines** lists the read: each line's text, start and end in seconds. **timing** says where the timing came from: the Voice Magic read, a picked read, or estimated from the script.
@@ -135,6 +138,10 @@ This folder holds the board for one short: every shot, where the camera starts a
 ## The camera
 
 The move between start and end runs over the shot's length with its ease. The zoom is even to the eye: the width changes on a log scale while the centre moves in a straight line. To build a frame at time t: k = ease((t - at) / length); width = exp(lerp(ln start.w, ln end.w, k)); centre = lerp(start centre, end centre, k).
+
+## Depth
+
+A layer at depth d sees the camera's move multiplied by p = 1 + 0.08 × d, measured from the shot's start frame: centre = start centre + (centre now − start centre) × p; width = start width × (width now ÷ start width)^p. At the start of the shot every layer lines up with the painting; only the move shows the depth. Breath scales a layer 1.2% about the bottom of its cutout every 3.6 s; sway rocks it 0.6° every 4.2 s.
 
 ## Changing a board
 
