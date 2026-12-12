@@ -34,17 +34,33 @@ function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res
 function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
   o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
 function tpGuess(cue){const ln=scenes()[S.scene].lines[cue];const w=ln?String(ln.text||'').replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean).length:6;return Math.max(2.5,w*0.42+1.2)}
-/* v26: every keeper on its line's place, trimmed to the voice so button clicks drop out */
+/* v26: every keeper on its line's place, trimmed to the voice so button clicks drop out.
+   v27: a straight-through read (one take over several lines) is cut at the air between the lines first. */
+function tpSegs(d,sr,a,b){const hop=Math.round(sr*0.01),i0=Math.floor(a*sr),i1=Math.min(d.length,Math.floor(b*sr)),fr=[];let mx=-200;
+  for(let i=i0;i+hop<=i1;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}
+  const thr=Math.max(-50,mx-32);let segs=[],cur=null;fr.forEach((db,k)=>{const t=a+k*0.01;if(db>thr){if(!cur)cur={s:t,e:t+0.01};else cur.e=t+0.01}else if(cur&&t-cur.e>0.25){segs.push(cur);cur=null}});if(cur)segs.push(cur);
+  return segs.filter(g=>g.e-g.s>=0.15)}
+function tpSplitRun(c,tk,lines){const dur=tk.data.length/tk.sr;let segs=tpSegs(tk.data,tk.sr,c.in||0,Math.min(dur,c.out||dur));const n=lines.length;
+  while(segs.length>n){let k=0,g=1e9;for(let i=0;i<segs.length-1;i++){const gap=segs[i+1].s-segs[i].e;if(gap<g){g=gap;k=i}}segs.splice(k,2,{s:segs[k].s,e:segs[k+1].e})}
+  if(segs.length<n)return null;
+  return segs.map((g,j)=>{const nx=segs[j+1],pv=segs[j-1];return{line:lines[j],in:r3(Math.max(pv?pv.e+0.05:0,g.s-0.15)),out:r3(Math.min(nx?nx.s-0.05:dur,g.e+0.3))}})}
 async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('No places for this scene, so there\'s nothing to line up.',5000);return 0}
-  const s=sc(),pic=picOf(),off=pic?pic.offset||0:0,P=scenes()[S.scene];let n=0;
-  const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&(s.tracks.find(x=>x.id===c.trackId)||{}).role==='char')ks.push([c,pl])});
-  if(!ks.length){if(!quiet)toast('No keepers on lines with places yet.',5000);return 0}
-  await loadTakes([...new Set(ks.map(([c])=>c.takeId))]);MX.push&&MX.push();
-  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr;
-    const inn=Math.min(onsetOf(tk.data,tk.sr),Math.max(0,dur-0.3)),out=Math.max(inn+0.3,voiceEndOf(tk.data,tk.sr));
+  const s=sc(),pic=picOf(),off=pic?pic.offset||0:0,P=scenes()[S.scene],isChar=c=>(s.tracks.find(x=>x.id===c.trackId)||{}).role==='char';let n=0,cut=0;const miss=[];
+  const runs=s.clips.filter(c=>!c.muted&&isChar(c)&&c.cue!=null&&c.cueEnd!=null&&c.cueEnd>c.cue);
+  await loadTakes([...new Set(s.clips.filter(c=>!c.muted&&isChar(c)).map(c=>c.takeId))]);if(MX.push)MX.push();
+  for(const c of runs){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
+    for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
+    const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts){miss.push((c.cue+1)+'–'+(c.cueEnd+1));continue}
+    for(const p of parts){for(const o of s.clips)if(!o.muted&&o!==c&&o.trackId===c.trackId&&o.cue===p.line&&(o.cueEnd==null||o.cueEnd===p.line))o.muted=true;
+      s.clips.push({...c,id:uid(),cue:p.line,cueEnd:p.line,in:p.in,out:p.out,start:0,marks:undefined,conv:undefined,muted:false,fromRun:c.id,name:'Line '+(p.line+1)+' · from a straight read'})}
+    c.muted=true;cut++}
+  const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&isChar(c))ks.push([c,pl])});
+  if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}
+  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr,lo=c.fromRun?c.in:0,hi=c.fromRun?c.out:dur;
+    const sl=tk.data.subarray(Math.floor(lo*tk.sr),Math.floor(hi*tk.sr)),inn=lo+Math.min(onsetOf(sl,tk.sr),Math.max(0,hi-lo-0.3)),out=Math.max(inn+0.3,lo+voiceEndOf(sl,tk.sr));
     const st0=r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
-  if(n){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
-  if(!quiet)toast(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+' and trimmed '+(n>1?'them':'it')+' to the voice.':'Every keeper is already on its place.',6000);return n}
+  if(n||cut){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
+  if(!quiet)toast((cut?'Cut '+(cut>1?cut+' straight reads':'the straight read')+' into lines. ':'')+(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+', trimmed to the voice.':'Every keeper is already on its place.')+(miss.length?' Couldn\'t split lines '+miss.join(', ')+'.':''),8000);return n}
 async function tpGo(rec){
   if(A.recording||A.saving)return;
   const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
