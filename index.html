@@ -1655,10 +1655,13 @@ $('#bScriptApply').onclick=async()=>{
   const txt=$('#scriptTa').value;const p=parseScript(txt);const s=st();
   const lost=s.scenes.slice(p.length).filter(x=>x.clips.length).length;
   if(lost&&!await ask('Scenes with audio would drop off','The new script has fewer scenes. '+lost+' scene'+(lost>1?'s':'')+' with recorded clips at the end would be hidden (the audio stays in storage).','Apply anyway'))return;
-  const was=S.parsed[S.story]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips)if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text});
+  const was=S.parsed[S.story]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text;if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
   let moved=0,lostT=0;p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
       let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
       if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else lostT++}});
+  /* v28: a take over several lines (a straight read) keeps its last line too, so a line added in the middle falls inside it */
+  p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cueEnd==null||!c.lineEndText)continue;if(q.lines[c.cueEnd]&&q.lines[c.cueEnd].text===c.lineEndText&&c.cueEnd>=c.cue)continue;
+      let best=-1;q.lines.forEach((l,j)=>{if(j>=c.cue&&l.text===c.lineEndText&&(best<0||Math.abs(j-c.cueEnd)<Math.abs(best-c.cueEnd)))best=j});if(best>=0)c.cueEnd=best}});
   s.script=txt;S.scene=Math.min(S.scene,p.length-1);S.cue=0;S.parsed[S.story]=p;p.forEach((q,i)=>{const sc_=s.scenes[i];if(sc_)for(const c of sc_.clips)if(c.cue!=null&&!c.lineId&&c.lineText)stampLine(c,i)});
   if(moved||lostT)setTimeout(()=>toast((moved?moved+' take'+(moved>1?'s':'')+' followed '+(moved>1?'their lines':'its line')+' to the new place in the script. ':'')+(lostT?lostT+' take'+(lostT>1?'s are':' is')+' on lines whose words changed: check them on Tracks.':''),9000),300);
   while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
