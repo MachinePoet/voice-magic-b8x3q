@@ -6,7 +6,7 @@
    take lands where you spoke it. The board never retimes itself.
    ==================================================================== */
 const TP={places:null,key:'',sig:'',file:null,ver:0,run:null,raf:0,scanAt:0,noAccess:false,shown:''};
-const TP_TAIL=1.0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const TP_TAIL=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const tpOn=()=>curMode()==='pic';
 function tpPlace(i){if(!TP.places||i==null)return null;return TP.places.find(p=>p.line===i+1)||null}
 async function tpScan(force,ask){
@@ -42,7 +42,7 @@ async function tpGo(rec){
   const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
   await tpScan(false);await tpLoadPic();
   const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
-  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||3,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.5);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||4,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-1.0);
   if(hasV)await tpSeek(v,playStart-off);
   stopSources();A.playIn=null;
   const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
@@ -101,12 +101,12 @@ function tpInit(){
   box.innerHTML='<div class="tp-screen"><video id="tpVideo" playsinline muted preload="auto"></video><div class="tp-none" id="tpNone" hidden></div><div class="tp-streamer" id="tpStreamer"></div><div class="tp-punch" id="tpPunch"></div><span class="tp-tc" id="tpTc"></span></div>'+
     '<div class="tp-side"><div class="tp-line" id="tpLine"></div><div class="tp-bar" id="tpBar" title="The line\'s place on the picture"><i id="tpFill"></i></div><div class="tp-info" id="tpInfo"></div>'+
     '<div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
-    '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop a second after the place</label></div>'+
-    '<p class="hint tp-how">Headphones on. The picture rolls before the place, the beeps count three, and the streamer crosses the frame: read where the fourth beep would be. Every take lands where you spoke it and the earlier take of the line steps aside.</p></div>';
+    '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop after the place</label><label class="cb"><input type="checkbox" id="tpSnap"> Land each take on its place</label></div>'+
+    '<p class="hint tp-how">Headphones on. The picture rolls in, the beeps count three, and the line comes up. Read it when it feels right: you don\'t have to hit the beep. Each take lands on the line\'s place, the earlier take steps aside, and the booth stays on this line, so R again is another take. ↓ moves on.</p></div>';
   stand.prepend(box);
-  $('#tpPre').value=String(clamp(+prefs.tpPre||3,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
+  $('#tpPre').value=String(clamp(+prefs.tpPre||4,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
   $('#tpBeeps').checked=prefs.tpBeeps!==false;$('#tpBeeps').onchange=e=>{prefs.tpBeeps=e.target.checked;savePrefs()};
-  $('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
+  $('#tpSnap').checked=prefs.tpSnap!==false;$('#tpSnap').onchange=e=>{prefs.tpSnap=e.target.checked;savePrefs()};$('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
   $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
   $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
   $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});

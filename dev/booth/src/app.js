@@ -343,7 +343,7 @@ function stepRec(d){
 async function stopRec(){
   if(!A.recording)return;if(A.recMode==='punch')return stopPunch();A.recording=false;A.saving=true;const vfUsed=VF.used&&!VF.moved;vfStop();
   const R_story=S.story,R_si=S.scene,R_s=sc();
-  const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm,picRec=!!(TP.run&&TP.run.rec);
+  const early=A.ctx.currentTime<A.recT0,rm=A.recMode||'line',mode=rm==='dub'?'line':rm,picRec=!!(TP.run&&TP.run.rec),picS0=picRec&&TP.run.placed?TP.run.s0:null;
   try{
   await capStop();A.capture=null;stopSources();A.playing=false;
   const data=capJoin(),sr=A.ctx.sampleRate;
@@ -374,7 +374,7 @@ async function stopRec(){
     T.delete(id);
   }else{
     const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
-    if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec)clip.toPic=true;
+    if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec&&picS0!=null&&prefs.tpSnap!==false)clip.start=r3(picS0);if(picRec)clip.toPic=true;
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
   }
@@ -388,7 +388,7 @@ async function stopRec(){
   if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
-  if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
+  if(b!=null&&picRec){S.cue=a}else if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
   markDirty();ui();renderLines();scrollCue();
   if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
   const msgs=[],flubs=parts.filter(c=>c.muted);
@@ -400,7 +400,7 @@ async function stopRec(){
   {const tr=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr))),also=s.clips.filter(c=>!parts.includes(c)&&c.trackId===tid&&!c.muted&&clipLines(c,tr).some(i=>mine.has(i)));if(also.length)msgs.push((mine.size>1?'Some of these lines are':'This line is')+' also in '+also.map(c=>'“'+c.name+'”').join(', ')+', still in use. Drop one before you export, or the line goes in twice.')}
   if(!ok&&DB.ok)msgs.push("Couldn't save the take in Chrome. Export this scene now.");
   if(msgs.length)toast(msgs.join(' '),9000);
-  if(prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
+  if(!picRec&&prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
 function againRec(){if(!A.recording||A.recCue==null||A.ctx.currentTime<A.recT0)return;if(TP.run)return toast('Recording to picture: press R to stop, then R again for another take.',3000);if(A.recMode==='punch')return toast('Recording a pick-up. Press R to stop.',2500);markAt(A.recCue);if(A.recMode==='line'||A.recMode==='dub')toast('Take '+rollNo()+' rolling.',1500);else toast('Say it again. The booth keeps your last read.',2500)}
@@ -913,7 +913,7 @@ function lightState(){
   else if(nc==null){next='No more '+(mode==='scratch'?'':esc(tr.name)+' ')+'lines from here in this scene. Click any line to pick it.';how='';recLab='● Record'}
   else if(mode==='run'){next='Run <b>'+esc(tr.name)+'</b> from <b>line '+(nc+1)+'</b> '+lineBit(nc,70);how=vfOn()?'Press R and read straight through. The booth follows your voice and moves to the next '+esc(tr.name)+' line as you finish each one. ↓ moves it yourself. R stops.':'Press R and read straight through. Press ↓ as you start each new '+esc(tr.name)+' line, so the booth knows which line is which. R stops.';recLab='● Run from line '+(nc+1)}
   else if(mode==='scratch'){next='Scratch read from <b>line '+(nc+1)+'</b>: every character, onto the Scratch track. '+lineBit(nc,60);how=vfOn()?'Press R and read the whole scene. The booth follows your voice from line to line. ↓ moves it yourself. R stops.':'Press R and read the whole scene. Press ↓ at each new line. R stops.';recLab='● Scratch read from line '+(nc+1)}
-  else if(mode==='pic'){const pl=tpPlace(nc);next='To picture: <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> '+lineBit(nc,60);how=pl?'Its place: '+fmt(pl.start)+' to '+fmt(pl.end)+'. Press R: the picture rolls, the beeps count three, you read on the fourth.':'The board has no place for this line, so it records at the playhead.';recLab='● Line '+(nc+1)+' to picture'}
+  else if(mode==='pic'){const pl=tpPlace(nc);next='To picture: <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> '+lineBit(nc,60);how=pl?'Its place: '+fmt(pl.start)+' to '+fmt(pl.end)+'. Press R: the picture rolls, the beeps count you in, and you read the line. It lands on its place.':'The board has no place for this line, so it records at the playhead.';recLab='● Line '+(nc+1)+' to picture'}
   else if(mode==='dub'){next='Overdub <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> at '+fmt(S.playhead)+' on the timeline. '+lineBit(nc,60);how='The other tracks play while you record, and the take lands at the playhead. For timing work in Mix.';recLab='● Overdub line '+(nc+1)}
   else{next='Next: <b>'+esc(tr.name)+' · line '+(nc+1)+'</b> '+lineBit(nc,80);how='One line at a time: press R, read the line, press R.';recLab='● Record line '+(nc+1)}
   if(tr&&nc!=null&&(mode==='line'||mode==='run')){const pj=prevSpoken(nc,tr.name);if(pj!=null&&prefs.playIn!==false&&!lineAudio(S.scene,pj))how='Line '+(pj+1)+' isn\'t recorded yet, so nothing plays before yours. '+how}
