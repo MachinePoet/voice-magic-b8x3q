@@ -31,4 +31,10 @@ const mixr=await p.evaluate(async()=>{const T=window.__T,si=T.S.scene;await T.pr
   return{gapRoomOn:+rms(on,6.2,6.8).toFixed(1),gapRoomOff:+rms(off,6.2,6.8).toFixed(1),inLine:+rms(on,4.5,5.5).toFixed(1),beforeAll:+rms(on,0,3).toFixed(1),edgeJumpAtLine1:jump(off,4.0)}});
 console.log('room',JSON.stringify(await p.evaluate(()=>{const T=window.__T;const r=T.roomBuf(T.S.scene,false);if(!r)return null;const d=r.buf.getChannelData(0);let m=0,q=0;for(const x of d){m=Math.max(m,Math.abs(x));q+=x*x}return{len:d.length,peak:m,rms:Math.sqrt(q/d.length),lg:T.dlgItems().map(i=>i.c.id)}})));
 console.log('mix',JSON.stringify(mixr));
+// spacing on a picture-led scene: only the next line moves
+await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(900);
+await p.evaluate(()=>{window.__T.MX.adj(0,0.3)});await p.waitForTimeout(400);
+console.log('after join +0.3',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start})))));
+await p.evaluate(()=>{window.__T.MX.adj(1,5)});await p.waitForTimeout(300);
+console.log('can\'t run into the next line',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start,end:+(c.start+c.out-c.in).toFixed(2)})))));
 console.log('ERR',errs.join(' | ')||'none');await b.close()})();

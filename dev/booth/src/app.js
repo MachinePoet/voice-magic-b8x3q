@@ -1090,7 +1090,7 @@ function renderListen(){
 }
 function levelGain(d,a,b){
   const sr=48000,n=Math.max(1,Math.floor(sr*0.05));const fr=[];for(let i=a;i+n<=b;i+=n)fr.push(rmsDb(d,i,i+n));if(!fr.length)return 1;
-  const top=Math.max(...fr),act=fr.filter(x=>x>top-30);let e=0;for(const x of act)e+=Math.pow(10,x/10);const rms=10*Math.log10(e/act.length);
+  const top=Math.max(...fr),act=fr.filter(x=>x>top-20);let e=0;for(const x of act)e+=Math.pow(10,x/10);const rms=10*Math.log10(e/act.length);
   const g=Math.max(-12,Math.min(12,-20-rms));return Math.pow(10,g/20);
 }
 function wav16(f,sr){const n=f.length,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),w=(o,x)=>{for(let i=0;i<x.length;i++)b[o+i]=x.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return b}

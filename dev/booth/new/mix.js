@@ -234,7 +234,10 @@ function buildMix(ctx,o,si){
   const duck={};for(const k of ['amb','mus']){const d=mkGain(1);d.connect(bus[k]);automate(d.gain,duckPts(sp,dbl(m.duck[k])),o,1);duck[k]=d}
   const startSrc=(src,t0,len,loop)=>{const F=o.from,U=o.until;if(t0+len<=F||t0>=U)return false;const off=Math.max(0,F-t0),begin=Math.max(t0,F),dur=Math.min(len-off,U-begin);if(dur<=0.005)return false;
     if(loop){src.loop=true;src.start(o.when+(begin-F),off%src.buffer.duration);src.stop(o.when+(begin-F)+dur)}else{if(off>=src.buffer.duration)return false;src.start(o.when+(begin-F),off,dur)}srcs.push(src);return true};
-  let lg0=null;for(const it of items){if(it.off)continue;const d=dlgBuf(it.c,o.conv);if(!d)continue;const src=ctx.createBufferSource();src.buffer=d.buf;const gv=(m.level?d.lg:1)*(it.tr.vol==null?1:it.tr.vol);if(lg0==null)lg0=gv;const g=mkGain(gv);
+  let lg0=null;const lgs=items.filter(it=>!it.off).map(it=>{const d=dlgBuf(it.c,o.conv);return d?20*Math.log10(d.lg):null}).filter(x=>x!=null).sort((x,y)=>x-y),med=lgs.length?lgs[Math.floor(lgs.length/2)]:0;
+  /* v27: lines are levelled gently: the scene is brought to level as a whole, each line moves only a third of the way toward even (at most 4 dB), so a quiet line stays a quiet line */
+  const soft=lg=>{const g=20*Math.log10(lg),dev=Math.max(-4,Math.min(4,0.33*(g-med)));return Math.pow(10,(med+dev)/20)};
+  for(const it of items){if(it.off)continue;const d=dlgBuf(it.c,o.conv);if(!d)continue;const src=ctx.createBufferSource();src.buffer=d.buf;const gv=(m.level?soft(d.lg):1)*(it.tr.vol==null?1:it.tr.vol);if(lg0==null)lg0=gv;const g=mkGain(gv);
     const len=it.end-it.start,fi=Math.min(0.02,len/4),fo=Math.min(0.08,len/4);automate(g.gain,[[it.start,0],[it.start+fi,gv],[it.end-fo,gv],[it.end,0]],o,gv);
     src.connect(g).connect(bus.dlg);startSrc(src,it.start,len,false)}
   if(m.room!==false&&lg0!=null){const rb=roomBuf(si,o.conv);if(rb){const on=items.filter(it=>!it.off),t0=Math.max(0,Math.min(...on.map(it=>it.start))-0.4),pic=typeof picOf==='function'?picOf(si):null,t1=Math.max(...on.map(it=>it.end))+0.8,end=pic&&pic.dur?Math.max(t1,(pic.offset||0)+pic.dur):t1,
@@ -361,7 +364,7 @@ MX.init=function(){
     '</section>'+
     '<section class="panel mx-insp" id="mxInsp" aria-label="Selected sound"></section>'+
     '<section class="panel" aria-label="Line timing"><details class="fold-sec" id="mxSeamBox" open><summary><h2>Line timing</h2><span class="hint">The space between each line and the next</span></summary>'+
-      '<p class="hint" style="margin:14px 0 12px"><kbd>J</kbd> hear the join · <kbd>←</kbd><kbd>→</kbd> 0.1 s (<kbd>Shift</kbd> 0.02 s) · <kbd>↑</kbd><kbd>↓</kbd> next join · <kbd>Space</kbd> play from here · <kbd>Esc</kbd> stop. Moving a join moves every line after it, and the sounds tied to them.</p>'+
+      '<p class="hint" style="margin:14px 0 12px"><kbd>J</kbd> hear the join · <kbd>←</kbd><kbd>→</kbd> 0.1 s (<kbd>Shift</kbd> 0.02 s) · <kbd>↑</kbd><kbd>↓</kbd> next join · <kbd>Space</kbd> play from here · <kbd>Esc</kbd> stop. Moving a join moves every line after it, and the sounds tied to them. When the lines have places on the picture, it moves only the line after the join, so the rest stay on the picture.</p>'+
       '<div class="seams" id="mxSeams"></div></details></section>'+
     '<section class="panel" aria-label="Mix settings"><details class="fold-sec" id="mxSetBox"><summary><h2>Mix settings</h2><span class="hint" id="mxSetSum"></span></summary><div class="mx-insp" style="margin-top:0"><div class="grid" id="mxSet"></div></div></details></section>'+
   '</div>'+
@@ -444,6 +447,9 @@ MX.renderSeams=function(){
 MX.markSeam=function(scroll){document.querySelectorAll('#mxSeams .seam').forEach(s=>s.classList.toggle('sel',+s.dataset.i===this.seam));if(scroll){const e=document.querySelector('#mxSeams .seam.sel');if(e)e.scrollIntoView({block:'center',behavior:'smooth'})}};
 MX.adj=function(i,d){
   const items=dlgItems(),a=items[i],b=items[i+1];if(!a||!b)return;
+  const picLed=typeof TP!=='undefined'&&TP.places&&TP.places.length;
+  if(picLed){const c2=items[i+2];d=Math.max(d,a.end-b.start);if(c2)d=Math.min(d,c2.start-b.end);if(Math.abs(d)<0.0005)return;
+    this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
   d=Math.max(d,a.start-b.start);if(Math.abs(d)<0.0005)return;
   this.push();pushUndo();const s=sc(),from=b.start-0.0005;
   for(const c of s.clips)if(c!==a.c&&c.start>=from)c.start=r3(Math.max(0,c.start+d));
@@ -551,7 +557,7 @@ MX.inspInput=function(e,commit){
 MX.renderSet=function(){
   const m=mixOf(),el=$('#mxSet');if(!el)return;
   $('#mxSetSum').textContent=(m.level?'Lines levelled':'Lines as recorded')+(m.room!==false?' · room tone':'')+' · music ducks '+m.duck.mus+' dB · ambience '+m.duck.amb+' dB';
-  el.innerHTML='<label class="cb"><input type="checkbox" data-s="level"'+(m.level?' checked':'')+'> Level every line to an even volume</label>'+
+  el.innerHTML='<label class="cb"><input type="checkbox" data-s="level"'+(m.level?' checked':'')+'> Even out the lines (gently)</label>'+
    '<label class="cb"><input type="checkbox" data-s="room"'+(m.room!==false?' checked':'')+'> Room tone between the lines, from your own reads</label>'+
    '<label>Music under speech <output>'+m.duck.mus+' dB</output><input type="range" data-s="mus" min="-30" max="0" step="1" value="'+m.duck.mus+'"></label>'+
    '<label>Ambience under speech <output>'+m.duck.amb+' dB</output><input type="range" data-s="amb" min="-30" max="0" step="1" value="'+m.duck.amb+'"></label>';
