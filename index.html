@@ -2833,6 +2833,8 @@ function dlgBuf(c,conv){
   const seg=tk.data.subarray(a,a+len),buf=DCTX.createBuffer(1,len,tk.sr);buf.copyToChannel(seg,0);
   const r={buf,lg:levelGain(seg,0,len)};if(DLGBUF.size>400)DLGBUF.clear();DLGBUF.set(key,r);return r;
 }
+/* Room tone is off for good (the author, Dec 11 2026: "I never want to hear that effect again"). */
+const ROOM_TONE=false;
 /* v27: room tone. The quietest stretch of the scene's own reads, looped under the dialogue, so the gaps between lines aren't dead air */
 const ROOMBUF=new Map();
 function roomBuf(si,conv){const s=sceneOf(si),items=dlgItems(si).filter(it=>!it.off);if(!items.length)return null;
@@ -2869,7 +2871,7 @@ function buildMix(ctx,o,si){
   for(const it of items){if(it.off)continue;const d=dlgBuf(it.c,o.conv);if(!d)continue;const src=ctx.createBufferSource();src.buffer=d.buf;const gv=(m.level?soft(d.lg):1)*(it.tr.vol==null?1:it.tr.vol);if(lg0==null)lg0=gv;const g=mkGain(gv);
     const len=it.end-it.start,fi=Math.min(0.02,len/4),fo=Math.min(0.08,len/4);automate(g.gain,[[it.start,0],[it.start+fi,gv],[it.end-fo,gv],[it.end,0]],o,gv);
     src.connect(g).connect(bus.dlg);startSrc(src,it.start,len,false)}
-  if(m.room!==false&&lg0!=null){const rb=roomBuf(si,o.conv);if(rb){const on=items.filter(it=>!it.off),t0=Math.max(0,Math.min(...on.map(it=>it.start))-0.4),pic=typeof picOf==='function'?picOf(si):null,t1=Math.max(...on.map(it=>it.end))+0.8,end=pic&&pic.dur?Math.max(t1,(pic.offset||0)+pic.dur):t1,
+  if(ROOM_TONE&&m.room!==false&&lg0!=null){const rb=roomBuf(si,o.conv);if(rb){const on=items.filter(it=>!it.off),t0=Math.max(0,Math.min(...on.map(it=>it.start))-0.4),pic=typeof picOf==='function'?picOf(si):null,t1=Math.max(...on.map(it=>it.end))+0.8,end=pic&&pic.dur?Math.max(t1,(pic.offset||0)+pic.dur):t1,
     src=ctx.createBufferSource();src.buffer=rb.buf;const v=lg0,g=mkGain(0),pts=[[t0,0],[t0+0.3,v]];
     /* the bed steps aside under each line (the line carries its own room) and comes back in the gap */
     for(const it of on.slice().sort((a,b)=>a.start-b.start)){pts.push([it.start+0.01,v],[it.start+0.09,0],[it.end-0.09,0],[it.end-0.01,v])}
@@ -3189,9 +3191,9 @@ MX.inspInput=function(e,commit){
 };
 MX.renderSet=function(){
   const m=mixOf(),el=$('#mxSet');if(!el)return;
-  $('#mxSetSum').textContent=(m.level?'Lines levelled':'Lines as recorded')+(m.room!==false?' · room tone':'')+' · music ducks '+m.duck.mus+' dB · ambience '+m.duck.amb+' dB';
+  $('#mxSetSum').textContent=(m.level?'Lines levelled':'Lines as recorded')+' · music ducks '+m.duck.mus+' dB · ambience '+m.duck.amb+' dB';
   el.innerHTML='<label class="cb"><input type="checkbox" data-s="level"'+(m.level?' checked':'')+'> Even out the lines (gently)</label>'+
-   '<label class="cb"><input type="checkbox" data-s="room"'+(m.room!==false?' checked':'')+'> Room tone between the lines, from your own reads</label>'+
+   
    '<label>Music under speech <output>'+m.duck.mus+' dB</output><input type="range" data-s="mus" min="-30" max="0" step="1" value="'+m.duck.mus+'"></label>'+
    '<label>Ambience under speech <output>'+m.duck.amb+' dB</output><input type="range" data-s="amb" min="-30" max="0" step="1" value="'+m.duck.amb+'"></label>';
 };
