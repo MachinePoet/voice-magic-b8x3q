@@ -104,7 +104,7 @@ const takeDur=tk=>tk.data.length/tk.sr;
 const FS={dir:null,state:'none',busy:0};
 const fsSupported=!!window.showDirectoryPicker;
 const fsName=()=>FS.dir?FS.dir.name:'';
-function fsUi(){
+function fsUi(){if(typeof MX!=='undefined'&&MX.need)setTimeout(()=>MX.need(),0);
   const b=$('#bFolder');
   if(!fsSupported)b.hidden=true;else{b.hidden=FS.state==='ok';b.className='fold '+FS.state;b.textContent=FS.state==='ok'?'Folder: '+fsName():FS.state==='need'?'Allow folder: '+fsName():FS.state==='err'?'Folder unavailable':'Save to folder…';b.title=FS.state==='ok'?'Takes and exports save here. Click for details.':FS.state==='need'?'Chrome needs one click to allow the folder again.':'Save takes and exports straight to a folder'}
   $('#fsTxt').textContent=!fsSupported?"This browser can't write to a folder. Use Chrome or Edge.":FS.state==='ok'?'Saving to "'+fsName()+'". '+Object.keys(S.files).length+' takes written there so far.':FS.state==='need'?'"'+fsName()+'" is chosen. Chrome needs one click to allow it again: press Allow folder at the top.':FS.state==='err'?'Can\'t reach "'+fsName()+'". It may have moved. Choose it again.':'No folder yet. Takes live only in this browser until you export.';

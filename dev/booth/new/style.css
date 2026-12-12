@@ -619,3 +619,5 @@ details.fold-sec>summary h2{margin:0}
 .tp-ctl button.rec{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 .tp-how{margin:0}
 @media(max-width:820px){.tp-panel{grid-template-columns:minmax(0,1fr)}.tp-screen{margin:0 auto;height:min(52vh,480px)}}
+
+.mx-need{background:#ffd54a;color:#1b1400;font-weight:600;padding:10px 14px;border-radius:8px;margin:0 0 10px;display:grid;gap:8px;font-size:15px}.mx-need button{margin-left:8px}.mx-need[hidden]{display:none}

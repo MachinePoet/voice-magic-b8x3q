@@ -629,6 +629,8 @@ details.fold-sec>summary h2{margin:0}
 .tp-how{margin:0}
 @media(max-width:820px){.tp-panel{grid-template-columns:minmax(0,1fr)}.tp-screen{margin:0 auto;height:min(52vh,480px)}}
 
+.mx-need{background:#ffd54a;color:#1b1400;font-weight:600;padding:10px 14px;border-radius:8px;margin:0 0 10px;display:grid;gap:8px;font-size:15px}.mx-need button{margin-left:8px}.mx-need[hidden]{display:none}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171a">
@@ -1067,7 +1069,7 @@ const takeDur=tk=>tk.data.length/tk.sr;
 const FS={dir:null,state:'none',busy:0};
 const fsSupported=!!window.showDirectoryPicker;
 const fsName=()=>FS.dir?FS.dir.name:'';
-function fsUi(){
+function fsUi(){if(typeof MX!=='undefined'&&MX.need)setTimeout(()=>MX.need(),0);
   const b=$('#bFolder');
   if(!fsSupported)b.hidden=true;else{b.hidden=FS.state==='ok';b.className='fold '+FS.state;b.textContent=FS.state==='ok'?'Folder: '+fsName():FS.state==='need'?'Allow folder: '+fsName():FS.state==='err'?'Folder unavailable':'Save to folder…';b.title=FS.state==='ok'?'Takes and exports save here. Click for details.':FS.state==='need'?'Chrome needs one click to allow the folder again.':'Save takes and exports straight to a folder'}
   $('#fsTxt').textContent=!fsSupported?"This browser can't write to a folder. Use Chrome or Edge.":FS.state==='ok'?'Saving to "'+fsName()+'". '+Object.keys(S.files).length+' takes written there so far.':FS.state==='need'?'"'+fsName()+'" is chosen. Chrome needs one click to allow it again: press Allow folder at the top.':FS.state==='err'?'Can\'t reach "'+fsName()+'". It may have moved. Choose it again.':'No folder yet. Takes live only in this browser until you export.';
@@ -2734,6 +2736,7 @@ LIB.scan=async function(quiet){
   this.scanning=false;this.status();this.refresh();
 };
 LIB.status=function(){
+  if(typeof MX!=='undefined'&&MX.need)MX.need();
   const t=$('#libTxt');if(!t)return;const n=this.items.length;
   t.textContent=!window.showDirectoryPicker?"This browser can't read a folder. Use Chrome or Edge.":this.scanning?'Reading "'+this.root.name+'"…':this.state==='ok'?'Reading "'+this.root.name+'": '+n+' sounds'+(this.at?', checked '+new Date(this.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+'. Copy path uses '+LIB.base()+this.root.name+'.':this.state==='need'?'"'+this.root.name+'" is chosen. Chrome needs one click to allow it again.':'Choose 10 Library\\Music and sound\\Shared Sound Effects in your Drive. The booth only reads it.';
   $('#bLibScan').textContent=this.state==='need'?'Allow Sounds folder':'Scan again';$('#bLibScan').disabled=this.state==='none'||this.scanning;
@@ -2940,7 +2943,7 @@ function planObj(si){
   si=si==null?S.scene:si;const s=sceneOf(si),m=mixOf(s),def=storyDef(S.story),P=scenes()[si],items=dlgItems(si);
   const lines=P.lines.map((l,i)=>{const it=items.find(x=>x.line===i+1);const o={line:i+1};if(l.sfx)o.sfx=true;if(l.note)o.note=true;if(l.speakers&&l.speakers.length)o.who=l.speakers.join(' & ');o.text=l.text;o.start=it?r3(it.start):null;o.end=it?r3(it.end):null;return o});
   return{format:'lazarus-booth-mix/1',help:'Read BOOTH-GUIDE.md in the folder root. Change cues and settings, then save. The booth picks it up within seconds.',
-    story:def.title,storyId:S.story,titleId:def.titleId,scene:si+1,sceneTitle:P.title,updatedAt:new Date(m.updatedAt||Date.now()).toISOString(),updatedBy:m.by||'booth',
+    story:def.title,storyId:S.story,titleId:def.titleId,scene:si+1,sceneTitle:P.title,updatedAt:new Date(m.updatedAt||Date.now()).toISOString(),updatedBy:'booth',lastChangeBy:m.by||'booth',
     picture:m.picture&&m.picture.dur?{name:m.picture.name,file:m.picture.path||null,startsAt:m.picture.offset||0,duration:r3(m.picture.dur)}:null,
     voice:m.translated?{translated:new Date(m.translated.at).toISOString(),voices:m.translated.voices||[]}:null,
     settings:{levelDialogue:!!m.level,duckMusicDb:m.duck.mus,duckAmbienceDb:m.duck.amb},
@@ -2975,8 +2978,11 @@ function applyPlan(o,si,by){
 const MX={on:false,live:null,pos:0,sel:null,seam:0,undo:[],redo:[],known:{},wt:null,poll:null,pullBusy:false,raf:0};
 MX.at=q=>cueAt(q,dlgItems());
 MX.init=function(){
+  if(!this.poll)this.poll=setInterval(()=>{if(!this.on&&!this.dragging&&!document.hidden)this.pull()},4000); // the folder is checked on every page
+
   const el=$('#pMix');
   el.innerHTML=
+  '<div id="mxNeed" class="mx-need" hidden></div>'+
   '<div class="mx-head">'+
     '<button class="mx-play primary" id="mxPlay" aria-label="Play or stop the mix (Space)">▶ Play</button>'+
     '<button id="mxHome" class="ic" title="Back to the start (Home)" aria-label="Back to the start">⏮</button>'+
@@ -3030,16 +3036,25 @@ MX.init=function(){
     else if(a==='del')this.delSel();
     else if(a==='natural'){this.push();q.length=null;this.dirty();this.render()}});
   $('#mxSet').addEventListener('input',e=>this.setInput(e));$('#mxSet').addEventListener('change',e=>this.setInput(e,true));
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&curPage()==='mix')this.pull()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)this.pull()});
   LIB.render($('#mxLib'),'mix');
 };
+
+/* A loud bar on the Mix page when a folder needs Chrome's one click, so sounds and music never go silent without saying why */
+MX.need=function(){const b=$('#mxNeed');if(!b)return;const m=S.story&&st()?mixOf():null,cues=m?m.cues:[];
+  const wantLib=cues.some(q=>q.sound),wantFs=cues.some(q=>q.file)||true;const parts=[];
+  if(fsSupported&&FS.state==='need')parts.push('Your recordings folder needs one click from you before your takes, music and changes from Claude reach this page. <button class="primary" data-n="fs">Allow recordings folder</button>');
+  if(wantLib&&LIB.state==='need')parts.push('The Sounds folder needs one click before the sound effects play. <button class="primary" data-n="lib">Allow Sounds folder</button>');
+  else if(wantLib&&LIB.state!=='ok')parts.push('No Sounds folder is chosen, so the sound effects are silent. <button class="primary" data-n="libpick">Choose Sounds folder…</button> (10 Library\\Music and sound\\Shared Sound Effects)');
+  b.hidden=!parts.length;b.innerHTML=parts.map(t=>'<div>'+t+'</div>').join('');
+  b.onclick=async e=>{const a=e.target.dataset&&e.target.dataset.n;if(!a)return;if(a==='fs')$('#bFolder').click();else if(a==='lib')await LIB.allow();else if(a==='libpick')await LIB.pick();setTimeout(()=>{MX.need();prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}})},400)}};
 MX.pps=()=>+(prefs.mxpps||40);
 MX.xToT=function(cx){const r=$('#mxInner').getBoundingClientRect();return Math.max(0,(cx-r.left)/this.pps())};
 MX.cue=id=>mixOf().cues.find(q=>q.id===id);
 MX.open=function(){
   this.render();LIB.render($('#mxLib'),'mix');
-  clearInterval(this.poll);this.poll=setInterval(()=>{if(curPage()!=='mix'){clearInterval(this.poll);return}if(!this.on&&!this.dragging)this.pull()},4000);
-  this.pull(true);
+  if(!this.poll)this.poll=setInterval(()=>{if(!this.on&&!this.dragging&&!document.hidden)this.pull()},4000);
+  this.pull(true);this.need();
   if(!this.wroteAll){this.wroteAll=true;writeMissingPlans()}
   prepareMix($('#mxConv').checked).then(miss=>{this.renderTl();this.renderInsp()});
 };
@@ -3222,6 +3237,7 @@ MX.stop=function(){
   for(const s of L.srcs){try{s.stop()}catch(e){}try{s.disconnect()}catch(e){}}for(const n of L.nodes)try{n.disconnect()}catch(e){}try{L.lim.disconnect()}catch(e){}
   if(L.back!=null)this.pos=L.back;this.live=null;this._cur=null;document.querySelectorAll('#mxSeams .sm-ln.playing').forEach(e=>e.classList.remove('playing'));
   const b=$('#mxPlay');if(b){b.textContent='▶ Play';b.classList.remove('on')}this.ph();
+  setTimeout(()=>this.pull(),300); // take in any change that arrived while it played
 };
 
 /* saving the plan file */
@@ -3232,7 +3248,7 @@ async function writePlan(si,force){
   if(FS.state!=='ok'||window.__lvmSecond)return false;si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   try{FS.busy++;
     let f=null;try{f=await fsReadFile(path)}catch(e){}
-    if(f&&!force&&(MX.known[path]==null||f.lastModified>MX.known[path]+1)){if(await pullPlan(si,f))return false} // someone else changed it first: theirs wins
+    if(f&&!force){if(await pullPlan(si,f))return false} // someone else changed it first: theirs wins
     if(S.story!==story)return false;
     const obj=planObj(si),txt=JSON.stringify(obj,null,2);
     if(f&&!force){try{if(planKey(JSON.parse(await f.text()))===planKey(obj)){MX.known[path]=f.lastModified;return true}}catch(e){}}
@@ -3255,15 +3271,14 @@ async function pullProposal(si){
 async function pullPlan(si,f){
   si=si==null?S.scene:si;const path=planPath(si),story=S.story;
   if(!f){try{f=await fsReadFile(path)}catch(e){return false}}
-  if(MX.known[path]!=null&&f.lastModified<=MX.known[path]+1)return false;
-  let o;try{o=JSON.parse(await f.text())}catch(e){MX.known[path]=f.lastModified;toast('The mix plan file for this scene isn\'t valid JSON, so the booth left it alone: '+(e.message||e),8000);return false}
+  let txt;try{txt=await f.text()}catch(e){return false}
+  if(MX.known[path+'#txt']===txt)return false;MX.known[path+'#txt']=txt;MX.known[path]=f.lastModified;
+  let o;try{o=JSON.parse(txt)}catch(e){toast('The mix plan file for this scene isn\'t valid JSON, so the booth left it alone: '+(e.message||e),8000);return false}
   if(S.story!==story)return false;
-  MX.known[path]=f.lastModified;
-  if(MX.known[path+'#first']==null){MX.known[path+'#first']=1;const m=mixOf(sceneOf(si));if(planKey(o)===planKey(planObj(si)))return false;
-    if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own older file: this session's timing wins
-    const fileT=Math.max(Date.parse(o.updatedAt)||0,f.lastModified||0);if(m.cues.length&&fileT<=(m.updatedAt||0)+3000)return false}
-  else if(planKey(o)===planKey(planObj(si)))return false;
-  try{const r=applyPlan(o,si);toast('Mix plan updated'+(o.updatedBy&&o.updatedBy!=='booth'?' by '+o.updatedBy:'')+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+'. Undo puts it back.',7000);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
+  if(planKey(o)===planKey(planObj(si)))return false;
+  if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own file, older than what's on screen: the screen wins
+  try{const r=applyPlan(o,si);markDirty();toast('Mix plan updated by '+o.updatedBy+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+'. Undo puts it back.',7000);
+    setTimeout(()=>writePlan(si,true),0);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use the mix plan file: '+(e.message||e),8000);return false}
 }
 MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story)return;this.pullBusy=true;try{const got=(await pullProposal())||(await pullPlan());if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
