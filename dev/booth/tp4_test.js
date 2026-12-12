@@ -35,6 +35,11 @@ console.log('mix',JSON.stringify(mixr));
 await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(900);
 await p.evaluate(()=>{window.__T.MX.adj(0,0.3)});await p.waitForTimeout(400);
 console.log('after join +0.3',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start})))));
+// overlapping lines like Boss's: widening must still widen
+await p.evaluate(()=>{const cs=window.__T.sc().clips.filter(c=>!c.muted).sort((a,b)=>a.start-b.start);cs[2].start=+(cs[1].start+(cs[1].out-cs[1].in)-0.07).toFixed(3)});
+const g0=await p.evaluate(()=>{const cs=window.__T.sc().clips.filter(c=>!c.muted).sort((a,b)=>a.start-b.start);return [cs[1].start,cs[2].start]});
+await p.evaluate(()=>{window.__T.MX.adj(0,0.2)});await p.waitForTimeout(300);
+console.log('widen with overlap',JSON.stringify(g0),'->',JSON.stringify(await p.evaluate(()=>{const cs=window.__T.sc().clips.filter(c=>!c.muted).sort((a,b)=>a.start-b.start);return cs.map(c=>[c.start,+(c.start+c.out-c.in).toFixed(3)])})));
 await p.evaluate(()=>{window.__T.MX.adj(1,5)});await p.waitForTimeout(300);
 console.log('can\'t run into the next line',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start,end:+(c.start+c.out-c.in).toFixed(2)})))));
 // a piece cut at the wrong pause gets re-cut; a line he moved keeps its spot

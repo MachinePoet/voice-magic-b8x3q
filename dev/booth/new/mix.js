@@ -448,8 +448,12 @@ MX.markSeam=function(scroll){document.querySelectorAll('#mxSeams .seam').forEach
 MX.adj=function(i,d){
   const items=dlgItems(),a=items[i],b=items[i+1];if(!a||!b)return;
   const picLed=typeof TP!=='undefined'&&TP.places&&TP.places.length;
-  if(picLed){const c2=items[i+2];d=Math.max(d,a.end-b.start);if(c2)d=Math.min(d,c2.start-b.end);if(Math.abs(d)<0.0005)return;
-    this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));b.c.spaced=true;this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
+  if(picLed){
+    /* v29: widen moves the line after the join later, and nudges the next lines along only if it would run into them; tighten never goes past the end of the line before */
+    if(d<0)d=Math.max(d,Math.min(0,a.end-b.start));if(Math.abs(d)<0.0005)return;
+    this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));b.c.spaced=true;
+    if(d>0){let prevEnd=b.c.start+b.c.out-b.c.in;for(let k=i+2;k<items.length;k++){const it=items[k],need=prevEnd+0.05-it.c.start;if(need<=0.0005)break;it.c.start=r3(it.c.start+need);it.c.spaced=true;prevEnd=it.c.start+it.c.out-it.c.in}}
+    this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
   d=Math.max(d,a.start-b.start);if(Math.abs(d)<0.0005)return;
   this.push();pushUndo();const s=sc(),from=b.start-0.0005;
   for(const c of s.clips)if(c!==a.c&&c.start>=from)c.start=r3(Math.max(0,c.start+d));
