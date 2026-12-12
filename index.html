@@ -2776,7 +2776,7 @@ LIB.wire=function(el,mode){
 LIB.refreshAll=function(){for(const v of this.views)if(v.el.isConnected)this.render(v.el,v.mode)};
 
 /* ---------- the mix: model ---------- */
-function mixOf(s){s=s||sc();if(!s.mix)s.mix={cues:[],duck:{mus:-14,amb:-8},level:true,updatedAt:0,by:'booth',exports:0};const m=s.mix;if(!Array.isArray(m.cues))m.cues=[];if(!m.duck)m.duck={mus:-14,amb:-8};if(m.level==null)m.level=true;return m}
+function mixOf(s){s=s||sc();if(!s.mix)s.mix={cues:[],duck:{mus:-14,amb:-8},level:true,updatedAt:0,by:'booth',exports:0};const m=s.mix;if(!Array.isArray(m.cues))m.cues=[];if(!m.duck)m.duck={mus:-14,amb:-8};if(m.level==null)m.level=true;if(m.room==null)m.room=true;return m}
 function sceneOf(si){return st().scenes[si==null?S.scene:si]}
 function lineText(si,n){const p=scenes()[si==null?S.scene:si],l=p&&p.lines[n-1];return l?l.text:''}
 function dlgItems(si){
@@ -2827,6 +2827,23 @@ function dlgBuf(c,conv){
   const seg=tk.data.subarray(a,a+len),buf=DCTX.createBuffer(1,len,tk.sr);buf.copyToChannel(seg,0);
   const r={buf,lg:levelGain(seg,0,len)};if(DLGBUF.size>400)DLGBUF.clear();DLGBUF.set(key,r);return r;
 }
+/* v27: room tone. The quietest stretch of the scene's own reads, looped under the dialogue, so the gaps between lines aren't dead air */
+const ROOMBUF=new Map();
+function roomBuf(si,conv){const s=sceneOf(si),items=dlgItems(si).filter(it=>!it.off);if(!items.length)return null;
+  const ids=[...new Set(items.map(it=>{const so=srcOf(it.c,conv);return so&&so.tk?(so.conv?it.c.conv.takeId:it.c.takeId):null}).filter(Boolean))];
+  const key=ids.join(',');if(ROOMBUF.has(key))return ROOMBUF.get(key);let best=null;
+  /* every quiet stretch (the air between lines), joined end to end with short crossfades, up to 3 s */
+  const seen=new Set(),runs=[];let sr0=48000,floor=1e9;
+  for(const it of items){const so=srcOf(it.c,conv),tk=so&&so.tk;if(!tk)continue;const id=so.conv?it.c.conv.takeId:it.c.takeId;if(seen.has(id))continue;seen.add(id);
+    const d=tk.data,sr=tk.sr,hop=Math.round(sr*0.02),fr=[];sr0=sr;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];q/=hop;fr.push(q>1e-11?10*Math.log10(q):-999)}
+    const ok=fr.filter(x=>x>-999);if(!ok.length)continue;const mn=Math.min(...ok);floor=Math.min(floor,mn);runs.push({d,sr,hop,fr})}
+  let r=null;if(runs.length){const thr=floor+8,parts=[];let tot=0;
+    for(const R of runs){let k0=-1;for(let k=0;k<=R.fr.length;k++){const q=k<R.fr.length&&R.fr[k]>-999&&R.fr[k]<thr;if(q&&k0<0)k0=k;if(!q&&k0>=0){const a=(k0+3)*R.hop,b=(k-3)*R.hop;if(b-a>=R.sr*0.1){parts.push(R.d.subarray(a,b));tot+=b-a}k0=-1}}}
+    if(parts.length){const sr=sr0,want=Math.round(sr*3),xf=Math.round(sr*0.01),out=new Float32Array(Math.min(want,tot+xf));let w=0,pi=0;
+      while(w<out.length&&parts.length){const pt=parts[pi%parts.length];pi++;const st=w>0?Math.max(0,w-xf):0;for(let j=0;j<pt.length&&st+j<out.length;j++){const g=w>0&&j<xf?j/xf:1;out[st+j]=out[st+j]*(1-g)+pt[j]*g}w=Math.min(out.length,st+pt.length);if(pi>200)break}
+      const f=Math.min(Math.round(sr*0.08),Math.floor(out.length/4));for(let j=0;j<f;j++){const g=j/f;out[j]=out[j]*g+out[out.length-f+j]*(1-g)}
+      const buf=DCTX.createBuffer(1,out.length,sr);buf.copyToChannel(out,0);r={buf}}}
+  ROOMBUF.set(key,r);return r}
 async function prepareMix(conv,si){
   const s=sceneOf(si),m=mixOf(s),miss=[];
   await loadTakes(s.clips.filter(c=>!c.muted).flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));
@@ -2840,7 +2857,14 @@ function buildMix(ctx,o,si){
   const duck={};for(const k of ['amb','mus']){const d=mkGain(1);d.connect(bus[k]);automate(d.gain,duckPts(sp,dbl(m.duck[k])),o,1);duck[k]=d}
   const startSrc=(src,t0,len,loop)=>{const F=o.from,U=o.until;if(t0+len<=F||t0>=U)return false;const off=Math.max(0,F-t0),begin=Math.max(t0,F),dur=Math.min(len-off,U-begin);if(dur<=0.005)return false;
     if(loop){src.loop=true;src.start(o.when+(begin-F),off%src.buffer.duration);src.stop(o.when+(begin-F)+dur)}else{if(off>=src.buffer.duration)return false;src.start(o.when+(begin-F),off,dur)}srcs.push(src);return true};
-  for(const it of items){if(it.off)continue;const d=dlgBuf(it.c,o.conv);if(!d)continue;const src=ctx.createBufferSource();src.buffer=d.buf;const g=mkGain((m.level?d.lg:1)*(it.tr.vol==null?1:it.tr.vol));src.connect(g).connect(bus.dlg);startSrc(src,it.start,it.end-it.start,false)}
+  let lg0=null;for(const it of items){if(it.off)continue;const d=dlgBuf(it.c,o.conv);if(!d)continue;const src=ctx.createBufferSource();src.buffer=d.buf;const gv=(m.level?d.lg:1)*(it.tr.vol==null?1:it.tr.vol);if(lg0==null)lg0=gv;const g=mkGain(gv);
+    const len=it.end-it.start,fi=Math.min(0.02,len/4),fo=Math.min(0.08,len/4);automate(g.gain,[[it.start,0],[it.start+fi,gv],[it.end-fo,gv],[it.end,0]],o,gv);
+    src.connect(g).connect(bus.dlg);startSrc(src,it.start,len,false)}
+  if(m.room!==false&&lg0!=null){const rb=roomBuf(si,o.conv);if(rb){const on=items.filter(it=>!it.off),t0=Math.max(0,Math.min(...on.map(it=>it.start))-0.4),pic=typeof picOf==='function'?picOf(si):null,t1=Math.max(...on.map(it=>it.end))+0.8,end=pic&&pic.dur?Math.max(t1,(pic.offset||0)+pic.dur):t1,
+    src=ctx.createBufferSource();src.buffer=rb.buf;const v=lg0,g=mkGain(0),pts=[[t0,0],[t0+0.3,v]];
+    /* the bed steps aside under each line (the line carries its own room) and comes back in the gap */
+    for(const it of on.slice().sort((a,b)=>a.start-b.start)){pts.push([it.start+0.01,v],[it.start+0.09,0],[it.end-0.09,0],[it.end-0.01,v])}
+    pts.push([end-0.3,v],[end,0]);pts.sort((a,b)=>a[0]-b[0]);automate(g.gain,pts,o,0);src.connect(g).connect(bus.dlg);startSrc(src,t0,end-t0,true)}}
   for(const q of m.cues){const b=cueBufNow(q);if(!b||q.mute)continue;const t0=cueAt(q,items),len=cueLen(q,items),src=ctx.createBufferSource();src.buffer=b;
     const g=mkGain(1),gv=dbl(q.gain||0),fi=Math.min(q.fadeIn||0,len/2),fo=Math.min(q.fadeOut||0,len/2),pts=[];pts.push(fi>0?[t0,0]:[t0,gv]);if(fi>0)pts.push([t0+fi,gv]);if(fo>0)pts.push([t0+len-fo,gv],[t0+len,0]);else pts.push([t0+len,gv]);
     automate(g.gain,pts,o,gv);src.connect(g).connect(q.lane==='fx'||q.duck===false?bus[q.lane]||bus.fx:duck[q.lane]);startSrc(src,t0,len,!!q.loop)}
@@ -3149,13 +3173,14 @@ MX.inspInput=function(e,commit){
 };
 MX.renderSet=function(){
   const m=mixOf(),el=$('#mxSet');if(!el)return;
-  $('#mxSetSum').textContent=(m.level?'Lines levelled':'Lines as recorded')+' · music ducks '+m.duck.mus+' dB · ambience '+m.duck.amb+' dB';
+  $('#mxSetSum').textContent=(m.level?'Lines levelled':'Lines as recorded')+(m.room!==false?' · room tone':'')+' · music ducks '+m.duck.mus+' dB · ambience '+m.duck.amb+' dB';
   el.innerHTML='<label class="cb"><input type="checkbox" data-s="level"'+(m.level?' checked':'')+'> Level every line to an even volume</label>'+
+   '<label class="cb"><input type="checkbox" data-s="room"'+(m.room!==false?' checked':'')+'> Room tone between the lines, from your own reads</label>'+
    '<label>Music under speech <output>'+m.duck.mus+' dB</output><input type="range" data-s="mus" min="-30" max="0" step="1" value="'+m.duck.mus+'"></label>'+
    '<label>Ambience under speech <output>'+m.duck.amb+' dB</output><input type="range" data-s="amb" min="-30" max="0" step="1" value="'+m.duck.amb+'"></label>';
 };
 MX.setInput=function(e,commit){const k=e.target.dataset.s,m=mixOf();if(!k)return;if(!this._editing){this.push();this._editing=true}if(commit)this._editing=false;
-  if(k==='level')m.level=e.target.checked;else{m.duck[k]=+e.target.value;const o=e.target.parentNode.querySelector('output');if(o)o.textContent=e.target.value+' dB'}
+  if(k==='level')m.level=e.target.checked;else if(k==='room')m.room=e.target.checked;else{m.duck[k]=+e.target.value;const o=e.target.parentNode.querySelector('output');if(o)o.textContent=e.target.value+' dB'}
   this.dirty();if(commit)this.renderSet();if(this.on&&commit)this.play(this.pos)};
 
 /* playback */
