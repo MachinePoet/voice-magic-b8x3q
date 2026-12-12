@@ -9,7 +9,7 @@
    ==================================================================== */
 function company(){if(!S.company)S.company={voices:[]};if(!S.company.voices)S.company.voices=[];return S.company}
 const coKey=v=>((v.voiceId||'')+'|'+(v.name||'').trim().toLowerCase());
-function coFind(name,id){const n=(name||'').trim().toLowerCase(),first=x=>x.split(/ - |,/)[0].trim();
+function coFind(name,id){const n=(name||'').trim().toLowerCase(),first=x=>x.split(/ - |,| \(/)[0].trim();
   return company().voices.find(v=>(id&&v.voiceId===id)||(n&&v.name.toLowerCase()===n))||company().voices.find(v=>n&&first(v.name.toLowerCase())===first(n))||null}
 /* where each voice has worked: every role it's cast in, in every project */
 function coCredits(v){const out=[];

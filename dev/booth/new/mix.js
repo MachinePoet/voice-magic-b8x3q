@@ -45,7 +45,7 @@ function shellInit(){
   $('#bMenu').onclick=()=>document.body.classList.toggle('navopen');
   document.addEventListener('mousedown',e=>{if(document.body.classList.contains('navopen')&&!e.target.closest('#side')&&!e.target.closest('#bMenu'))document.body.classList.remove('navopen')});
   $('#vRead').onclick=()=>go('record');$('#vEdit').onclick=()=>go('tracks');
-  $('#checkPill').onclick=()=>go('settings');$('#bSetup').onclick=()=>go('settings');$('#bSetupClose').onclick=()=>go(prefs.lastMake||'record');
+  $('#checkPill').onclick=()=>{go('settings');const r=st()&&st().soundCheck;if(!r||new Date(r.at).toDateString()!==new Date().toDateString())setTimeout(soundCheck,250)};$('#bSetup').onclick=()=>go('settings');$('#bSetupClose').onclick=()=>go(prefs.lastMake||'record');
   prefs.dockHide=true;savePrefs();
   addEventListener('keydown',shellKey,true);
   addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(PAGES[h]&&h!==curPage())go(h)});

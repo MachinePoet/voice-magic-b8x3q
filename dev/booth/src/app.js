@@ -151,7 +151,7 @@ async function fsRestore(saved){
   if(A.recording)return toast('Stop recording first.');stopPlay();
   const files=saved.files||{};let ok=0,miss=0,i=0;
   for(const [id,path] of Object.entries(files)){i++;setSaved('Restoring take '+i+' of '+Object.keys(files).length+'…');if(T.has(id)){ok++;continue}try{const r=await readWav(await fsReadFile(path));addTake(id,r.data,r.sr);await saveTake(id,r.data,r.sr);ok++}catch(e){miss++}}
-  S.stories=saved.stories;S.files=files;S.pps=saved.pps||S.pps;$('#zoom').value=S.pps;
+  S.stories=saved.stories;S.files=files;S.pps=saved.pps||S.pps;if(saved.company)S.company=saved.company;$('#zoom').value=S.pps;
   for(const s of DATA.stories)initStory(s.id);
   const sid=storyDef(saved.story)?saved.story:DATA.stories[0].id;S.story=sid;await openScene(Math.min(saved.scene||0,scenes().length-1));
   fsUi();toast('Restored '+ok+' take'+(ok===1?'':'s')+(miss?'. '+miss+' are missing from the folder.':'.'),7000);
@@ -382,6 +382,9 @@ async function stopRec(){
     parts=[clip];
   }
   const kept=parts.filter(c=>!c.muted).sort((x,y)=>x.cue-y.cue||x.in-y.in),keptLen=kept.reduce((x,c)=>x+c.out-c.in,0);
+  /* a line take inside a straight read: the read is cut there, so the take sits between its neighbours
+     (same character: that line of the read is set aside; another character: the read opens up for the line) */
+  if(mode==='line'&&a!=null&&rm!=='dub')for(const x of s.clips.slice()){if(parts.includes(x)||x.muted||!x.marks||x.cue==null||isScr(s,x))continue;const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(xb<a||x.cue>b)continue;carveRun(s,x,a,b,x.trackId===tid)}
   let dropped=0;const timeRule=rm==='dub'||a==null;
   {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}}
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
@@ -1023,7 +1026,7 @@ function renderCheck(show){
   if(!r){el.textContent='No sound check yet. Run one at the start of each session.';return}
   const v=checkVerdict(r),when=new Date(r.at),same=new Date().toDateString()===when.toDateString();
   el.innerHTML='<span class="lv '+v.room[0]+'">room '+r.floor.toFixed(0)+' dB</span> <span class="lv '+v.lvl[0]+'">loudest '+r.peak.toFixed(0)+' dB</span> '+(same?'today ':esc(when.toLocaleDateString())+' ')+esc(when.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
-  if(show)ask('Sound check',v.room[1]+' '+v.lvl[1]+' The room tone is saved for patching gaps.','OK');
+  if(show)ask('Sound check',v.room[1]+' '+v.lvl[1]+'','OK');
 }
 
 /* ---------- v7: hear the line before mine ---------- */
@@ -1137,7 +1140,7 @@ async function xi(path,opt){
   return r;
 }
 async function xiCredits(){XI.credErr='';try{const j=await(await xi('/v1/user/subscription')).json();XI.credits=j.character_limit-j.character_count;return XI.credits}catch(e){XI.credits=null;if(e.code!=='nokey')XI.credErr=e.message;return null}}
-function troupeFind(name){const n=(name||'').trim().toLowerCase();if(!n)return null;const first=x=>x.split(/ - |,/)[0].trim();const L=allVoices();return L.find(v=>v.name.toLowerCase()===n)||L.find(v=>first(v.name.toLowerCase())===first(n))||null}
+function troupeFind(name){const n=(name||'').trim().toLowerCase();if(!n)return null;const first=x=>x.split(/ - |,| \(/)[0].trim();const L=allVoices();return L.find(v=>v.name.toLowerCase()===n)||L.find(v=>first(v.name.toLowerCase())===first(n))||null}
 function voiceCache(){try{return JSON.parse(localStorage.getItem('mpbooth.voices')||'{}')||{}}catch(e){return{}}}
 function voiceCacheSet(o){try{localStorage.setItem('mpbooth.voices',JSON.stringify(o))}catch(e){}}
 async function resolveVoice(name,id){
@@ -1609,9 +1612,24 @@ async function promoteScratch(c,all,only){
   if(missing.size)msg+=' No track for '+[...missing].join(', ')+'.';
   toast(msg+' Ctrl+Z puts it back.',7000);
 }
+/* Dec 12 2026: a retake of one line inside a straight read replaces only that line.
+   The read is cut at its line marks into pieces; the pieces for the retaken lines are set aside
+   (they stay in the take list to choose back), and the rest of the read stays in use. */
+function carveRun(s,x,lo,hi,cut=true){
+  if(!x.marks||x.marks.length<2)return null;
+  const ms=x.marks.slice().sort((p,q)=>p.t-q.t).filter(m=>m.t<x.out-0.05);if(ms.length<2)return null;
+  const key=i=>i<lo?0:i>hi?2:1,segs=ms.map((m,j)=>({i:m.i,k:key(m.i),m,from:j===0?x.in:Math.max(x.in,m.t-0.15),to:j+1<ms.length?Math.max(x.in,ms[j+1].t-0.15):x.out}));
+  if(!cut&&segs.some(g=>g.k===1))return null;
+  const groups=[];for(const g of segs){const last=groups[groups.length-1];if(last&&last.k===g.k)last.segs.push(g);else groups.push({k:g.k,segs:[g]})}
+  if(groups.length<2)return null;const k=s.clips.indexOf(x);if(k<0)return null;const out=[];
+  for(const gr of groups){const f=gr.segs[0].from,t=gr.segs[gr.segs.length-1].to;if(t-f<0.05)continue;const ls=gr.segs.map(g=>g.i);
+    const c={...x,id:uid(),in:f,out:t,start:r3(x.start+(f-x.in)),cue:Math.min(...ls),cueEnd:Math.max(...ls),marks:gr.segs.length>1?gr.segs.map(g=>({...g.m})):undefined,muted:gr.k===1?true:!!x.muted,carvedFrom:x.carvedFrom||x.id};
+    delete c.words;c.name=clipLabel(c);stampLine(c,S.scene);out.push(c)}
+  if(!out.length)return null;s.clips.splice(k,1,...out);return out}
 function keepClip(c){
   const s=sc(),tr=s.tracks.find(t=>t.id===c.trackId);let ls=clipLines(c,tr);if((!ls||!ls.length)&&c.cue!=null)ls=[c.cue];const set=new Set(ls||[]);
   pushUndo();c.muted=false;
+  if(set.size)for(const x of s.clips.slice()){if(x!==c&&x.trackId===c.trackId&&!x.muted&&!x.dub&&x.marks){const xl=clipLines(x,tr);if(xl.some(i=>set.has(i))&&xl.some(i=>!set.has(i)))carveRun(s,x,Math.min(...set),Math.max(...set))}}
   for(const x of s.clips){if(x===c||x.trackId!==c.trackId||x.muted||x.dub)continue;let xl=clipLines(x,tr);if((!xl||!xl.length)&&x.cue!=null)xl=[x.cue];if((xl||[]).some(i=>set.has(i)))x.muted=true}
   markDirty();bgDirty=true;ui();renderLines();renderTakes();
   toast('★ '+(tr?tr.name+' · ':'')+c.name+' is the keeper.',2500);
@@ -1658,7 +1676,7 @@ function v7Init(){
   $('#xiForget').onclick=async()=>{if(!await ask('Forget the ElevenLabs key?','The booth removes it from this Chrome. Converted takes stay. You can paste a key again any time.','Forget it'))return;xiSetKey('');renderXi()};
   $('#bConvScene').onclick=()=>convertFlow('scene');$('#bConvStory').onclick=()=>convertFlow('story');
   $('#castTable').addEventListener('click',e=>{const b=e.target.closest('[data-hear]');if(!b)return;const c=castOf(b.closest('tr').dataset.n);hearVoice(c.voiceName,c.voiceId)});
-  const _cm=connectMic;connectMic=async function(...a){const ok=await _cm.apply(this,a);if(A.stream&&!V7.checked&&!V7.reminded){const r=st()&&st().soundCheck;if(!r||new Date(r.at).toDateString()!==new Date().toDateString()){V7.reminded=true;toast('New session? Run a sound check first: ⚙ Setup, at the top. It takes 20 seconds.',7000)}}return ok};
+  const _cm=connectMic;connectMic=async function(...a){const ok=await _cm.apply(this,a);if(A.stream&&!V7.checked&&!V7.reminded){const r=st()&&st().soundCheck;if(!r||new Date(r.at).toDateString()!==new Date().toDateString()){V7.reminded=true;toast('New session? Run a sound check first: press Sound check, bottom left. It takes 20 seconds.',7000)}}return ok};
   renderXi(false);renderConvLog();renderListen();updateBanner();
   fillOutputs();$('#outSel').onchange=async e=>{prefs.outDev=e.target.value;savePrefs();await applyOut();toast(e.target.value?'Playing through '+e.target.selectedOptions[0].textContent+'.':'Playing through the Windows default.',3000)};
   try{navigator.mediaDevices.addEventListener('devicechange',fillOutputs)}catch(e){}
