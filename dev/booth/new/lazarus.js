@@ -1,6 +1,6 @@
 /* ====================================================================
    Lazarus: the switcher between the apps, opening a short sent over
-   from Board Room Magic, and the read file the board times itself to.
+   from Eye Magic, and the read file the board times itself to.
    ==================================================================== */
 const LZ={sig:{},busy:false};
 // one booth at a time: a second tab would save its older copy over the first one's work

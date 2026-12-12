@@ -753,7 +753,7 @@ SFX: Pigeons coo.
 
 **at** in each cue is written by the booth so you can read the timing; it's ignored when line is set.
 
-**scene-NN.read.wav** sits beside each plan: the scene's dialogue as it stands (mono, 24 kHz), written by the booth when the lines change. Board Room Magic times its shots to it; you can listen to it too.
+**scene-NN.read.wav** sits beside each plan: the scene's dialogue as it stands (mono, 24 kHz), written by the booth when the lines change. Eye Magic times its shots to it; you can listen to it too.
 
 **handoff** (read only): when this mix last went to the Editor and where. If you change the mix after that, add a note saying so; the author hands it off again.
 

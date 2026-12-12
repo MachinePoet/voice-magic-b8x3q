@@ -58,7 +58,7 @@ async function aiRow(model,file,secs,used){
   if(!F.titlesOk)return;try{const dir=await dirAt(F.titles,boardDirPath(SH.def),true);BD.dir=BD.dir||dir;let old='';try{old=await(await(await dir.getFileHandle('ai-log-rows.csv')).getFile()).text()}catch(e){}
     const d=new Date(),ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()),cell=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const head=old?'':['Date','Tool','What went in','What came out','Saved where','Used in','Notes'].map(cell).join(',')+'\r\n';
-    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Board Room Magic.'].map(cell).join(',')+'\r\n';
+    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Eye Magic.'].map(cell).join(',')+'\r\n';
     const fh=await dir.getFileHandle('ai-log-rows.csv',{create:true}),w=await fh.createWritable();await w.write(old+head+row);await w.close()}catch(e){}
 }
 

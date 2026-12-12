@@ -4,7 +4,7 @@ const QC={last:null,t:null};
 function qcSoon(){clearTimeout(QC.t);QC.t=setTimeout(()=>{runQC();renderQC()},700)}
 function runQC(){
   const d=CUT.doc,items=[],T=T_(),add=(level,at,text,sel)=>items.push({level,at:at==null?null:r3(at),text,sel:sel||null});if(!d){QC.last=null;return null}
-  if(!T.length)add('fix',null,'There are no shots. Bring the board in from Board Room Magic.');
+  if(!T.length)add('fix',null,'There are no shots. Bring the board in from the Board pages.');
   for(const x of T){const s=x.s,nm='Shot '+x.n;
     if(!s.painting)add('fix',x.at,nm+' has no painting.',{k:'shot',id:s.id});
     else if(ART.items.length&&!ART.byPath.has(s.painting))add('fix',x.at,nm+': can\'t find '+s.painting.split('/').pop()+' in the short\'s folder.',{k:'shot',id:s.id});

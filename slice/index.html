@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Slice Magic</title>
+<title>Eye Magic</title>
 <meta name="theme-color" content="#16171a">
 <script>if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -116,7 +116,7 @@ main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width
 html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
 html.embed .app{grid-template-columns:minmax(0,1fr)!important}
 
-/* ---------- Slice Magic ----------
+/* ---------- Eye Magic ----------
    SLICE work: cutting the film on the read, lettering it, bringing it alive, rendering it
    IDEA an editor's bench: the picture big on the left, the tools for what's selected on the right, the timeline the whole width below
    COLOUR the booth's paper/graphite; teal for Slice, gold for the playhead, blue for the selection */
@@ -278,9 +278,9 @@ body.rendering .pv canvas{opacity:.4}
 </head>
 <body data-page="cut">
 <div class="app">
-<aside class="side" id="side" aria-label="Slice Magic">
+<aside class="side" id="side" aria-label="Eye Magic">
   <div class="brand" id="brand">
-    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark slice" aria-hidden="true"></span><div class="bn">Slice Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark slice" aria-hidden="true"></span><div class="bn">Eye Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
     <div class="lz-menu" id="lzMenu" hidden role="menu">
       <div class="lz-lab">Lazarus</div>
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
@@ -324,7 +324,7 @@ body.rendering .pv canvas{opacity:.4}
 <section class="page" data-page="cut">
   <div id="cutEmpty" class="panel" hidden>
     <h2>No board for this short yet</h2>
-    <p class="lede">A cut starts from the board: Board Room Magic frames each shot on its painting and times it to the read. Board it there, or start a rough cut here with one shot per line on the newest painting.</p>
+    <p class="lede">A cut starts from the board: the Board pages frame each shot on its painting and times it to the read. Board it there, or start a rough cut here with one shot per line on the newest painting.</p>
     <div class="row"><button id="bFromPaint">Start from the paintings</button></div>
   </div>
   <div id="cutMain">
@@ -352,7 +352,7 @@ body.rendering .pv canvas{opacity:.4}
 <section class="page" data-page="settings">
   <div class="panel">
     <h2>Folders</h2>
-    <p class="lede">Slice Magic shares these with Voice Magic and Board Room Magic. It reads the board, the art and the mix, and writes only into each short's <b>cut</b> folder.</p>
+    <p class="lede">Eye Magic shares these with Voice Magic. It reads the board, the art and the mix, and writes only into each short's <b>cut</b> folder.</p>
     <div id="fsRows"></div>
   </div>
   <div class="panel">
@@ -372,7 +372,7 @@ body.rendering .pv canvas{opacity:.4}
 
 <div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
 <div class="modal" id="tmodal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="tT"></h3><p class="hint" id="tB" style="margin:0 0 12px"></p><textarea id="tIn" rows="3" style="width:100%"></textarea><div class="row"><button id="tNo">Cancel</button><button id="tOk" class="primary">OK</button></div></div></div>
-<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Slice Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
+<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Eye Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <script>
 'use strict';
@@ -728,7 +728,7 @@ const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
 
 Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
-This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
+This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Eye Magic writes it; the Editor builds the cut from it.
 
 ## The file
 
@@ -760,7 +760,7 @@ A layer at depth d sees the camera's move multiplied by p = 1 + 0.08 × d, measu
 
 ## Changing a board
 
-Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Board Room Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
+Don't edit the board file while Eye Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Eye Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
 
 ## Camera in other notation
 
@@ -777,7 +777,7 @@ const parts=path=>{const i=path.lastIndexOf('/'),dir=i<0?'':path.slice(0,i+1),fi
 function partsOf(paint){ // its plate and layers, by the naming rule: <stem>_plate.png, <stem>_layer-<name>.png
   const {dir,stem}=parts(paint),pl=[],ly=[];
   for(const it of ART.items){if(it.path===paint)continue;const p=parts(it.path);if(p.dir!==dir)continue;const f=p.stem.toLowerCase(),s=stem.toLowerCase();
-    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Slice Magic, not the board
+    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Eye Magic, not the board
   return{plate:pl[0]||null,layers:ly};
 }
 const lname=path=>{const s=parts(path).stem,m=s.match(/_layer[-_](.+)$/i);return m?m[1].replace(/[-_]+/g,' '):s};
@@ -855,7 +855,7 @@ function drawSide(){
 
 function frameAt(x,t){return keyedFrame(x,t)}
 
-/* ---------- Slice Magic: the cut ----------
+/* ---------- Eye Magic: the cut ----------
    The cut is the board grown up: the same shots on the same words of the read, plus what makes it a film:
    effects, lettering, captions, life on the characters, the sound mix, the finish. One JSON file per version,
    in 20 Titles\<short>\cut\. Agents write proposals beside it; the author keeps them or throws them out. */
@@ -988,7 +988,7 @@ const CUT_GUIDE=`# The finish (Eye Magic): guide for Claude, GPT and anyone writ
 
 Eye Magic is one app with two halves: the Board pages and the Finish pages. The Finish pages write this cut. When the board changes, the Finish brings it in by itself: the board owns each shot's painting, frames, ease, timing, plate and layers; the cut keeps everything it adds (camera keys, transitions, life, poses, pins, effects, lettering, captions, sound).
 
-This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Slice Magic writes it and renders the film from it.
+This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Eye Magic writes it and renders the film from it.
 
 ## The file
 
@@ -1010,7 +1010,7 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **reveal**: cut, fade, type (letters appear), read (each word appears as it's said; write the words as they're spoken) or pop (the same, each word landing big and settling: kinetic type).
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
-- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
+- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Eye Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
 - **lyrics**: for a music video with no read, \`<short>_lyrics.json\` in the short's folder (Suno's lyric alignment, or {lines:[{words:[{word, at, end}]}]}) gives the timeline its words: cues, captions and snapping then run on the song.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB, target loudness (-14 phone apps and YouTube, -16, -23 EBU, -24 ATSC, -27 Netflix).
 - **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
@@ -1020,7 +1020,7 @@ Add **why** (one line) to any shot, effect or text you add or change: the author
 
 ## Writing a proposal
 
-Don't edit the cut file. Write \`<short>_cut.from-<you>-vN.json\` beside it: the whole cut, every shot and effect, not only what you changed. Add "updatedBy" and a one-line "note". Slice Magic shows the author what changed, one line per change, and he keeps it or throws it out. If something in your file is wrong, Slice Magic writes \`<your file>.errors.json\` beside it: each problem with its path, a code and what was expected. Fix those and write the next version.
+Don't edit the cut file. Write \`<short>_cut.from-<you>-vN.json\` beside it: the whole cut, every shot and effect, not only what you changed. Add "updatedBy" and a one-line "note". Eye Magic shows the author what changed, one line per change, and he keeps it or throws it out. If something in your file is wrong, Eye Magic writes \`<your file>.errors.json\` beside it: each problem with its path, a code and what was expected. Fix those and write the next version.
 
 ## The house rules the checks enforce
 
@@ -1385,7 +1385,7 @@ const QC={last:null,t:null};
 function qcSoon(){clearTimeout(QC.t);QC.t=setTimeout(()=>{runQC();renderQC()},700)}
 function runQC(){
   const d=CUT.doc,items=[],T=T_(),add=(level,at,text,sel)=>items.push({level,at:at==null?null:r3(at),text,sel:sel||null});if(!d){QC.last=null;return null}
-  if(!T.length)add('fix',null,'There are no shots. Bring the board in from Board Room Magic.');
+  if(!T.length)add('fix',null,'There are no shots. Bring the board in from the Board pages.');
   for(const x of T){const s=x.s,nm='Shot '+x.n;
     if(!s.painting)add('fix',x.at,nm+' has no painting.',{k:'shot',id:s.id});
     else if(ART.items.length&&!ART.byPath.has(s.painting))add('fix',x.at,nm+': can\'t find '+s.painting.split('/').pop()+' in the short\'s folder.',{k:'shot',id:s.id});
@@ -1532,7 +1532,7 @@ async function handOffLong(progress){if(REND.on)return;const d=CUT.doc;if(!d||!T
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.otio',JSON.stringify(otioDoc(plan),null,2));
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.fcpxml',fcpxmlDoc(plan,absDir));
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.edl',edlDoc(plan));
-    await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Slice Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
+    await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Eye Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
     cutChange(()=>{(d.renders||(d.renders=[])).push({file:name+'/',kind:'handoff',at:new Date().toISOString(),seconds:r3(cutEnd()),frames:plan.reduce((a,p)=>a+p.dur+2*HANDLE,0),bytes:0,shots:plan.length})},true);
     progress('Handed off: '+plan.length+' shots, a .fcpxml, an .otio and an .edl in the cut folder\'s '+name+'. Resolve: File > Import > Timeline.');
   }catch(e){progress(e.message==='stopped'?'Stopped.':'The hand-off didn\'t finish: '+(e.message||e),true)}
@@ -1861,7 +1861,7 @@ function renderCut(soft){if(!CUT.doc){$('#cutEmpty').hidden=false;$('#cutMain').
 function topUi(){const v=$('#verChip'),d=CUT.doc;if(!d){v.hidden=true;return}v.hidden=false;v.className='chip'+(d.status==='approved'?' ok':'');v.textContent='v'+CUT.ver+' · '+({draft:'Draft','for-author':'For the author',approved:'Approved'})[d.status];
   const s=$('#sndChip');s.hidden=false;s.className='chip'+(!SND.buf?' warn':SND.scratch?' est':' ok');s.textContent=!SND.buf?'No sound':SND.scratch?'Scratch: the read':'Mix from Voice Magic'}
 
-/* ---------- Slice Magic: opening a short, the pages, the keys, the review page ---------- */
+/* ---------- Eye Magic: opening a short, the pages, the keys, the review page ---------- */
 function go(p){if(!p)return;document.body.dataset.page=p;$$('#nav [data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=({cut:'Cut',review:'Review',settings:'Settings'})[p]||p;LS.set('slicePage',p);
   if(p==='review')renderReview();if(p==='cut'&&CUT.doc){requestAnimationFrame(()=>{renderTl();pvDraw()})}document.body.classList.remove('nav-open')}
 function askText(title,body,val){return new Promise(res=>{$('#tT').textContent=title;$('#tB').textContent=body||'';const i=$('#tIn');i.value=val||'';$('#tmodal').hidden=false;i.focus();
@@ -1882,7 +1882,7 @@ async function openShort(id,si){
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
-async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}
+async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Eye Magic when you can.',6000)}
 /* the board moved on since the cut was made from it: bring its shots in, keep everything the cut added */
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
   const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;if(newer&&EMBED){el.hidden=true;syncBoard();return}

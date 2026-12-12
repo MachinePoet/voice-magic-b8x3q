@@ -130,7 +130,7 @@ const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
 
 Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
-This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
+This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Eye Magic writes it; the Editor builds the cut from it.
 
 ## The file
 
@@ -162,7 +162,7 @@ A layer at depth d sees the camera's move multiplied by p = 1 + 0.08 × d, measu
 
 ## Changing a board
 
-Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Board Room Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
+Don't edit the board file while Eye Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Eye Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
 
 ## Camera in other notation
 

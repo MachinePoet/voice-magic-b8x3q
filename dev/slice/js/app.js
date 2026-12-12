@@ -1,4 +1,4 @@
-/* ---------- Slice Magic: opening a short, the pages, the keys, the review page ---------- */
+/* ---------- Eye Magic: opening a short, the pages, the keys, the review page ---------- */
 function go(p){if(!p)return;document.body.dataset.page=p;$$('#nav [data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=({cut:'Cut',review:'Review',settings:'Settings'})[p]||p;LS.set('slicePage',p);
   if(p==='review')renderReview();if(p==='cut'&&CUT.doc){requestAnimationFrame(()=>{renderTl();pvDraw()})}document.body.classList.remove('nav-open')}
 function askText(title,body,val){return new Promise(res=>{$('#tT').textContent=title;$('#tB').textContent=body||'';const i=$('#tIn');i.value=val||'';$('#tmodal').hidden=false;i.focus();
@@ -19,7 +19,7 @@ async function openShort(id,si){
   BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();boardNewer()}
 function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
 async function scanVids(){const td=await titleDir(SH.def);if(!td)return;const walk=async(dir,pre,depth)=>{for await(const [n,h] of dir.entries()){if(n.startsWith('.'))continue;if(h.kind==='directory'){if(depth<4&&!['cut','board','sound'].includes(n))await walk(h,pre+n+'/',depth+1)}else if(isVid(n)){const f=await h.getFile(),it={path:pre+n,name:n,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h,kind:'video'};VIDLIST.push(it);ART.byPath.set(it.path,it)}}};try{await walk(td,'',0)}catch(e){}}
-async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Board Room Magic when you can.',6000)}
+async function startFromPaintings(){const def=SH.def;if(!def)return;BD.doc=newDoc(def);await seedShots();CUT.doc=normCut(newCut(def,BD.doc));CUT.rev++;await saveCut();BD.doc=CUT.doc;await loadSound();CUT.rev++;runQC();tlFit();renderCut();toast('Started a cut with one shot per line. Board it properly in Eye Magic when you can.',6000)}
 /* the board moved on since the cut was made from it: bring its shots in, keep everything the cut added */
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
   const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;if(newer&&EMBED){el.hidden=true;syncBoard();return}

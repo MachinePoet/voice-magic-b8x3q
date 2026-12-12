@@ -1,4 +1,4 @@
-/* ---------- Slice Magic: the cut ----------
+/* ---------- Eye Magic: the cut ----------
    The cut is the board grown up: the same shots on the same words of the read, plus what makes it a film:
    effects, lettering, captions, life on the characters, the sound mix, the finish. One JSON file per version,
    in 20 Titles\<short>\cut\. Agents write proposals beside it; the author keeps them or throws them out. */
@@ -131,7 +131,7 @@ const CUT_GUIDE=`# The finish (Eye Magic): guide for Claude, GPT and anyone writ
 
 Eye Magic is one app with two halves: the Board pages and the Finish pages. The Finish pages write this cut. When the board changes, the Finish brings it in by itself: the board owns each shot's painting, frames, ease, timing, plate and layers; the cut keeps everything it adds (camera keys, transitions, life, poses, pins, effects, lettering, captions, sound).
 
-This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Slice Magic writes it and renders the film from it.
+This folder holds the cut of one short: the board's shots plus effects, lettering, captions, life on the characters, the sound mix and the finish. Eye Magic writes it and renders the film from it.
 
 ## The file
 
@@ -153,7 +153,7 @@ Everything that happens at a moment of the read is anchored to a word: **cue** i
   - **reveal**: cut, fade, type (letters appear), read (each word appears as it's said; write the words as they're spoken) or pop (the same, each word landing big and settling: kinetic type).
   - **cue** and **until** (or **dur**) say when it shows.
 - **captions**: the read, captioned word by word: on, style (${CAP_STYLES.map(s=>s[0]).join(', ')}), y (0 top to 1 bottom; keep 0.62 to 0.74 for the phone apps' buttons), words (most words at once), size, upper, skip (line numbers not to caption, for lines already lettered on the painting).
-- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Slice Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
+- **beats**: the music's beat, for cutting a music video: {bpm, beats (seconds on the cut), down (which of the first four beats is the bar's first), sections [{label, start, end}]}. Eye Magic reads \`<short>_beats.json\` from the short's folder (Suno's analysis, written by the Hub) or finds the beat in the sound. Shots and effects snap to beats as well as words.
 - **lyrics**: for a music video with no read, \`<short>_lyrics.json\` in the short's folder (Suno's lyric alignment, or {lines:[{words:[{word, at, end}]}]}) gives the timeline its words: cues, captions and snapping then run on the song.
 - **sound**: the mix from Voice Magic: file (inside the short's folder), startsAt (seconds on the cut where the file's first sample plays), gain in dB, target loudness (-14 phone apps and YouTube, -16, -23 EBU, -24 ATSC, -27 Netflix).
 - **finish**: exposure, contrast, saturation, warmth (each -1 to 1, 0 untouched), grain and vignette (0 to 1), mblur (motion blur on fast moves in the render; on unless false).
@@ -163,7 +163,7 @@ Add **why** (one line) to any shot, effect or text you add or change: the author
 
 ## Writing a proposal
 
-Don't edit the cut file. Write \`<short>_cut.from-<you>-vN.json\` beside it: the whole cut, every shot and effect, not only what you changed. Add "updatedBy" and a one-line "note". Slice Magic shows the author what changed, one line per change, and he keeps it or throws it out. If something in your file is wrong, Slice Magic writes \`<your file>.errors.json\` beside it: each problem with its path, a code and what was expected. Fix those and write the next version.
+Don't edit the cut file. Write \`<short>_cut.from-<you>-vN.json\` beside it: the whole cut, every shot and effect, not only what you changed. Add "updatedBy" and a one-line "note". Eye Magic shows the author what changed, one line per change, and he keeps it or throws it out. If something in your file is wrong, Eye Magic writes \`<your file>.errors.json\` beside it: each problem with its path, a code and what was expected. Fix those and write the next version.
 
 ## The house rules the checks enforce
 

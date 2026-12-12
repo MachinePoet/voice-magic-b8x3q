@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Board Room Magic</title>
+<title>Eye Magic</title>
 <meta name="theme-color" content="#16171a">
 <script>if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -116,7 +116,7 @@ main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width
 html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
 html.embed .app{grid-template-columns:minmax(0,1fr)!important}
 
-/* ---------- Board Room Magic ---------- */
+/* ---------- Eye Magic ---------- */
 /* BOARD work: framing the camera on still paintings, timed to the read
    IDEA a director's light table: the painting big in the middle, the camera's view beside it, the read underneath
    COLOUR the booth's paper/graphite; green start frame, red end frame, gold for the playhead */
@@ -324,9 +324,9 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 </head>
 <body data-page="board">
 <div class="app">
-<aside class="side" id="side" aria-label="Board Room Magic">
+<aside class="side" id="side" aria-label="Eye Magic">
   <div class="brand" id="brand">
-    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark board" aria-hidden="true"></span><div class="bn">Board Room Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
+    <button class="lz-sw" id="lzSw" aria-haspopup="true" aria-expanded="false" title="Switch between the Lazarus apps"><span class="mark board" aria-hidden="true"></span><div class="bn">Eye Magic<span>Lazarus</span></div><span class="caret">▾</span></button>
     <div class="lz-menu" id="lzMenu" hidden role="menu">
       <div class="lz-lab">Lazarus</div>
       <a href="#" data-app="voice" role="menuitem">Voice Magic<span>Record, translate and mix the read</span></a>
@@ -412,7 +412,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 <section class="page" data-page="settings">
   <div class="panel">
     <h2>Folders</h2>
-    <p class="lede">Board Room Magic shares these with Voice Magic, so a folder chosen in one app works in both. It never moves, renames or deletes anything in them.</p>
+    <p class="lede">Eye Magic shares these with Voice Magic, so a folder chosen in one app works in both. It never moves, renames or deletes anything in them.</p>
     <div id="fsRows"></div>
   </div>
   <div class="panel">
@@ -431,7 +431,7 @@ body[data-page=board] main{padding:20px clamp(16px,2vw,32px) 40px}
 </div>
 
 <div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
-<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Board Room Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
+<div class="modal" id="keys" hidden><div class="box keysbox" role="dialog" aria-modal="true" aria-label="Shortcuts"><div class="row" style="margin-bottom:4px"><h3 class="grow" style="margin:0">Eye Magic: every key</h3><button id="keysX">Close</button></div><div class="ks-cols" id="ksCols"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <script>
 'use strict';
@@ -787,7 +787,7 @@ const BOARD_GUIDE=`# The board (Eye Magic): guide for Claude, GPT and the Editor
 
 Eye Magic is one app with two halves: the Board pages (Art, Board, Shots, Board review), written by Board Room Magic's code, and the Finish pages (Finish, Film), written by Slice Magic's code. This file is the Board's.
 
-This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Board Room Magic writes it; the Editor builds the cut from it.
+This folder holds the board for one short: every shot, where the camera starts and ends on its painting, and the word of the read it starts on. Eye Magic writes it; the Editor builds the cut from it.
 
 ## The file
 
@@ -819,7 +819,7 @@ A layer at depth d sees the camera's move multiplied by p = 1 + 0.08 × d, measu
 
 ## Changing a board
 
-Don't edit the board file while Board Room Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Board Room Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
+Don't edit the board file while Eye Magic has it open. Write a proposal beside it, \`<short>_board.from-<you>-vN.json\`, in the same format. Eye Magic sees it within a few seconds and offers it to the author, who keeps it or throws it out. A proposal holds the whole board for its scene: every shot, not only the ones you changed. Add \`"updatedBy": "GPT"\` and a one-line \`"note"\` saying what you changed.
 
 ## Camera in other notation
 
@@ -836,7 +836,7 @@ const parts=path=>{const i=path.lastIndexOf('/'),dir=i<0?'':path.slice(0,i+1),fi
 function partsOf(paint){ // its plate and layers, by the naming rule: <stem>_plate.png, <stem>_layer-<name>.png
   const {dir,stem}=parts(paint),pl=[],ly=[];
   for(const it of ART.items){if(it.path===paint)continue;const p=parts(it.path);if(p.dir!==dir)continue;const f=p.stem.toLowerCase(),s=stem.toLowerCase();
-    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Slice Magic, not the board
+    if(f===s+'_plate'||f.startsWith(s+'_plate_')||f.startsWith(s+'_plate-'))pl.push(it);else if((f.startsWith(s+'_layer-')||f.startsWith(s+'_layer_'))&&!/[-_](blink|mouth([-_][a-hx])?|mouth-open)$/i.test(f))ly.push(it)} // a layer's blink and mouths belong to Eye Magic, not the board
   return{plate:pl[0]||null,layers:ly};
 }
 const lname=path=>{const s=parts(path).stem,m=s.match(/_layer[-_](.+)$/i);return m?m[1].replace(/[-_]+/g,' '):s};
@@ -1050,10 +1050,10 @@ async function handOff(){
   if(!await has(base+'_frames.pdf'))await framesPdf();
   if(!await has(base+'_animatic.mp4'))await saveAnimatic();
   const T=timed(),ap=BD.doc.approved||{},open=(BD.doc.notes||[]).filter(n=>!n.done),L=[];
-  L.push('# '+SH.def.title+': board v'+v+' for the Editor','',new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', from Board Room Magic.','');
+  L.push('# '+SH.def.title+': board v'+v+' for the Editor','',new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', from Eye Magic.','');
   L.push('The author approved this board'+(ap.at?' on '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'')+(ap.note?': “'+ap.note+'”':'')+'. Build the cut from it.','');
   L.push('## Files','','- **'+base+'.board.json**: the board as data. Every shot\'s painting, plate and layers, its start and end frame in the painting\'s pixels, ease, depth and the word it starts on. BOARD-GUIDE.md explains every field and the camera maths.','- **'+base+'_animatic.mp4**: the approved camera, 1080 × 1920 at 24 fps, with the read. Match it.','- **'+base+'_frames.pdf**: one row per shot, start and end frames.','');
-  L.push('## Timing','',TM.picture?'Picture leads: every shot starts at its time on the picture (cue.t), and each line has its place (place). A new read never moves a shot; a line whose read misses its place is listed under lines with misses.':TM.src==='booth'?'Timed to the Voice Magic read: '+readPath(SH.si)+' in Recordings\\raw. When the read changes, open the board in Board Room Magic and every shot follows its word; re-export, or compute the times from each shot\'s cue against the new word timing.':TM.src==='file'?'Timed to '+TM.readName+' in the short\'s folder.':'Timed by estimate from the script: there was no read yet. Re-time to the read when it arrives.','',T.length+' shots, '+fmtLen(TM.end)+'.','');
+  L.push('## Timing','',TM.picture?'Picture leads: every shot starts at its time on the picture (cue.t), and each line has its place (place). A new read never moves a shot; a line whose read misses its place is listed under lines with misses.':TM.src==='booth'?'Timed to the Voice Magic read: '+readPath(SH.si)+' in Recordings\\raw. When the read changes, open the board in Eye Magic and every shot follows its word; re-export, or compute the times from each shot\'s cue against the new word timing.':TM.src==='file'?'Timed to '+TM.readName+' in the short\'s folder.':'Timed by estimate from the script: there was no read yet. Re-time to the read when it arrives.','',T.length+' shots, '+fmtLen(TM.end)+'.','');
   L.push('## Shots','');for(const x of T)L.push('- **'+x.n+'** · '+fmt(x.at)+' · '+fmtLen(x.len)+' · '+shotName(x.s)+' · starts on '+cueLabel(x.s.cue)+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):'')+(x.s.note?' · note: '+x.s.note:''));
   L.push('');if(open.length){L.push('## Open notes','');for(const n of open){const x=T.find(y=>y.s.id===n.shot);L.push('- Shot '+(x?x.n:'?')+' at '+fmt(n.at)+': '+(n.text||'spoken note '+(n.audio||'')))}L.push('')}
   L.push('The board is the camera guide. Build the real moves from it and improve on them where the picture asks for it; send anything that changes the board back through the Hub.');
@@ -1265,7 +1265,7 @@ async function thumbFrame(cv,s,f){const g=cv.getContext('2d');g.fillStyle=css('-
 const PAGES={board:'Board',shots:'Shots',art:'Art',review:'Review',settings:'Settings'};
 const curPage=()=>document.body.dataset.page;
 function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body.classList.remove('navopen');
-  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Board Room Magic';
+  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Eye Magic';
   try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
 function renderAll(soft){
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
@@ -1362,7 +1362,7 @@ async function aiRow(model,file,secs,used){
   if(!F.titlesOk)return;try{const dir=await dirAt(F.titles,boardDirPath(SH.def),true);BD.dir=BD.dir||dir;let old='';try{old=await(await(await dir.getFileHandle('ai-log-rows.csv')).getFile()).text()}catch(e){}
     const d=new Date(),ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()),cell=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const head=old?'':['Date','Tool','What went in','What came out','Saved where','Used in','Notes'].map(cell).join(',')+'\r\n';
-    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Board Room Magic.'].map(cell).join(',')+'\r\n';
+    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Eye Magic.'].map(cell).join(',')+'\r\n';
     const fh=await dir.getFileHandle('ai-log-rows.csv',{create:true}),w=await fh.createWritable();await w.write(old+head+row);await w.close()}catch(e){}
 }
 

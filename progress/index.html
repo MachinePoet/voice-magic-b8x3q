@@ -184,7 +184,7 @@ main{max-width:none}
 <main>
   <div class="panel pg-legend"><span class="pg-c done"><i></i></span> done <span class="pg-c work"><i></i></span> under way <span class="pg-c none"><i></i></span> not started · Click a title for the detail and to open it in an app. It only reads the folders.</div>
   <div class="pg" id="pgGrid"></div>
-  <div class="panel" id="pgSet" hidden><h2>Folders</h2><p class="lede">The same folders Voice Magic, Board Room and Slice use.</p><div id="fsRows"></div></div>
+  <div class="panel" id="pgSet" hidden><h2>Folders</h2><p class="lede">The same folders Voice Magic and Eye Magic use.</p><div id="fsRows"></div></div>
 </main>
 </div></div>
 <div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
@@ -446,7 +446,7 @@ async function scanTitle(id,script){
     const bd=await listDir(F.titles,id+'/board');let bv=null,bprop=[];if(bd){for(const f of bd){const m=f.n.match(/_board_v(\d+)\.board\.json$/);if(m&&(!bv||+m[1]>bv.v))bv={v:+m[1],f};if(/_board\.from-[a-z0-9]+-v\d+\.json$/i.test(f.n))bprop.push(f);bump(f.mod)}}
     if(bv){const o=await readJson(bv.f.h)||{},done=o.proposals||{},pend=bprop.filter(f=>!Object.keys(done).some(k=>k.startsWith(f.n+'@'))),open=(o.notes||[]).filter(n=>!n.done).length;
       S('board',o.status==='approved'?'done':'work','v'+bv.v+' · '+({draft:'draft','for-author':'for the author',approved:'approved'})[o.status||'draft']+' · '+(o.shots||[]).length+' shots'+(open?' · '+open+' open note'+(open>1?'s':''):'')+(pend.length?' · '+pend.length+' proposal'+(pend.length>1?'s':'')+' waiting':''),{mod:bv.f.mod,status:o.status,pending:pend.length,open})}
-    else if(bprop.length)S('board','work',bprop.length+' proposal'+(bprop.length>1?'s':'')+', not opened in Board Room yet',{pending:bprop.length});else S('board','none','No board yet');
+    else if(bprop.length)S('board','work',bprop.length+' proposal'+(bprop.length>1?'s':'')+', not opened in Eye Magic yet',{pending:bprop.length});else S('board','none','No board yet');
     // the mix
     const sd=await listDir(F.titles,id+'/sound');const mixes=(sd||[]).filter(f=>f.dir&&/_mix_v\d+$/i.test(f.n));if(mixes.length){mixes.sort((a,b)=>b.n.localeCompare(a.n));S('mix','done',mixes[0].n+(mixes.length>1?' · '+mixes.length+' hand-offs':''))}else S('mix','none','No mix handed off');
     // the cut and the film
@@ -468,7 +468,7 @@ function waitingOn(r){const s=k=>r.st[k]&&r.st[k].state,d=k=>s(k)==='done';
   if(!d('script'))return{who:'Author',what:'Load the Note into Voice Magic'};
   if(!d('order'))return{who:'Hub',what:'Send the order to GPT'};
   if(s('art')==='none')return{who:'GPT',what:'Paint the set'};
-  if(s('board')==='none')return{who:'Hub',what:'Lay GPT\'s shot list into Board Room'};
+  if(s('board')==='none')return{who:'Hub',what:'Lay GPT\'s shot list into Eye Magic'};
   if(r.st.board.pending)return{who:'Author',what:'Look at '+r.st.board.pending+' board proposal'+(r.st.board.pending>1?'s':'')};
   if(!d('board'))return{who:'Author',what:r.st.board.status==='for-author'?'Approve the board':'Work the board'+(r.st.board.open?' ('+r.st.board.open+' open notes)':'')};
   if(s('art')!=='done')return{who:'GPT',what:'Plates and layers for the approved paintings'};

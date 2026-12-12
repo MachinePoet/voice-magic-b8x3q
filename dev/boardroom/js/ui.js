@@ -201,7 +201,7 @@ async function thumbFrame(cv,s,f){const g=cv.getContext('2d');g.fillStyle=css('-
 const PAGES={board:'Board',shots:'Shots',art:'Art',review:'Review',settings:'Settings'};
 const curPage=()=>document.body.dataset.page;
 function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body.classList.remove('navopen');
-  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Board Room Magic';
+  $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Eye Magic';
   try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
 function renderAll(soft){
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
