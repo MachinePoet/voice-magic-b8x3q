@@ -373,7 +373,7 @@ async function stopRec(){
     let pj_=0;for(const c of parts){c.at=(c.at||Date.now())+(pj_++);const from0=c.in,d=sliceTake(data,sr,c.in,c.out),nid=uid();addTake(nid,d,sr);c.local=!!(await saveTake(nid,d,sr));c.takeId=nid;c._o=from0;c.out=d.length/sr;c.in=Math.min(onsetOf(d,sr),Math.max(0,c.out-0.3))}
     T.delete(id);
   }else{
-    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
+    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:(picRec||rm==='line'||rm==='dub')&&marks.length<2?Math.max(Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3))+0.3,voiceEndOf(data,sr)):dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
     if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec&&picS0!=null&&prefs.tpSnap!==false)clip.start=r3(picS0);if(picRec)clip.toPic=true;
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
@@ -1191,6 +1191,7 @@ async function convertFlow(scope){
   if(!xiKey())return toast('Paste your ElevenLabs key first, in Cast & voices.',6000);
   {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
   const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
+  if(XI.credErr&&/api key|unauthori|invalid|401/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
   const rows=plan.map(p=>{let note='';
     if(p.live)note='Lucky Guff live: used as recorded';else if(p.skip)note='set to use as recorded';else if(p.noVoice)note='<b class="lbad">no voice picked</b>';else if(!p.clips.length)note=p.done?'all converted':'nothing new';
     if(p.clipped)note='<b class="lbad">'+p.clipped+' clipped take'+(p.clipped>1?'s':'')+'</b> '+note;if(p.done&&p.clips.length)note+=(note?' · ':'')+p.done+' already converted';
@@ -1306,7 +1307,11 @@ function hash8(x){let h=0x811c9dc5;for(let i=0;i<x.length;i++){h^=x.charCodeAt(i
 function lineIdOf(si,i){const p=scenes()[si],l=p&&p.lines[i];if(!l)return null;return's'+(si+1)+'-'+hash8((l.speakers||[]).join('&')+'|'+l.text)}
 function stampLine(c,si){if(c.cue==null||c.lineId)return c;const p=scenes()[si],l=p&&p.lines[c.cue];if(l){c.lineId=lineIdOf(si,c.cue);c.lineText=l.text}return c}
 function sliceTake(d,sr,from,to){const a=Math.max(0,Math.floor(from*sr)),b=Math.min(d.length,Math.ceil(to*sr));return d.slice(a,b)}
-function onsetOf(d,sr){const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),k=fr.findIndex(x=>x>thr);return k<0?0:Math.max(0,k*0.01-0.25)}
+function voiceFrames(d,sr){const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),on=fr.map(x=>x>thr);
+  /* v26: a voice is sound that lasts; a click or a beep (under ~150 ms) isn't */
+  const sus=i=>{let n=0;for(let j=i;j<Math.min(on.length,i+20);j++)if(on[j])n++;return n>=15};return{on,sus}}
+function onsetOf(d,sr){const {on,sus}=voiceFrames(d,sr);let k=-1;for(let i=0;i<on.length;i++)if(on[i]&&sus(i)){k=i;break}if(k<0)k=on.findIndex(x=>x);return k<0?0:Math.max(0,k*0.01-0.25)}
+function voiceEndOf(d,sr){const {on,sus}=voiceFrames(d,sr),dur=d.length/sr;let k=-1;for(let i=on.length-1;i>=0;i--)if(on[i]&&sus(Math.max(0,i-19))){k=i;break}return k<0?dur:Math.min(dur,(k+1)*0.01+0.3)}
 function takesCsv(){
   const s=st();if(!s)return'';const P=scenes(),rows=[['scene','scene_title','line','character','take','keeper','flagged','file','length_s','recorded','line_id','line_text','pickup_at_s','converted']];
   s.scenes.forEach((scn,si)=>{const p=P[si];if(!p)return;

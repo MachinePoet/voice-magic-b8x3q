@@ -1336,7 +1336,7 @@ async function stopRec(){
     let pj_=0;for(const c of parts){c.at=(c.at||Date.now())+(pj_++);const from0=c.in,d=sliceTake(data,sr,c.in,c.out),nid=uid();addTake(nid,d,sr);c.local=!!(await saveTake(nid,d,sr));c.takeId=nid;c._o=from0;c.out=d.length/sr;c.in=Math.min(onsetOf(d,sr),Math.max(0,c.out-0.3))}
     T.delete(id);
   }else{
-    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
+    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:(picRec||rm==='line'||rm==='dub')&&marks.length<2?Math.max(Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3))+0.3,voiceEndOf(data,sr)):dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
     if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec&&picS0!=null&&prefs.tpSnap!==false)clip.start=r3(picS0);if(picRec)clip.toPic=true;
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
@@ -2154,6 +2154,7 @@ async function convertFlow(scope){
   if(!xiKey())return toast('Paste your ElevenLabs key first, in Cast & voices.',6000);
   {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
   const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
+  if(XI.credErr&&/api key|unauthori|invalid|401/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
   const rows=plan.map(p=>{let note='';
     if(p.live)note='Lucky Guff live: used as recorded';else if(p.skip)note='set to use as recorded';else if(p.noVoice)note='<b class="lbad">no voice picked</b>';else if(!p.clips.length)note=p.done?'all converted':'nothing new';
     if(p.clipped)note='<b class="lbad">'+p.clipped+' clipped take'+(p.clipped>1?'s':'')+'</b> '+note;if(p.done&&p.clips.length)note+=(note?' · ':'')+p.done+' already converted';
@@ -2269,7 +2270,11 @@ function hash8(x){let h=0x811c9dc5;for(let i=0;i<x.length;i++){h^=x.charCodeAt(i
 function lineIdOf(si,i){const p=scenes()[si],l=p&&p.lines[i];if(!l)return null;return's'+(si+1)+'-'+hash8((l.speakers||[]).join('&')+'|'+l.text)}
 function stampLine(c,si){if(c.cue==null||c.lineId)return c;const p=scenes()[si],l=p&&p.lines[c.cue];if(l){c.lineId=lineIdOf(si,c.cue);c.lineText=l.text}return c}
 function sliceTake(d,sr,from,to){const a=Math.max(0,Math.floor(from*sr)),b=Math.min(d.length,Math.ceil(to*sr));return d.slice(a,b)}
-function onsetOf(d,sr){const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),k=fr.findIndex(x=>x>thr);return k<0?0:Math.max(0,k*0.01-0.25)}
+function voiceFrames(d,sr){const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),on=fr.map(x=>x>thr);
+  /* v26: a voice is sound that lasts; a click or a beep (under ~150 ms) isn't */
+  const sus=i=>{let n=0;for(let j=i;j<Math.min(on.length,i+20);j++)if(on[j])n++;return n>=15};return{on,sus}}
+function onsetOf(d,sr){const {on,sus}=voiceFrames(d,sr);let k=-1;for(let i=0;i<on.length;i++)if(on[i]&&sus(i)){k=i;break}if(k<0)k=on.findIndex(x=>x);return k<0?0:Math.max(0,k*0.01-0.25)}
+function voiceEndOf(d,sr){const {on,sus}=voiceFrames(d,sr),dur=d.length/sr;let k=-1;for(let i=on.length-1;i>=0;i--)if(on[i]&&sus(Math.max(0,i-19))){k=i;break}return k<0?dur:Math.min(dur,(k+1)*0.01+0.3)}
 function takesCsv(){
   const s=st();if(!s)return'';const P=scenes(),rows=[['scene','scene_title','line','character','take','keeper','flagged','file','length_s','recorded','line_id','line_text','pickup_at_s','converted']];
   s.scenes.forEach((scn,si)=>{const p=P[si];if(!p)return;
@@ -3551,7 +3556,10 @@ async function translateScene(){
   if(A.recording)return toast('Stop recording first.');const t=trState();if(!t.keep)return toast('Keep a take of each line first.');
   if(!t.voices.length)return toast('Pick a voice on the Casting or Voices page first.',6000);
   if(t.need.length&&!await ask('Some lines have no keeper',(t.need.length===1?'Line ':'Lines ')+t.need.slice(0,12).join(', ')+(t.need.length>12?'…':'')+' '+(t.need.length===1?'has':'have')+' no keeper yet. Translate the '+t.keep+' that do? You can translate the rest later.','Translate these'))return;
-  const before=t.conv;await convertFlow('scene');const after=trState();trRender();
+  if(typeof tpTidy==='function')await tpTidy(true);
+  const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
+  const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=trState();trRender();
+  if(after.conv<=before&&after.conv<after.keep&&XI.credErr){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
   if(after.conv>before){const m=mixOf();m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(FS.state==='ok')await writePlan(S.scene,true);markDirty();
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}
@@ -3694,6 +3702,17 @@ function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res
 function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
   o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
 function tpGuess(cue){const ln=scenes()[S.scene].lines[cue];const w=ln?String(ln.text||'').replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean).length:6;return Math.max(2.5,w*0.42+1.2)}
+/* v26: every keeper on its line's place, trimmed to the voice so button clicks drop out */
+async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('No places for this scene, so there\'s nothing to line up.',5000);return 0}
+  const s=sc(),pic=picOf(),off=pic?pic.offset||0:0,P=scenes()[S.scene];let n=0;
+  const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&(s.tracks.find(x=>x.id===c.trackId)||{}).role==='char')ks.push([c,pl])});
+  if(!ks.length){if(!quiet)toast('No keepers on lines with places yet.',5000);return 0}
+  await loadTakes([...new Set(ks.map(([c])=>c.takeId))]);MX.push&&MX.push();
+  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr;
+    const inn=Math.min(onsetOf(tk.data,tk.sr),Math.max(0,dur-0.3)),out=Math.max(inn+0.3,voiceEndOf(tk.data,tk.sr));
+    const st0=r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
+  if(n){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
+  if(!quiet)toast(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+' and trimmed '+(n>1?'them':'it')+' to the voice.':'Every keeper is already on its place.',6000);return n}
 async function tpGo(rec){
   if(A.recording||A.saving)return;
   const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
@@ -3702,7 +3721,7 @@ async function tpGo(rec){
   const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
   await tpScan(false);await tpLoadPic();
   const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
-  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||4,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-1.0);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||4,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.85);
   if(hasV)await tpSeek(v,playStart-off);
   stopSources();A.playIn=null;
   const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
@@ -3760,13 +3779,14 @@ function tpInit(){
   const box=document.createElement('div');box.id='tpPanel';box.className='tp-panel';box.hidden=true;box.setAttribute('aria-label','Record to picture');
   box.innerHTML='<div class="tp-screen"><video id="tpVideo" playsinline muted preload="auto"></video><div class="tp-none" id="tpNone" hidden></div><div class="tp-streamer" id="tpStreamer"></div><div class="tp-punch" id="tpPunch"></div><span class="tp-tc" id="tpTc"></span></div>'+
     '<div class="tp-side"><div class="tp-line" id="tpLine"></div><div class="tp-bar" id="tpBar" title="The line\'s place on the picture"><i id="tpFill"></i></div><div class="tp-info" id="tpInfo"></div>'+
-    '<div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
+    '<div class="tp-ctl"><button id="tpTidy" title="Moves every keeper in this scene onto its line\'s place and trims it to the voice, so clicks at the start and end drop out">Put every keeper on its place</button></div><div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
     '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop after the place</label><label class="cb"><input type="checkbox" id="tpSnap"> Land each take on its place</label></div>'+
     '<p class="hint tp-how">Headphones on. The picture rolls in, the beeps count three, and the line comes up. Read it when it feels right: you don\'t have to hit the beep. Each take lands on the line\'s place, the earlier take steps aside, and the booth stays on this line, so R again is another take. ↓ moves on.</p></div>';
   stand.prepend(box);
   $('#tpPre').value=String(clamp(+prefs.tpPre||4,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
   $('#tpBeeps').checked=prefs.tpBeeps!==false;$('#tpBeeps').onchange=e=>{prefs.tpBeeps=e.target.checked;savePrefs()};
   $('#tpSnap').checked=prefs.tpSnap!==false;$('#tpSnap').onchange=e=>{prefs.tpSnap=e.target.checked;savePrefs()};$('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
+  $('#tpTidy').onclick=()=>tpTidy(false);
   $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
   $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
   $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});

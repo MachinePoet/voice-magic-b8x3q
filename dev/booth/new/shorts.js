@@ -68,7 +68,10 @@ async function translateScene(){
   if(A.recording)return toast('Stop recording first.');const t=trState();if(!t.keep)return toast('Keep a take of each line first.');
   if(!t.voices.length)return toast('Pick a voice on the Casting or Voices page first.',6000);
   if(t.need.length&&!await ask('Some lines have no keeper',(t.need.length===1?'Line ':'Lines ')+t.need.slice(0,12).join(', ')+(t.need.length>12?'…':'')+' '+(t.need.length===1?'has':'have')+' no keeper yet. Translate the '+t.keep+' that do? You can translate the rest later.','Translate these'))return;
-  const before=t.conv;await convertFlow('scene');const after=trState();trRender();
+  if(typeof tpTidy==='function')await tpTidy(true);
+  const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
+  const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=trState();trRender();
+  if(after.conv<=before&&after.conv<after.keep&&XI.credErr){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
   if(after.conv>before){const m=mixOf();m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(FS.state==='ok')await writePlan(S.scene,true);markDirty();
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}

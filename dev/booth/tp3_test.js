@@ -22,4 +22,12 @@ for(const k of [1,2,3]){await p.evaluate(()=>{});await p.keyboard.press('r');awa
   console.log('take',k,JSON.stringify(run),'video at',vt,'cue after',await p.evaluate(()=>window.__T.S.cue),'mode',await p.evaluate(()=>document.getElementById('modeSel').value),'modal',await p.evaluate(()=>!!document.querySelector('.modal:not([hidden]),dialog[open]')));}
 console.log('clips',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>c.toPic).map(c=>({cue:c.cue,start:c.start,muted:c.muted,name:c.name})))));
 await p.keyboard.press('ArrowDown');await p.waitForTimeout(800);console.log('after down cue',await p.evaluate(()=>window.__T.S.cue),await p.evaluate(()=>document.getElementById('tpInfo').innerText.split('\n')[0]));
+// voice edges ignore a click and a beep
+console.log('edges',JSON.stringify(await p.evaluate(()=>{const sr=48000,d=new Float32Array(sr*3);for(let i=0;i<240;i++)d[Math.round(0.1*sr)+i]=0.8*(i%2?1:-1);/* click */for(let i=0;i<0.12*sr;i++)d[Math.round(0.3*sr)+i]=0.3*Math.sin(i/sr*2*Math.PI*1000);/* beep */
+ for(let i=0;i<1.0*sr;i++)d[Math.round(0.9*sr)+i]=0.25*Math.sin(i/sr*2*Math.PI*180)*(0.6+0.4*Math.sin(i/sr*2*Math.PI*3));/* voice 0.9-1.9 */for(let i=0;i<240;i++)d[Math.round(2.4*sr)+i]=0.8*(i%2?1:-1);/* stop click */
+ return{on:+window.__T.onsetOf(d,sr).toFixed(2),end:+window.__T.voiceEndOf(d,sr).toFixed(2)}})));
+// put every keeper on its place: move the keeper off, then line it up again
+await p.evaluate(()=>{const c=window.__T.sc().clips.find(c=>c.toPic&&!c.muted);c.start=10});
+await p.click('#tpTidy');await p.waitForTimeout(1200);
+console.log('after tidy',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>c.toPic&&!c.muted).map(c=>({start:c.start,in:c.in,out:c.out})))));
 console.log('ERR',errs.join(' | ')||'none');await b.close()})();

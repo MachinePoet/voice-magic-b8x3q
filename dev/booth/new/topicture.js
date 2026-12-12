@@ -34,6 +34,17 @@ function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res
 function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
   o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
 function tpGuess(cue){const ln=scenes()[S.scene].lines[cue];const w=ln?String(ln.text||'').replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean).length:6;return Math.max(2.5,w*0.42+1.2)}
+/* v26: every keeper on its line's place, trimmed to the voice so button clicks drop out */
+async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('No places for this scene, so there\'s nothing to line up.',5000);return 0}
+  const s=sc(),pic=picOf(),off=pic?pic.offset||0:0,P=scenes()[S.scene];let n=0;
+  const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&(s.tracks.find(x=>x.id===c.trackId)||{}).role==='char')ks.push([c,pl])});
+  if(!ks.length){if(!quiet)toast('No keepers on lines with places yet.',5000);return 0}
+  await loadTakes([...new Set(ks.map(([c])=>c.takeId))]);MX.push&&MX.push();
+  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr;
+    const inn=Math.min(onsetOf(tk.data,tk.sr),Math.max(0,dur-0.3)),out=Math.max(inn+0.3,voiceEndOf(tk.data,tk.sr));
+    const st0=r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
+  if(n){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
+  if(!quiet)toast(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+' and trimmed '+(n>1?'them':'it')+' to the voice.':'Every keeper is already on its place.',6000);return n}
 async function tpGo(rec){
   if(A.recording||A.saving)return;
   const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
@@ -42,7 +53,7 @@ async function tpGo(rec){
   const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
   await tpScan(false);await tpLoadPic();
   const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
-  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||4,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-1.0);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||4,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.85);
   if(hasV)await tpSeek(v,playStart-off);
   stopSources();A.playIn=null;
   const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
@@ -100,13 +111,14 @@ function tpInit(){
   const box=document.createElement('div');box.id='tpPanel';box.className='tp-panel';box.hidden=true;box.setAttribute('aria-label','Record to picture');
   box.innerHTML='<div class="tp-screen"><video id="tpVideo" playsinline muted preload="auto"></video><div class="tp-none" id="tpNone" hidden></div><div class="tp-streamer" id="tpStreamer"></div><div class="tp-punch" id="tpPunch"></div><span class="tp-tc" id="tpTc"></span></div>'+
     '<div class="tp-side"><div class="tp-line" id="tpLine"></div><div class="tp-bar" id="tpBar" title="The line\'s place on the picture"><i id="tpFill"></i></div><div class="tp-info" id="tpInfo"></div>'+
-    '<div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
+    '<div class="tp-ctl"><button id="tpTidy" title="Moves every keeper in this scene onto its line\'s place and trims it to the voice, so clicks at the start and end drop out">Put every keeper on its place</button></div><div class="tp-ctl"><button id="tpWatch" title="Play the picture around this line\'s place, with the count-in, without recording">▶ Watch the place</button><button id="tpRec" class="rec">● Record to picture <kbd>R</kbd></button></div>'+
     '<div class="tp-ctl"><label>Count-in <select id="tpPre"><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option></select></label><label class="cb"><input type="checkbox" id="tpBeeps"> Three beeps</label><label class="cb"><input type="checkbox" id="tpAuto"> Stop after the place</label><label class="cb"><input type="checkbox" id="tpSnap"> Land each take on its place</label></div>'+
     '<p class="hint tp-how">Headphones on. The picture rolls in, the beeps count three, and the line comes up. Read it when it feels right: you don\'t have to hit the beep. Each take lands on the line\'s place, the earlier take steps aside, and the booth stays on this line, so R again is another take. ↓ moves on.</p></div>';
   stand.prepend(box);
   $('#tpPre').value=String(clamp(+prefs.tpPre||4,2,4));$('#tpPre').onchange=e=>{prefs.tpPre=+e.target.value;savePrefs()};
   $('#tpBeeps').checked=prefs.tpBeeps!==false;$('#tpBeeps').onchange=e=>{prefs.tpBeeps=e.target.checked;savePrefs()};
   $('#tpSnap').checked=prefs.tpSnap!==false;$('#tpSnap').onchange=e=>{prefs.tpSnap=e.target.checked;savePrefs()};$('#tpAuto').checked=prefs.tpAuto!==false;$('#tpAuto').onchange=e=>{prefs.tpAuto=e.target.checked;savePrefs()};
+  $('#tpTidy').onclick=()=>tpTidy(false);
   $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
   $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
   $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});
