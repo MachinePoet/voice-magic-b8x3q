@@ -293,6 +293,9 @@ function curMode(){return['run','scratch','dub','pic'].includes(prefs.mode)?pref
 const isScr=(s,c)=>{const tr=s.tracks.find(x=>x.id===c.trackId);return!!tr&&tr.role==='scratch'};
 function scriptPos(s,a,skip){let p=0;for(const c of s.clips){if(c===skip||c.muted||c.cue==null||isScr(s,c))continue;const cb=c.cueEnd!=null?c.cueEnd:c.cue;if(cb<a)p=Math.max(p,c.start+c.out-c.in+GAPV())}return p}
 function placeInScript(s,clip){
+  /* v28: on a scene with places on the picture, a take goes to its line's place and nothing else moves */
+  if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+S.scene){const pl=tpPlace(clip.cue);if(pl){const pic=picOf(),off=pic?pic.offset||0:0;clip.start=r3(pl.start+off);return}
+    const prev=s.clips.filter(c=>c!==clip&&!c.muted&&c.cue!=null&&c.cue<clip.cue&&!isScr(s,c)).sort((x,y)=>(y.start+y.out-y.in)-(x.start+x.out-x.in))[0];clip.start=prev?r3(prev.start+prev.out-prev.in+GAPV()):0;return}
   const a=clip.cue,b=clip.cueEnd!=null?clip.cueEnd:clip.cue,start=scriptPos(s,a,clip),end=start+clip.out-clip.in;
   const later=s.clips.filter(c=>c!==clip&&c.cue!=null&&c.cue>b&&!isScr(s,c));
   const used=later.filter(c=>!c.muted);

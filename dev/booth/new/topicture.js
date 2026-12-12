@@ -69,7 +69,7 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
   if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}
   for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr,lo=c.fromRun?c.in:0,hi=c.fromRun?c.out:dur;
     const sl=tk.data.subarray(Math.floor(lo*tk.sr),Math.floor(hi*tk.sr)),inn=lo+Math.min(onsetOf(sl,tk.sr),Math.max(0,hi-lo-0.3)),out=Math.max(inn+0.3,lo+voiceEndOf(sl,tk.sr));
-    const st0=c.spaced||c.fromRun?c.start:r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
+    const st0=c.spaced?c.start:r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
   if(n||cut||fixed){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
   if(!quiet)toast((fixed?'Re-cut '+fixed+' line'+(fixed>1?'s':'')+' of the straight read at the right pauses. ':'')+(cut?'Cut '+(cut>1?cut+' straight reads':'the straight read')+' into lines. ':'')+(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+', trimmed to the voice.':'Every keeper is already on its place.')+(miss.length?' Couldn\'t split lines '+miss.join(', ')+'.':''),8000);return n}
 async function tpGo(rec){
@@ -149,7 +149,7 @@ function tpInit(){
   $('#tpWatch').onclick=()=>{if(TP.run&&!TP.run.rec){stopPlay();tpEnd()}else tpGo(false)};
   $('#tpRec').onclick=()=>{if(A.recording)stopRec();else tpGo(true)};
   $('#modeSel').addEventListener('change',()=>{if(tpOn()){tpScan(true);tpLoadPic()}tpRender(true)});
-  setInterval(()=>{if(tpOn()&&curPage()==='record'&&!TP.run&&!document.hidden){tpScan(false);tpRender(false)}},1500);
+  setInterval(()=>{if(curPage()==='record'&&!TP.run&&!document.hidden){tpScan(false);if(tpOn())tpRender(false)}},1500);
   addEventListener('resize',()=>tpStick(false));
-  if(tpOn())setTimeout(()=>{tpScan(true);tpLoadPic()},800);
+  setTimeout(()=>{tpScan(true);if(tpOn())tpLoadPic()},800);
 }
