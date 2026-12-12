@@ -15,7 +15,7 @@ await p.evaluate(t=>{window.__ADDF(t+'/board/'+t+'_board_v1.board.json',JSON.str
 // a straight read: click, line 1 (0.8-2.2), air, line 2 (2.9-3.6), air, line 3 (4.4-5.9), stop click
 await p.evaluate(()=>{const T=window.__T,sr=48000,d=new Float32Array(sr*7);const tone=(a,b)=>{for(let i=Math.round(a*sr);i<Math.round(b*sr);i++)d[i]=0.25*Math.sin(i/sr*2*Math.PI*180)*(0.6+0.4*Math.sin(i/sr*2*Math.PI*3))};
   for(let i=0;i<d.length;i++)d[i]=0.003*(Math.random()*2-1);const click=a=>{for(let i=0;i<240;i++)d[Math.round(a*sr)+i]=0.8*(i%2?1:-1)};click(0.2);tone(0.8,2.2);tone(2.9,3.6);tone(4.4,5.9);click(6.6);
-  T.addTake('run1',d,sr);const s=T.sc(),tr=s.tracks.find(x=>x.name==='MP');s.clips.push({id:'c1',trackId:tr.id,takeId:'run1',start:0,in:0,out:7,cue:0,cueEnd:2,mode:'run',takeNo:1,muted:false,at:Date.now(),name:'Run · take 1'})});
+  T.addTake('run1',d,sr);const s=T.sc(),tr=s.tracks.find(x=>x.name==='MP');s.clips.push({id:'c1',trackId:tr.id,takeId:'run1',start:0,in:0,out:7,cue:0,cueEnd:2,mode:'run',takeNo:1,muted:false,at:Date.now(),name:'Run · take 1',lineText:'The deli guy calls me boss.',lineEndText:'Boss this, boss that.'})});
 await p.selectOption('#armSel',{label:'MP'}).catch(()=>{});await p.selectOption('#modeSel','pic');await p.waitForTimeout(1500);
 await p.click('#tpTidy');await p.waitForTimeout(1500);
 const before=await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start,in:c.in,out:c.out})));
