@@ -3707,7 +3707,11 @@ function pictureInit(){
 const TP={places:null,key:'',sig:'',file:null,ver:0,run:null,raf:0,scanAt:0,noAccess:false,shown:''};
 const TP_TAIL=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const tpOn=()=>curMode()==='pic';
-function tpPlace(i){if(!TP.places||i==null)return null;return TP.places.find(p=>p.line===i+1)||null}
+/* v27: a place that carries its line's words follows the line, so adding a line to the script doesn't shift every place after it */
+const tpNorm=x=>String(x||'').toLowerCase().replace(/\[[^\]]*\]/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+function tpPlace(i){if(!TP.places||i==null)return null;const ln=scenes()[S.scene]&&scenes()[S.scene].lines[i];
+  if(ln){const w=tpNorm(ln.text),byText=TP.places.filter(p=>p.text&&tpNorm(p.text)===w);if(byText.length===1)return byText[0];if(byText.length>1)return byText.find(p=>p.line===i+1)||byText[0]}
+  return TP.places.find(p=>!p.text&&p.line===i+1)||null}
 async function tpScan(force,ask){
   const def=S.story&&storyDef(S.story);if(!def||!def.titleId){TP.places=null;TP.key='';return}
   const k=S.story+':'+S.scene;if(!force&&TP.key===k&&performance.now()-TP.scanAt<4000)return;TP.scanAt=performance.now();
@@ -3722,7 +3726,7 @@ async function tpScan(force,ask){
   if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;tpRender(true);return}
   try{const f=await best.fh.getFile(),sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig)return;
     const o=JSON.parse(await f.text());TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
-    TP.places=Array.isArray(o.place)?o.place.filter(p=>p&&(+p.scene||1)===S.scene+1&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({line:+p.line,start:+p.start,end:Math.max(+p.start,+p.end)})):null;
+    TP.places=Array.isArray(o.place)?o.place.filter(p=>p&&(+p.scene||1)===S.scene+1&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({line:+p.line,start:+p.start,end:Math.max(+p.start,+p.end),text:p.text||''})):null;
     if(TP.places&&!TP.places.length)TP.places=null}catch(e){TP.places=null;TP.key=k}
   tpRender(true);
 }
