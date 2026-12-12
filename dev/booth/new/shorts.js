@@ -71,7 +71,7 @@ async function translateScene(){
   if(typeof tpTidy==='function')await tpTidy(true);
   const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
   const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=trState();trRender();
-  if(after.conv<=before&&after.conv<after.keep&&XI.credErr){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
+  if(after.conv<=before&&after.conv<after.keep&&XI.credErr&&!/user_read/i.test(XI.credErr)){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
   if(after.conv>before){const m=mixOf();m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(FS.state==='ok')await writePlan(S.scene,true);markDirty();
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}

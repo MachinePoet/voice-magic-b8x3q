@@ -2123,7 +2123,7 @@ async function renderXi(refresh){
   $('#xiKeyIn').hidden=!!k;$('#xiSave').hidden=!!k;$('#xiForget').hidden=!k;$('#xiHelp').hidden=!!k;
   $('#bConvScene').disabled=$('#bConvStory').disabled=!k;
   if(!k){$('#xiCred').textContent='';return}
-  if(refresh){const c=await xiCredits();$('#xiCred').textContent=c!=null?c.toLocaleString()+' credits left':XI.credErr?'Credits unknown: '+XI.credErr:''}
+  if(refresh){const c=await xiCredits();$('#xiCred').textContent=c!=null?c.toLocaleString()+' credits left':XI.credErr?(/user_read/i.test(XI.credErr)?'Key works. Credits aren\'t shown because this key can\'t read your account (ElevenLabs: User → Read). Converting still works.':'Credits unknown: '+XI.credErr):''}
 }
 const castSig=c=>[(c.voiceName||'').toLowerCase(),c.stability,c.similarity,c.style,c.denoise?1:0].join('|');
 function convPlan(scope){
@@ -2154,7 +2154,7 @@ async function convertFlow(scope){
   if(!xiKey())return toast('Paste your ElevenLabs key first, in Cast & voices.',6000);
   {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
   const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
-  if(XI.credErr&&/api key|unauthori|invalid|401/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
+  if(XI.credErr&&!/missing the permission user_read/i.test(XI.credErr)&&/key id|invalid|unauthori|401|only valid api keys/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
   const rows=plan.map(p=>{let note='';
     if(p.live)note='Lucky Guff live: used as recorded';else if(p.skip)note='set to use as recorded';else if(p.noVoice)note='<b class="lbad">no voice picked</b>';else if(!p.clips.length)note=p.done?'all converted':'nothing new';
     if(p.clipped)note='<b class="lbad">'+p.clipped+' clipped take'+(p.clipped>1?'s':'')+'</b> '+note;if(p.done&&p.clips.length)note+=(note?' · ':'')+p.done+' already converted';
@@ -3590,7 +3590,7 @@ async function translateScene(){
   if(typeof tpTidy==='function')await tpTidy(true);
   const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
   const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=trState();trRender();
-  if(after.conv<=before&&after.conv<after.keep&&XI.credErr){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
+  if(after.conv<=before&&after.conv<after.keep&&XI.credErr&&!/user_read/i.test(XI.credErr)){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
   if(after.conv>before){const m=mixOf();m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(FS.state==='ok')await writePlan(S.scene,true);markDirty();
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}
