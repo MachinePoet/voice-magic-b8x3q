@@ -3673,11 +3673,13 @@ async function tpScan(force,ask){
   const def=S.story&&storyDef(S.story);if(!def||!def.titleId){TP.places=null;TP.key='';return}
   const k=S.story+':'+S.scene;if(!force&&TP.key===k&&performance.now()-TP.scanAt<4000)return;TP.scanAt=performance.now();
   let h=null;try{h=window.__LVM_TITLES||await titlesDir(!!ask)}catch(e){}
-  if(!h){TP.noAccess=true;if(TP.key!==k){TP.places=null;TP.sig=''}TP.key=k;tpRender(true);return}
+  /* v25: the places are also found in the booth's own folder (raw\<title>\board), so no second folder grant is needed */
+  const roots=[];if(h)for(const path of [def.titleId+'/board','board-tests/'+def.titleId])roots.push([h,path]);
+  if(FS.state==='ok'&&FS.dir)roots.push([FS.dir,def.titleId+'/board']);
+  if(!roots.length){TP.noAccess=true;if(TP.key!==k){TP.places=null;TP.sig=''}TP.key=k;tpRender(true);return}
   TP.noAccess=false;let best=null;
-  for(const path of [def.titleId+'/board','board-tests/'+def.titleId]){let d=h;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
-    for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}
-    if(best)break}
+  for(const [root,path] of roots){let d=root;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
+    for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}}
   if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;tpRender(true);return}
   try{const f=await best.fh.getFile(),sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig)return;
     const o=JSON.parse(await f.text());TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
@@ -3691,6 +3693,7 @@ async function tpLoadPic(){const v=$('#tpVideo');if(!v)return;try{await picLoad(
 function tpSeek(v,t){return new Promise(res=>{if(!v||!v.src||v.readyState<1){res();return}const to=setTimeout(res,1200);v.onseeked=()=>{clearTimeout(to);v.onseeked=null;res()};try{v.currentTime=Math.max(0,Math.min((v.duration||1e9)-0.02,t))}catch(e){clearTimeout(to);res()}})}
 function tpBeep(at){const c=A.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=1000;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(0.22,at+0.005);g.gain.setValueAtTime(0.22,at+0.11);g.gain.linearRampToValueAtTime(0,at+0.12);
   o.connect(g);g.connect(A.master);o.start(at);o.stop(at+0.13);A.sources.push(o)}
+function tpGuess(cue){const ln=scenes()[S.scene].lines[cue];const w=ln?String(ln.text||'').replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean).length:6;return Math.max(2.5,w*0.42+1.2)}
 async function tpGo(rec){
   if(A.recording||A.saving)return;
   const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
@@ -3699,7 +3702,7 @@ async function tpGo(rec){
   const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
   await tpScan(false);await tpLoadPic();
   const pl=tpPlace(cue),pic=picOf(),off=pic?pic.offset||0:0,v=$('#tpVideo'),hasV=!!(v&&v.src&&pic&&!pic.missing);
-  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:null,pre=clamp(+prefs.tpPre||3,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.5);
+  const s0=pl?pl.start+off:S.playhead,s1=pl?pl.end+off:S.playhead+tpGuess(cue),pre=clamp(+prefs.tpPre||3,1,6),playStart=Math.max(0,s0-pre),capAt=Math.max(playStart,s0-0.5);
   if(hasV)await tpSeek(v,playStart-off);
   stopSources();A.playIn=null;
   const Tplay=A.ctx.currentTime+0.12,Ts=Tplay+(s0-playStart),Tcap=Tplay+(capAt-playStart);
@@ -3740,9 +3743,9 @@ function tpRender(force){
   let info='';
   if(cue==null)info='';
   else if(pl)info='Its place on the picture: <b>'+fmt(pl.start)+'</b> to <b>'+fmt(pl.end)+'</b> ('+(pl.end-pl.start).toFixed(1)+' s). The bar fills as the place runs; it turns red if you run past it.';
-  else if(TP.noAccess)info='Voice Magic needs the 20 Titles folder to see the board\'s places. <button class="linkish" id="tpFind">Find the board</button>';
-  else if(!TP.file)info='No board for this short yet, so the line records at the playhead ('+fmt(S.playhead)+'), like an overdub.';
-  else info='The board (v'+TP.ver+') has no place for this line yet, so it records at the playhead ('+fmt(S.playhead)+'). Place it on the board\'s timeline in Eye Magic.';
+  else if(TP.noAccess&&!TP.file)info='<b class="lbad">This line has no place on the picture.</b> Voice Magic can\'t see the board\'s places, so a take starts at the playhead ('+fmt(S.playhead)+') and stops on its own after the line. <button class="linkish" id="tpFind">Find the board</button>';
+  else if(!TP.file)info='<b class="lbad">No places for this short yet.</b> A take starts at the playhead ('+fmt(S.playhead)+') and stops on its own after the line.';
+  else info='The board (v'+TP.ver+') has no place for this line yet, so a take starts at the playhead ('+fmt(S.playhead)+') and stops on its own after the line. Place it on the board\'s timeline in Eye Magic.';
   if(TP.file)info+='<div class="hint">Places from '+esc(TP.file)+'.</div>';
   $('#tpInfo').innerHTML=info;
   const none=$('#tpNone');
