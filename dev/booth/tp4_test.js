@@ -37,4 +37,9 @@ await p.evaluate(()=>{window.__T.MX.adj(0,0.3)});await p.waitForTimeout(400);
 console.log('after join +0.3',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start})))));
 await p.evaluate(()=>{window.__T.MX.adj(1,5)});await p.waitForTimeout(300);
 console.log('can\'t run into the next line',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start,end:+(c.start+c.out-c.in).toFixed(2)})))));
+// a piece cut at the wrong pause gets re-cut; a line he moved keeps its spot
+await p.click('#nav button[data-page="record"]');await p.waitForTimeout(500);
+await p.evaluate(()=>{const cs=window.__T.sc().clips.filter(c=>!c.muted&&c.fromRun);const c1=cs.find(c=>c.cue===1),c2=cs.find(c=>c.cue===2);c1.in=2.75;c1.out=6.2;c2.in=6.3;c2.out=7})
+await p.click('#tpTidy');await p.waitForTimeout(1200);
+console.log('recut',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>!c.muted).map(c=>({cue:c.cue,start:c.start,in:c.in,out:c.out})))));
 console.log('ERR',errs.join(' | ')||'none');await b.close()})();

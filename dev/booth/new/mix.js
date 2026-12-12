@@ -449,7 +449,7 @@ MX.adj=function(i,d){
   const items=dlgItems(),a=items[i],b=items[i+1];if(!a||!b)return;
   const picLed=typeof TP!=='undefined'&&TP.places&&TP.places.length;
   if(picLed){const c2=items[i+2];d=Math.max(d,a.end-b.start);if(c2)d=Math.min(d,c2.start-b.end);if(Math.abs(d)<0.0005)return;
-    this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
+    this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));b.c.spaced=true;this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
   d=Math.max(d,a.start-b.start);if(Math.abs(d)<0.0005)return;
   this.push();pushUndo();const s=sc(),from=b.start-0.0005;
   for(const c of s.clips)if(c!==a.c&&c.start>=from)c.start=r3(Math.max(0,c.start+d));
