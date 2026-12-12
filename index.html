@@ -631,6 +631,12 @@ details.fold-sec>summary h2{margin:0}
 
 .mx-need{background:#ffd54a;color:#1b1400;font-weight:600;padding:10px 14px;border-radius:8px;margin:0 0 10px;display:grid;gap:8px;font-size:15px}.mx-need button{margin-left:8px}.mx-need[hidden]{display:none}
 
+.co-list{display:flex;flex-direction:column;gap:2px;max-height:min(46vh,520px);overflow:auto}
+.co-row{display:grid;grid-template-columns:36px minmax(0,1.2fr) minmax(0,1fr) 30px;gap:10px;align-items:center;padding:6px 8px;border-radius:10px}
+.co-row:hover{background:var(--panel2)}
+.co-who{min-width:0;display:flex;flex-direction:column}.co-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.co-who .hint{font-size:12.5px;line-height:1.35}
+@media (max-width:720px){.co-row{grid-template-columns:36px minmax(0,1fr) 30px}.co-notes{grid-column:2/4}}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16171a">
@@ -778,6 +784,12 @@ details.fold-sec>summary h2{margin:0}
 
 <!-- CASTING -->
 <section class="page cb-board-wrap" data-page="casting" aria-label="Casting">
+  <div class="panel" id="pCompany">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">The company</h2><span class="hint" id="coSum"></span></div>
+    <p class="lede">Every voice we've signed, for any project. A voice joins once; each project's roles pick from here on the Casting board below. A voice can join before the story it's for is in the booth.</p>
+    <div id="coList" class="co-list"></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="coAddName" list="voiceList" placeholder="Add a voice: a name from your ElevenLabs voices or the library, or a voice ID" aria-label="Add a voice to the company" style="flex:1;min-width:220px"><button id="coAdd" class="primary">Add to the company</button></div>
+  </div>
   <div class="panel">
     <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Casting board</h2><span class="row" style="margin:0"><span class="hint" id="cbSum"></span><button id="cbSheet" title="An HTML page with every role, candidate, score and sample, to share">Casting sheet to share</button></span></div>
     <p class="lede">One card per role. ▶ plays each voice's ElevenLabs sample, the stars are your score, and Cast puts the voice into the booth for conversion. Searching and samples cost no credits.</p>
@@ -792,7 +804,7 @@ details.fold-sec>summary h2{margin:0}
 <section class="page" data-page="voices" aria-label="Voices">
   <div class="panel" id="pCast">
     <h2>Cast &amp; voices</h2>
-    <p class="lede">Pick each character's voice from the troupe, set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
+    <p class="lede">Pick each character's voice from the company (Casting page), set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
     <div class="xi" id="xiBox">
       <h3 class="sub">ElevenLabs</h3>
       <div class="row"><span id="xiState" class="hint">No key yet.</span><input type="password" id="xiKeyIn" placeholder="Paste your ElevenLabs API key here" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px"><button id="xiSave" class="primary">Save key</button><button id="xiForget" hidden>Forget key</button></div>
@@ -953,7 +965,7 @@ details.fold-sec>summary h2{margin:0}
 <li><b>Nothing is ever deleted by recording.</b> Record a line as often as you like: every take is kept, numbered Take 1, Take 2… under the line. The newest gets the star. Press ← → to hear the takes of the line on screen and K to star the one you're hearing. ● Another take records the line again.</li>
 <li><b>★ is the keeper.</b> Under every line in the script, each take has ▶ to play it and a star. Click a take's ☆ to make it the keeper; the other takes of that line are set aside, not deleted. Only keepers go to the export and to ElevenLabs.</li>
 <li><b>Red means recording.</b> The booth records from the moment you press R (or the moment the line before ends) and trims the quiet before your first word, so starting early never cuts you off.</li>
-<li><b>Converting</b> (Voices page): pick each character's voice from the troupe, set its sliders once, then Convert. The booth shows the characters, takes, minutes and credits first. Nothing goes until you press Convert. Converted takes come back onto the same track.</li>
+<li><b>Converting</b> (Voices page): pick each character's voice from the company (Casting page), set its sliders once, then Convert. The booth shows the characters, takes, minutes and credits first. Nothing goes until you press Convert. Converted takes come back onto the same track.</li>
 <li><b>My voice / Converted</b>, on Tracks, switches every track between your read and the converted voice.</li>
 <li><b>Listen</b> page: play the whole story, set the space between lines, flag retakes with <kbd>F</kbd>, export the whole story as one file.</li>
 </ul>
@@ -1050,7 +1062,7 @@ function saveState(){saveQ=saveQ.then(saveStateNow,saveStateNow);return saveQ}
 async function saveStateNow(){const seq0=S.dseq||0;
   if(window.__lvmSecond){setSaved('Open in another tab: this one doesn\'t save',true);return}
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
-  const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files};
+  const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files,company:S.company||{voices:[]}};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
   if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
@@ -1743,6 +1755,7 @@ $('#bExport').onclick=()=>exportScene(false);$('#bZip').onclick=()=>exportScene(
 /* cast */
 function acctVoices(){try{return JSON.parse(localStorage.getItem('mpbooth.acctVoices')||'[]')||[]}catch(e){return[]}}
 function allVoices(){const out=[],seen=new Set();const add=v=>{if(!v||!v.name)return;const k=(v.id||v.name).toLowerCase();if(seen.has(k))return;seen.add(k);out.push(v)};
+  for(const v of ((S.company||{}).voices||[]))add({name:v.name,id:v.voiceId||'',role:'',project:'The company',live:v.live});
   DATA.voices.forEach(add);
   for(const sid in (S.stories||{})){const c=(S.stories[sid]||{}).cast||{};for(const ch in c){const x=c[ch];if(x&&x.voiceName&&x.voiceId)add({name:x.voiceName,id:x.voiceId,role:ch,project:(storyDef(sid)||{}).title||''})}}
   acctVoices().forEach(add);return out}
@@ -2650,7 +2663,7 @@ function go(p,quiet){
   if(p==='export')renderExport();
   if(p==='settings')LIB.status();
   if(p==='sounds')LIB.render($('#libPage'),'page');
-  if(p==='casting')renderCasting();
+  if(p==='casting'){renderCasting();try{coRender()}catch(e){}}
   if(p==='mix')MX.open();
   if(p==='tracks')requestAnimationFrame(()=>{layout();renderHeads();bgDirty=true;draw()});
   if(p==='record')requestAnimationFrame(()=>{const el=$('#lines .ln.on');if(el)el.scrollIntoView({block:'center'})});
@@ -2683,7 +2696,7 @@ function shellInit(){
   const _os=openScene;openScene=async function(i){await _os(i);MX.onScene()};
   const _ui=ui;ui=function(){_ui();MX.soft()};
   const _fu=fsUi;fsUi=function(){_fu();if(FS.state==='ok')writeGuide();try{MX.planTxt()}catch(e){}};
-  LIB.init();MX.init();castingInit();
+  LIB.init();MX.init();castingInit();coInit();
   const h=location.hash.slice(1);
   go(PAGES[h]?h:(prefs.page||(prefs.view==='edit'?'tracks':'record')),true);
   if(FS.state==='ok')writeGuide();
@@ -3390,6 +3403,10 @@ SFX: Pigeons coo.
 
 When you save: set **updatedBy** to your name (claude or gpt) and **updatedAt** to now. Keep the file valid JSON. The booth checks every few seconds while the Mix page is open, and when the author comes back to it. If it can't parse the file it says so and leaves the mix as it was.
 
+## The company (company.json)
+
+**company.json** in the recordings folder lists every voice in the Machine Poet company, for any project. Casting is not tied to a title: a voice joins the company once, and each project's roles pick from it. Read it to know who is available and where each voice has worked (credits). The booth rewrites it; don't edit it. To propose a voice, write **company.from-claude.json** (or -gpt) beside it: {"updatedBy":"claude","voices":[{"name":"...","voiceId":"...","notes":"..."}]}. The booth adds new names within seconds and never removes anyone; only the author takes a voice out.
+
 ## Levels
 
 Dialogue is levelled line by line to about -20 dB RMS, then everything gets 4 dB of make-up, so speech sits near -16. Effects at gain 0 play as they are in the library (most are peaked near -1 dB, loops near -26 LUFS). Start ambience around -6, music around -8, and adjust. The export limits the mix at -1 dB.
@@ -3461,14 +3478,14 @@ function renderCasting(){
         '<div class="cb-who"><b title="'+esc(c.name)+'">'+esc(c.name)+'</b>'+stars(c)+'</div>'+
         '<div class="cb-acts">'+(on?'<span class="cb-cast">★ Cast</span>':'<button data-a="cast" title="Cast this voice for '+esc(n)+'">Cast</button>')+'<button data-a="out" title="'+(c.out?'Back in the running':'Out of the running')+'">'+(c.out?'Back in':'Out')+'</button><button class="ic" data-a="del" title="Remove from the board" aria-label="Remove '+esc(c.name)+'">×</button></div>'+
         '<input type="text" class="cb-notes" data-a="notes" value="'+esc(c.notes||'')+'" placeholder="Notes" aria-label="Notes on '+esc(c.name)+'"></div>'}).join(''):'<p class="hint" style="margin:6px 0">No candidates yet. Add one below, or find voices in the library above.</p>')+'</div>'+
-      '<div class="cb-add"><input type="text" list="voiceList" data-a="addname" placeholder="Add a voice: troupe, your voices, or a library name" aria-label="Add a candidate for '+esc(n)+'"><button data-a="add">Add</button></div></article>'}).join('');
+      '<div class="cb-add"><input type="text" list="voiceList" data-a="addname" placeholder="Add a voice: the company, your voices, or a library name" aria-label="Add a candidate for '+esc(n)+'"><button data-a="add">Add</button></div></article>'}).join('');
   renderFind();
 }
 function renderFind(){
   const el=$('#cbFind');if(!el)return;
   if(!xiKey()){el.innerHTML='<p class="hint" style="margin:0">Paste your ElevenLabs key on the Voices page to search the voice library and hear samples.</p>';return}
   const roles=roleNames();
-  el.innerHTML=CB.busy?'<p class="hint">Searching…</p>':CB.results.length?CB.results.map((v,i)=>'<div class="cb-res" data-i="'+i+'"><button class="pl" data-a="rhear" aria-label="Hear '+esc(v.name)+'">▶</button><div style="min-width:0"><b>'+esc(v.name)+'</b><div class="hint">'+esc([v.gender,v.age&&v.age.replace(/_/g,' '),v.accent,v.use_case&&v.use_case.replace(/_/g,' ')].filter(Boolean).join(' · '))+(v.description?' — '+esc(v.description.slice(0,140)):'')+'</div></div><span class="cb-to"><select data-a="rrole" aria-label="Role">'+roles.map(n=>'<option'+(n===CB.lastRole?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-a="radd">Add</button></span></div>').join(''):(CB.q?'<p class="hint">Nothing found. Try fewer words.</p>':'');
+  el.innerHTML=CB.busy?'<p class="hint">Searching…</p>':CB.results.length?CB.results.map((v,i)=>'<div class="cb-res" data-i="'+i+'"><button class="pl" data-a="rhear" aria-label="Hear '+esc(v.name)+'">▶</button><div style="min-width:0"><b>'+esc(v.name)+'</b><div class="hint">'+esc([v.gender,v.age&&v.age.replace(/_/g,' '),v.accent,v.use_case&&v.use_case.replace(/_/g,' ')].filter(Boolean).join(' · '))+(v.description?' — '+esc(v.description.slice(0,140)):'')+'</div></div><span class="cb-to"><select data-a="rrole" aria-label="Role">'+roles.map(n=>'<option'+(n===CB.lastRole?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-a="radd"'+(roles.length?'':' disabled')+' title="Add to this role on this project">Add</button><button data-a="rco" title="Add to the company, for any project">To the company</button></span></div>').join(''):(CB.q?'<p class="hint">Nothing found. Try fewer words.</p>':'');
 }
 async function findVoices(){
   if(!xiKey())return renderFind();CB.busy=true;renderFind();
@@ -3496,6 +3513,7 @@ function addCand(n,name,voiceId){
   const tv=troupeFind(name);r.cands.push({id:uid(),name:tv?tv.name:name,voiceId:voiceId||(tv&&tv.id)||'',score:0,notes:'',out:false,at:Date.now()});castDirty();renderCasting();
 }
 function castCand(n,c){
+  try{coAdd(c.name,c.voiceId||'','',true)}catch(e){}
   const cv=castOf(n);cv.voiceName=c.name;cv.voiceId=c.voiceId||'';const tv=troupeFind(c.name);if(tv&&tv.id&&!cv.voiceId)cv.voiceId=tv.id;cv.convert=!(tv&&tv.live);c.out=false;
   castDirty();renderCasting();try{renderCast()}catch(e){}
   toast(c.name+' is cast as '+n+'. Conversions on the Voices page use this voice now.',5000);
@@ -3542,6 +3560,72 @@ async function writeCastingJson(){
   const o={format:'lazarus-booth-casting/1',help:'Read only. The author casts in the booth. See BOOTH-GUIDE.md.',story:def.title,storyId:S.story,updatedAt:new Date().toISOString(),
     roles:roleNames().map(n=>{const cv=castOf(n),r=roleOf(n);return{role:n,lines:roleLines(n),brief:r.brief||'',cast:cv.voiceName?{name:cv.voiceName,voiceId:cv.voiceId||null}:null,candidates:r.cands.map(c=>({name:c.name,voiceId:c.voiceId||null,score:c.score||0,out:!!c.out,notes:c.notes||''}))}})};
   try{FS.busy++;await fsWrite(def.titleId+'/casting/casting.json',JSON.stringify(o,null,2))}catch(e){}finally{FS.busy--}
+}
+
+/* ====================================================================
+   The company: every voice we've signed, for any project. Casting is
+   title-agnostic (the author, Dec 12 2026: "The casting needs to be
+   independent of any project. We pick them and put them on a project,
+   but the casting pool should be agnostic when it comes to title.")
+   A voice joins the company once; each project's roles pick from it.
+   Saved with the booth's state and as company.json in the recordings
+   folder, so Claude and GPT can read it and propose additions.
+   ==================================================================== */
+function company(){if(!S.company)S.company={voices:[]};if(!S.company.voices)S.company.voices=[];return S.company}
+const coKey=v=>((v.voiceId||'')+'|'+(v.name||'').trim().toLowerCase());
+function coFind(name,id){const n=(name||'').trim().toLowerCase(),first=x=>x.split(/ - |,/)[0].trim();
+  return company().voices.find(v=>(id&&v.voiceId===id)||(n&&v.name.toLowerCase()===n))||company().voices.find(v=>n&&first(v.name.toLowerCase())===first(n))||null}
+/* where each voice has worked: every role it's cast in, in every project */
+function coCredits(v){const out=[];
+  for(const sid in (S.stories||{})){const c=(S.stories[sid]||{}).cast||{},t=(storyDef(sid)||{}).title||sid;
+    for(const ch in c){const x=c[ch];if(x&&((v.voiceId&&x.voiceId===v.voiceId)||(x.voiceName||'').trim().toLowerCase()===v.name.toLowerCase()))out.push(ch+' in '+t)}}
+  for(const d of DATA.voices)if(d.role&&d.project&&((v.voiceId&&d.id===v.voiceId)||d.name.toLowerCase()===v.name.toLowerCase())){const s=d.role+' in '+d.project;if(!out.some(o=>o.toLowerCase()===s.toLowerCase()))out.push(s)}
+  return out}
+function coAdd(name,voiceId,notes,quiet){name=(name||'').trim();if(!name&&!voiceId)return null;
+  const have=coFind(name,voiceId);if(have){if(voiceId&&!have.voiceId){have.voiceId=voiceId;coDirty()}if(!quiet)toast(have.name+' is already in the company.');return have}
+  const tv=(typeof troupeFind==='function')?troupeFind(name):null;
+  const v={id:uid(),name:(tv&&tv.name)||name||voiceId,voiceId:voiceId||(tv&&tv.id)||'',notes:notes||'',live:!!(tv&&tv.live),added:Date.now()};
+  company().voices.push(v);coDirty();if(!quiet)toast(v.name+' joined the company. Cast them on any project from its Casting board.',5000);
+  if(!v.voiceId&&xiKey())resolveVoice(v.name).then(r=>{if(r&&r.voice_id&&!v.voiceId){v.voiceId=r.voice_id;coDirty()}}).catch(()=>{});
+  return v}
+/* first run: everyone already on a project, plus the built-in troupe, joins the company */
+function coSeed(){const c=company();if(c.seeded)return;c.seeded=Date.now();
+  for(const d of DATA.voices)if(d.name)coAdd(d.name,d.id||'','',true);
+  for(const sid in (S.stories||{})){const cs=(S.stories[sid]||{}).cast||{};for(const ch in cs){const x=cs[ch];if(x&&x.voiceName)coAdd(x.voiceName,x.voiceId||'','',true)}}
+  for(const sid in (S.stories||{})){const r=((S.stories[sid]||{}).casting||{}).roles||{};for(const n in r)for(const cd of (r[n].cands||[]))if(!cd.out&&cd.name)coAdd(cd.name,cd.voiceId||'','',true)}}
+let coT=null;
+function coDirty(){company().updatedAt=Date.now();markDirty();clearTimeout(coT);coT=setTimeout(coWrite,1200);coRender()}
+async function coWrite(){if(FS.state!=='ok')return;
+  const o={format:'lazarus-company/1',help:'Every voice in the Machine Poet company, for any project. The author adds and removes voices in Voice Magic (Casting page). To propose a voice, write company.from-<you>.json beside this file: {"updatedBy":"<you>","voices":[{"name":"...","voiceId":"...","notes":"..."}]}. Voice Magic adds them and deletes nothing.',
+    updatedBy:'booth',updatedAt:new Date(company().updatedAt||Date.now()).toISOString(),
+    voices:company().voices.map(v=>({name:v.name,voiceId:v.voiceId||null,notes:v.notes||'',live:!!v.live,added:new Date(v.added||Date.now()).toISOString().slice(0,10),credits:coCredits(v)}))};
+  try{FS.busy++;await fsWrite('company.json',JSON.stringify(o,null,2))}catch(e){}finally{FS.busy--}}
+/* proposals from Claude or GPT: company.from-<who>.json; each new voice is added once, nothing is removed */
+async function coPull(){if(FS.state!=='ok'||!FS.dir)return;
+  try{for await(const [n,h] of FS.dir.entries()){if(h.kind!=='file'||!/^company\.from-.+\.json$/i.test(n))continue;
+    const f=await h.getFile(),k='co:'+n+':'+f.lastModified;if(company()[k])continue;let o;try{o=JSON.parse(await f.text())}catch(e){continue}
+    let added=0;for(const v of (o.voices||[])){if(!v||!(v.name||v.voiceId))continue;if(coFind(v.name,v.voiceId))continue;coAdd(v.name,v.voiceId||'',v.notes||'',true);added++}
+    company()[k]=1;if(added){coDirty();toast(added+' voice'+(added>1?'s':'')+' added to the company by '+(o.updatedBy||n.replace(/^company\.from-|\.json$/gi,''))+'.',6000)}}}catch(e){}}
+function coRender(){const el=$('#coList');if(!el)return;const vs=company().voices.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  $('#coSum').textContent=vs.length+' voice'+(vs.length===1?'':'s');
+  el.innerHTML=vs.length?vs.map(v=>{const cr=coCredits(v);return'<div class="co-row" data-id="'+esc(v.id)+'"><button class="pl" data-a="cohear" aria-label="Hear '+esc(v.name)+'">▶</button>'+
+    '<div class="co-who"><b title="'+esc(v.name)+'">'+esc(v.name)+'</b><span class="hint">'+(v.live?'Live recordings · ':'')+(cr.length?esc(cr.join(' · ')):'Not on a project yet')+'</span></div>'+
+    '<input type="text" class="co-notes" data-a="conotes" value="'+esc(v.notes||'')+'" placeholder="Notes: range, energy, what they\'re right for" aria-label="Notes on '+esc(v.name)+'">'+
+    '<button class="ic" data-a="codel" title="Take out of the company" aria-label="Take '+esc(v.name)+' out of the company">×</button></div>'}).join(''):'<p class="hint" style="margin:6px 0">No voices yet. Add one below or from the library search.</p>';
+  try{renderVoiceList()}catch(e){}}
+function coInit(){
+  coSeed();
+  const el=$('#coList');if(!el)return;
+  el.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.tagName==='INPUT')return;const row=b.closest('.co-row'),v=row&&company().voices.find(x=>x.id===row.dataset.id);if(!v)return;
+    if(b.dataset.a==='cohear'){if(v.live)return toast('Lucky Guff\'s lines use his real recordings, so there\'s no sample here.',5000);if(!xiKey())return toast('Paste your ElevenLabs key on the Voices page to hear samples.',5000);
+      try{const r=await resolveVoice(v.name,v.voiceId);if(!r||!r.preview)return toast('ElevenLabs has no sample for '+v.name+'.',5000);if(r.voice_id&&!v.voiceId){v.voiceId=r.voice_id;coDirty()}playPreview(r.preview,b)}catch(err){toast('Couldn\'t get the sample: '+(err.message||err),7000)}}
+    else if(b.dataset.a==='codel'){const cr=coCredits(v);if(!await ask('Take '+v.name+' out of the company?',(cr.length?'They stay cast where they are ('+cr.join(', ')+'). ':'')+'You can add them back any time.','Take out'))return;company().voices=company().voices.filter(x=>x!==v);coDirty()}});
+  el.addEventListener('change',e=>{if(e.target.dataset.a!=='conotes')return;const v=company().voices.find(x=>x.id===e.target.closest('.co-row').dataset.id);if(v){v.notes=e.target.value.trim();coDirty()}});
+  const add=()=>{const i=$('#coAddName');const s=i.value.trim();if(!s)return;const isId=/^[A-Za-z0-9]{20}$/.test(s);coAdd(isId?'':s,isId?s:'');i.value=''};
+  $('#coAdd').onclick=add;$('#coAddName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});
+  $('#cbFind').addEventListener('click',e=>{const b=e.target.closest('[data-a="rco"]');if(!b)return;const row=b.closest('.cb-res'),v=row&&CB.results[+row.dataset.i];if(v)coAdd(v.name,v.voice_id)});
+  {let was=FS.state;const _f=fsUi;fsUi=function(){_f();if(FS.state==='ok'&&was!=='ok'){coWrite();coPull()}was=FS.state}}
+  coRender();setTimeout(coWrite,3000);setInterval(()=>{if(!document.hidden)coPull()},8000);setTimeout(coPull,2500);
 }
 
 /* ====================================================================
@@ -4361,7 +4445,7 @@ async function lzWriteRead(si,now){
 (async()=>{
   const ok=await idbOpen();if(ok)await xsBoot();
   let saved=ok?await idbGet('meta','state'):null;
-  if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}
+  if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}if(saved&&saved.company)S.company=saved.company;
   if(ok&&fsSupported){const h=await idbGet('meta','dir');if(h){FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}FS.state=p==='granted'?'ok':'need'}}
   fsUi();
   $('#zoom').value=S.pps;

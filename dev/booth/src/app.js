@@ -85,7 +85,7 @@ function saveState(){saveQ=saveQ.then(saveStateNow,saveStateNow);return saveQ}
 async function saveStateNow(){const seq0=S.dseq||0;
   if(window.__lvmSecond){setSaved('Open in another tab: this one doesn\'t save',true);return}
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
-  const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files};
+  const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files,company:S.company||{voices:[]}};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
   if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
@@ -104,7 +104,7 @@ const takeDur=tk=>tk.data.length/tk.sr;
 const FS={dir:null,state:'none',busy:0};
 const fsSupported=!!window.showDirectoryPicker;
 const fsName=()=>FS.dir?FS.dir.name:'';
-function fsUi(){
+function fsUi(){if(typeof MX!=='undefined'&&MX.need)setTimeout(()=>MX.need(),0);
   const b=$('#bFolder');
   if(!fsSupported)b.hidden=true;else{b.hidden=FS.state==='ok';b.className='fold '+FS.state;b.textContent=FS.state==='ok'?'Folder: '+fsName():FS.state==='need'?'Allow folder: '+fsName():FS.state==='err'?'Folder unavailable':'Save to folder…';b.title=FS.state==='ok'?'Takes and exports save here. Click for details.':FS.state==='need'?'Chrome needs one click to allow the folder again.':'Save takes and exports straight to a folder'}
   $('#fsTxt').textContent=!fsSupported?"This browser can't write to a folder. Use Chrome or Edge.":FS.state==='ok'?'Saving to "'+fsName()+'". '+Object.keys(S.files).length+' takes written there so far.':FS.state==='need'?'"'+fsName()+'" is chosen. Chrome needs one click to allow it again: press Allow folder at the top.':FS.state==='err'?'Can\'t reach "'+fsName()+'". It may have moved. Choose it again.':'No folder yet. Takes live only in this browser until you export.';
@@ -778,6 +778,7 @@ $('#bExport').onclick=()=>exportScene(false);$('#bZip').onclick=()=>exportScene(
 /* cast */
 function acctVoices(){try{return JSON.parse(localStorage.getItem('mpbooth.acctVoices')||'[]')||[]}catch(e){return[]}}
 function allVoices(){const out=[],seen=new Set();const add=v=>{if(!v||!v.name)return;const k=(v.id||v.name).toLowerCase();if(seen.has(k))return;seen.add(k);out.push(v)};
+  for(const v of ((S.company||{}).voices||[]))add({name:v.name,id:v.voiceId||'',role:'',project:'The company',live:v.live});
   DATA.voices.forEach(add);
   for(const sid in (S.stories||{})){const c=(S.stories[sid]||{}).cast||{};for(const ch in c){const x=c[ch];if(x&&x.voiceName&&x.voiceId)add({name:x.voiceName,id:x.voiceId,role:ch,project:(storyDef(sid)||{}).title||''})}}
   acctVoices().forEach(add);return out}
@@ -1668,7 +1669,7 @@ function v7Init(){
 (async()=>{
   const ok=await idbOpen();
   let saved=ok?await idbGet('meta','state'):null;
-  if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}
+  if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}if(saved&&saved.company)S.company=saved.company;
   if(ok&&fsSupported){const h=await idbGet('meta','dir');if(h){FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}FS.state=p==='granted'?'ok':'need'}}
   fsUi();
   $('#zoom').value=S.pps;

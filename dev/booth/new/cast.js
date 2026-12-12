@@ -37,14 +37,14 @@ function renderCasting(){
         '<div class="cb-who"><b title="'+esc(c.name)+'">'+esc(c.name)+'</b>'+stars(c)+'</div>'+
         '<div class="cb-acts">'+(on?'<span class="cb-cast">★ Cast</span>':'<button data-a="cast" title="Cast this voice for '+esc(n)+'">Cast</button>')+'<button data-a="out" title="'+(c.out?'Back in the running':'Out of the running')+'">'+(c.out?'Back in':'Out')+'</button><button class="ic" data-a="del" title="Remove from the board" aria-label="Remove '+esc(c.name)+'">×</button></div>'+
         '<input type="text" class="cb-notes" data-a="notes" value="'+esc(c.notes||'')+'" placeholder="Notes" aria-label="Notes on '+esc(c.name)+'"></div>'}).join(''):'<p class="hint" style="margin:6px 0">No candidates yet. Add one below, or find voices in the library above.</p>')+'</div>'+
-      '<div class="cb-add"><input type="text" list="voiceList" data-a="addname" placeholder="Add a voice: troupe, your voices, or a library name" aria-label="Add a candidate for '+esc(n)+'"><button data-a="add">Add</button></div></article>'}).join('');
+      '<div class="cb-add"><input type="text" list="voiceList" data-a="addname" placeholder="Add a voice: the company, your voices, or a library name" aria-label="Add a candidate for '+esc(n)+'"><button data-a="add">Add</button></div></article>'}).join('');
   renderFind();
 }
 function renderFind(){
   const el=$('#cbFind');if(!el)return;
   if(!xiKey()){el.innerHTML='<p class="hint" style="margin:0">Paste your ElevenLabs key on the Voices page to search the voice library and hear samples.</p>';return}
   const roles=roleNames();
-  el.innerHTML=CB.busy?'<p class="hint">Searching…</p>':CB.results.length?CB.results.map((v,i)=>'<div class="cb-res" data-i="'+i+'"><button class="pl" data-a="rhear" aria-label="Hear '+esc(v.name)+'">▶</button><div style="min-width:0"><b>'+esc(v.name)+'</b><div class="hint">'+esc([v.gender,v.age&&v.age.replace(/_/g,' '),v.accent,v.use_case&&v.use_case.replace(/_/g,' ')].filter(Boolean).join(' · '))+(v.description?' — '+esc(v.description.slice(0,140)):'')+'</div></div><span class="cb-to"><select data-a="rrole" aria-label="Role">'+roles.map(n=>'<option'+(n===CB.lastRole?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-a="radd">Add</button></span></div>').join(''):(CB.q?'<p class="hint">Nothing found. Try fewer words.</p>':'');
+  el.innerHTML=CB.busy?'<p class="hint">Searching…</p>':CB.results.length?CB.results.map((v,i)=>'<div class="cb-res" data-i="'+i+'"><button class="pl" data-a="rhear" aria-label="Hear '+esc(v.name)+'">▶</button><div style="min-width:0"><b>'+esc(v.name)+'</b><div class="hint">'+esc([v.gender,v.age&&v.age.replace(/_/g,' '),v.accent,v.use_case&&v.use_case.replace(/_/g,' ')].filter(Boolean).join(' · '))+(v.description?' — '+esc(v.description.slice(0,140)):'')+'</div></div><span class="cb-to"><select data-a="rrole" aria-label="Role">'+roles.map(n=>'<option'+(n===CB.lastRole?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-a="radd"'+(roles.length?'':' disabled')+' title="Add to this role on this project">Add</button><button data-a="rco" title="Add to the company, for any project">To the company</button></span></div>').join(''):(CB.q?'<p class="hint">Nothing found. Try fewer words.</p>':'');
 }
 async function findVoices(){
   if(!xiKey())return renderFind();CB.busy=true;renderFind();
@@ -72,6 +72,7 @@ function addCand(n,name,voiceId){
   const tv=troupeFind(name);r.cands.push({id:uid(),name:tv?tv.name:name,voiceId:voiceId||(tv&&tv.id)||'',score:0,notes:'',out:false,at:Date.now()});castDirty();renderCasting();
 }
 function castCand(n,c){
+  try{coAdd(c.name,c.voiceId||'','',true)}catch(e){}
   const cv=castOf(n);cv.voiceName=c.name;cv.voiceId=c.voiceId||'';const tv=troupeFind(c.name);if(tv&&tv.id&&!cv.voiceId)cv.voiceId=tv.id;cv.convert=!(tv&&tv.live);c.out=false;
   castDirty();renderCasting();try{renderCast()}catch(e){}
   toast(c.name+' is cast as '+n+'. Conversions on the Voices page use this voice now.',5000);

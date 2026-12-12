@@ -138,6 +138,12 @@
 
 <!-- CASTING -->
 <section class="page cb-board-wrap" data-page="casting" aria-label="Casting">
+  <div class="panel" id="pCompany">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">The company</h2><span class="hint" id="coSum"></span></div>
+    <p class="lede">Every voice we've signed, for any project. A voice joins once; each project's roles pick from here on the Casting board below. A voice can join before the story it's for is in the booth.</p>
+    <div id="coList" class="co-list"></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="coAddName" list="voiceList" placeholder="Add a voice: a name from your ElevenLabs voices or the library, or a voice ID" aria-label="Add a voice to the company" style="flex:1;min-width:220px"><button id="coAdd" class="primary">Add to the company</button></div>
+  </div>
   <div class="panel">
     <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Casting board</h2><span class="row" style="margin:0"><span class="hint" id="cbSum"></span><button id="cbSheet" title="An HTML page with every role, candidate, score and sample, to share">Casting sheet to share</button></span></div>
     <p class="lede">One card per role. ▶ plays each voice's ElevenLabs sample, the stars are your score, and Cast puts the voice into the booth for conversion. Searching and samples cost no credits.</p>
@@ -152,7 +158,7 @@
 <section class="page" data-page="voices" aria-label="Voices">
   <div class="panel" id="pCast">
     <h2>Cast &amp; voices</h2>
-    <p class="lede">Pick each character's voice from the troupe, set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
+    <p class="lede">Pick each character's voice from the company (Casting page), set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
     <div class="xi" id="xiBox">
       <h3 class="sub">ElevenLabs</h3>
       <div class="row"><span id="xiState" class="hint">No key yet.</span><input type="password" id="xiKeyIn" placeholder="Paste your ElevenLabs API key here" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px"><button id="xiSave" class="primary">Save key</button><button id="xiForget" hidden>Forget key</button></div>
