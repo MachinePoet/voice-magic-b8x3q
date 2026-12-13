@@ -1,0 +1,43 @@
+/* ============================================================================================
+   The health check (Dec 13 2026). The author found about 30 Voice Magic bugs himself, mid-session.
+   This checks the layout rules as he works, puts right what is safe to put right, and writes
+   everything it finds to booth-health.json in the recordings folder, so the Hub sees a problem first.
+   Rules, per scene:
+     marks        a straight read's line marks point at the reader's own lines           (fixed by repairScene)
+     overlap      no two lines in use play on top of each other                          (a line laid inside another voice's read is fixed)
+     order        lines in use play in script order
+     twice        a character's line is in use only once
+     gone         every line in use still exists in the script
+     translation  a translated take covers what is in use (else it needs translating again)
+     audio        every take in use has its audio
+   ============================================================================================ */
+const HEALTH={map:{},fixes:[],timer:0,lastFile:''};
+function healthCheck(si){
+  si=si==null?S.scene:si;const P=scenes()[si],s=sceneOf(si);if(!P||!s)return null;
+  let fixed=0;try{fixed=repairScene(s,si)}catch(e){console.warn('health repair',e)}
+  const issues=[],nm=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name||'?';
+  const isChar=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char';
+  const use=s.clips.filter(c=>!c.muted&&c.cue!=null&&isChar(c)).map(c=>({c,a:c.cue,b:c.cueEnd!=null?c.cueEnd:c.cue,s:c.start,e:c.start+c.out-c.in})).sort((x,y)=>x.s-y.s);
+  for(let i=0;i<use.length;i++)for(let j=i+1;j<use.length;j++){const x=use[i],y=use[j];if(y.s<x.e-0.05&&!(x.a===y.a&&x.b===y.b&&x.c.trackId!==y.c.trackId))issues.push({rule:'overlap',lines:[x.a+1,y.a+1],what:nm(x.c)+' line '+(x.a+1)+' and '+nm(y.c)+' line '+(y.a+1)+' play on top of each other ('+x.s.toFixed(2)+'–'+x.e.toFixed(2)+' s and '+y.s.toFixed(2)+'–'+y.e.toFixed(2)+' s).'})}
+  for(let i=1;i<use.length;i++){const p=use[i-1],q=use[i];if(q.a<p.a&&q.s>=p.e-0.05)issues.push({rule:'order',lines:[p.a+1,q.a+1],what:'Line '+(q.a+1)+' plays after line '+(p.a+1)+'.'})}
+  const per={};for(const u of use)for(let i=u.a;i<=u.b;i++){const l=P.lines[i];if(!l||!l.speakers||!l.speakers.includes(nm(u.c)))continue;const k=nm(u.c)+'#'+i;(per[k]=per[k]||[]).push(u)}
+  for(const k in per)if(per[k].length>1){const [who,i]=k.split('#');issues.push({rule:'twice',lines:[+i+1],what:who+' line '+(+i+1)+' is in use '+per[k].length+' times.'})}
+  for(const u of use)if(u.a>=P.lines.length)issues.push({rule:'gone',lines:[u.a+1],what:nm(u.c)+' has a take in use on line '+(u.a+1)+', which isn\'t in the script.'});
+  for(const u of use){const c=u.c;if(c.conv&&!convDone(c)&&!(typeof asRecorded==='function'&&asRecorded(S.story,nm(c))))issues.push({rule:'translation',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the translated take no longer covers what\'s in use. It needs translating again.'})}
+  if(si===S.scene)for(const u of use){const c=u.c;if(!T.has(c.takeId)&&!(c.conv&&T.has(c.conv.takeId)))issues.push({rule:'audio',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the take\'s audio isn\'t loaded (take '+(c.takeNo||'?')+').'})}
+  const key=S.story+':'+si,title=(S.stories[S.story]||{}).title||(storyDef(S.story)||{}).title||S.story;
+  HEALTH.map[key]={story:title,scene:si+1,checkedAt:new Date().toISOString(),issues};
+  if(fixed){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Put right '+fixed+' thing'+(fixed>1?'s':'')+' left wrong by an earlier version (line marks, or a line laid on top of another voice).'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30)}
+  if(issues.length)console.warn('Voice Magic health:',key,issues);
+  healthWrite();return {issues,fixed}}
+function healthSoon(){clearTimeout(HEALTH.timer);HEALTH.timer=setTimeout(()=>{if(A.recording||(typeof MX!=='undefined'&&MX.on))return healthSoon();try{healthCheck()}catch(e){console.warn('health',e)}},2500)}
+async function healthWrite(){if(FS.state!=='ok')return;
+  const all=Object.values(HEALTH.map),open=all.reduce((n,x)=>n+x.issues.length,0);
+  const o={format:'lazarus-health/1',help:'Voice Magic checks each scene as the author works. "issues" are problems it found and could not put right; "fixed" are ones it put right by itself. The Hub reads this.',
+    updatedAt:new Date().toISOString(),open,scenes:all.filter(x=>x.issues.length),fixed:HEALTH.fixes};
+  const txt=JSON.stringify({...o,updatedAt:undefined});if(txt===HEALTH.lastFile)return;HEALTH.lastFile=txt;
+  try{FS.busy++;await fsWrite('booth-health.json',JSON.stringify(o,null,2))}catch(e){}finally{FS.busy--}}
+function healthInit(){
+  const md=markDirty;markDirty=function(){const r=md.apply(this,arguments);healthSoon();return r};
+  const os=openScene;openScene=async function(){const r=await os.apply(this,arguments);healthSoon();return r};
+  healthSoon()}

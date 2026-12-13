@@ -1,0 +1,12 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1500,height:950}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(400);
+await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+await p.click('#bEditScript');await p.fill('#scriptTa','## Boss\nMACHINE POET: The deli guy calls me boss.\nMACHINE POET: Forty years.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+await p.evaluate(()=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MACHINE POET');[0,1].forEach((cue,i)=>{const id=X.uid(),d=new Float32Array(48000).map((_,k)=>0.2*Math.sin(k/20));X.addTake(id,d,48000);s.clips.push({id:X.uid(),trackId:tr.id,takeId:id,start:i*1.5,in:0,out:1,muted:false,cue,name:'mine',peak:0.2})});X.markDirty()});
+await p.evaluate(()=>{window.__W={};__T.FS.state='ok';__T.setFS(async(path,data)=>{window.__W[path]=data.length||data.size||0},async(path)=>{throw new Error('nf')})});
+await p.evaluate(()=>__T.lzWriteRead(0));await p.evaluate(()=>__T.lzWriteRead(0));await p.waitForTimeout(800);
+console.log('writes',await p.evaluate(()=>JSON.stringify(window.__W)));
+await p.click('#lzSw');await p.waitForTimeout(200);await p.screenshot({path:'shots/lz_menu.png'});
+console.log('board link',await p.evaluate(()=>__T.lzUrl()));
+console.log('ERR',errs.join('\n')||'none');await b.close()})();

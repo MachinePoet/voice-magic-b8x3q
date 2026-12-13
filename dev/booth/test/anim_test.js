@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');const fs=require('fs');
+const vid=fs.readFileSync(__dirname+'/cut-test.webm').toString('base64');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1800,height:1100}});const errs=[];
+p.on('pageerror',e=>errs.push(e.message));
+await p.addInitScript(v=>{const u=Uint8Array.from(atob(v),c=>c.charCodeAt(0));const files={};
+  const fh=(n,d)=>({kind:'file',name:n,async getFile(){return new File([d],n,{type:'video/mp4'})}});
+  const dir=(pre)=>({kind:'directory',async getDirectoryHandle(n){const q=pre?pre+'/'+n:n;if(!Object.keys(files).some(k=>k.startsWith(q+'/')))throw new DOMException('nf','NotFoundError');return dir(q)},
+    async*entries(){for(const k of Object.keys(files)){if(!k.startsWith(pre+'/'))continue;const r=k.slice(pre.length+1);if(!r.includes('/'))yield[r,fh(r,files[k])]}}});
+  window.__ADDF=(k)=>{files[k]=u};window.__LVM_TITLES=dir('')},vid);
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
+await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+const tid=await p.evaluate(()=>window.__T.storyDef(window.__T.S.story).titleId);console.log('titleId',tid);
+await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(600);
+console.log('no anim yet:',await p.evaluate(()=>document.getElementById('mxPicInfo').innerText.includes('animatic')));
+await p.evaluate(t=>{window.__ADDF(t+'/board/'+t+'_board_v1_animatic.mp4');window.__ADDF(t+'/board/'+t+'_board_v2_animatic.mp4')},tid);
+await p.click('#nav button[data-page="record"]');await p.waitForTimeout(200);await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(800);
+console.log('offer:',await p.evaluate(()=>document.getElementById('mxPicInfo').innerText.split('\n').filter(l=>/animatic/.test(l)).join(' | ')));
+await p.click('#mxBoardAnim');await p.waitForTimeout(1800);
+console.log('picture:',JSON.stringify(await p.evaluate(()=>window.__T.picOf())));
+console.log('after:',await p.evaluate(()=>document.getElementById('mxPicInfo').innerText.split('\n').filter(l=>/animatic/.test(l)).join(' | ')));
+await p.evaluate(t=>window.__ADDF(t+'/board/'+t+'_board_v3_animatic.mp4'),tid);
+await p.click('#nav button[data-page="record"]');await p.waitForTimeout(200);await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(800);
+console.log('newer:',await p.evaluate(()=>document.getElementById('mxPicInfo').innerText.split('\n').filter(l=>/animatic/.test(l)).join(' | ')));
+await p.screenshot({path:'shots/mix_board_anim.png'});
+console.log('ERR',errs.join('\n')||'none');await b.close()})();

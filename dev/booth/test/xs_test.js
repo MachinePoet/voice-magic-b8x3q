@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900}});const errs=[];
+p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_TUNNEL|AudioContext/.test(m.text()))errs.push(m.text())});
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
+const files={};for(const f of fs.readdirSync('scripts'))files[f]=fs.readFileSync('scripts/'+f,'utf8');
+const r=await p.evaluate(async files=>{const X=window.__T;
+  const dir={async*entries(){for(const n in files)yield [n,{kind:'file',getFile:async()=>new File([files[n]],n)}]}};
+  X.FS.dir={name:'raw',getDirectoryHandle:async n=>{if(n==='scripts')return dir;throw new Error('nf')}};X.FS.state='ok';
+  await X.xsScan();await new Promise(r=>setTimeout(r,300));
+  const opts=[...document.querySelectorAll('#storySel optgroup')].map(g=>g.label+': '+[...g.children].map(o=>o.textContent).join(' | '));
+  return opts},files);
+console.log(r.join('\n'));
+await p.selectOption('#storySel','x-spatula-tree');await p.waitForTimeout(500);
+await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+await p.evaluate(()=>window.LVM.go('record'));await p.waitForTimeout(300);await p.screenshot({path:'shots/desk_short.png'});
+console.log(JSON.stringify(await p.evaluate(()=>({story:window.LVM.story().title,lines:window.LVM.story().scenes}))));
+console.log('ERR',errs.join('\n')||'none');await b.close()})();

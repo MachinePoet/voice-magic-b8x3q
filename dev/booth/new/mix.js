@@ -52,7 +52,7 @@ function shellInit(){
   const _os=openScene;openScene=async function(i){await _os(i);MX.onScene()};
   const _ui=ui;ui=function(){_ui();MX.soft()};
   const _fu=fsUi;fsUi=function(){_fu();if(FS.state==='ok')writeGuide();try{MX.planTxt()}catch(e){}};
-  LIB.init();MX.init();castingInit();coInit();refreshInit();
+  LIB.init();MX.init();castingInit();coInit();refreshInit();healthInit();
   const h=location.hash.slice(1);
   go(PAGES[h]?h:(prefs.page||(prefs.view==='edit'?'tracks':'record')),true);
   if(FS.state==='ok')writeGuide();
@@ -759,7 +759,7 @@ SFX: Pigeons coo.
 
 When you save: set **updatedBy** to your name (claude or gpt) and **updatedAt** to now. Keep the file valid JSON. The booth checks every few seconds while the Mix page is open, and when the author comes back to it. If it can't parse the file it says so and leaves the mix as it was.
 
-## The company (company.json)
+## Health (booth-health.json)\n\n**booth-health.json** in the recordings folder is the booth's own check of each scene: lines on top of each other, lines out of script order, a line in use twice, a take on a line that's gone, a translation that no longer covers its take, a take with no audio. \"issues\" are what it couldn't put right; \"fixed\" is what it put right by itself. Read it before you work on a title, and tell the Hub about any issue.\n\n## The company (company.json)
 
 **company.json** in the recordings folder lists every voice in the Machine Poet company, for any project. Casting is not tied to a title: a voice joins the company once, and each project's roles pick from it. Read it to know who is available and where each voice has worked (credits). The booth rewrites it; don't edit it. To propose a voice, write **company.from-claude.json** (or -gpt) beside it: {"updatedBy":"claude","voices":[{"name":"...","voiceId":"...","notes":"..."}]}. The booth adds new names within seconds and never removes anyone; only the author takes a voice out.
 

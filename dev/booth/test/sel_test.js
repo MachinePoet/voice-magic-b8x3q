@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900}});const errs=[];
+p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_TUNNEL|AudioContext/.test(m.text()))errs.push(m.text())});
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
+const files={};for(const f of fs.readdirSync('scripts'))files[f]=fs.readFileSync('scripts/'+f,'utf8');
+await p.evaluate(async files=>{const X=window.__T;
+  const dir={async*entries(){for(const n in files)yield [n,{kind:'file',getFile:async()=>new File([files[n]],n)}]}};
+  X.FS.dir={name:'raw',getDirectoryHandle:async n=>{if(n==='scripts')return dir;throw new Error('nf')}};X.FS.state='ok';
+  X.setFS(async()=>{},async()=>{throw new Error('nf')});
+  await X.xsScan();await new Promise(r=>setTimeout(r,300))},files);
+await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+await p.evaluate(async()=>{await window.__T.openScene(2)});console.log('scene',await p.evaluate(()=>window.__T.S.scene));console.log('before',await p.evaluate(()=>window.__T.S.story));
+await p.selectOption('#storySel','x-boss');await p.waitForTimeout(1500);
+console.log('after',await p.evaluate(()=>window.__T.S.story),await p.evaluate(()=>document.getElementById('storySel').value));
+await p.waitForTimeout(6000);console.log('after 6s',await p.evaluate(()=>window.__T.S.story));
+console.log('ERR',errs.join('\n')||'none');await b.close()})();

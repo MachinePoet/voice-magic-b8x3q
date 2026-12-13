@@ -183,6 +183,12 @@ log('14 folders still connected',after.fs==='ok'&&after.lib==='ok');
 await go('record');await ev(()=>document.activeElement&&document.activeElement.blur());await row(0);await key(' ');await wait(900);
 log('14 an old take still plays',await ev(()=>/Playing/.test(document.body.innerText)));await key(' ');
 
+// 14b. The health check found nothing wrong in a normal session
+await wait(3000);
+const health=await ev(async()=>{try{const f=await window.__T.FS.dir.getFileHandle('booth-health.json');return JSON.parse(await(await f.getFile()).text())}catch(e){return null}});
+log('14 health file written, nothing open',!!health&&health.open===0);
+if(health&&health.open)log('14 health issues',health.scenes);
+
 // 15. Chrome loses everything: Restore from folder brings the session back
 await p.evaluate(async()=>{await new Promise(r=>{const q=indexedDB.deleteDatabase('mp-booth');q.onsuccess=q.onerror=q.onblocked=()=>r()})});
 await p.evaluate(()=>{try{localStorage.clear()}catch(e){}});
