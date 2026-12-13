@@ -70,7 +70,7 @@ function trRender(){
   b.textContent=t.conv&&t.conv===t.keep&&!t.need.length?'✓ Translated':'Translate'+(v?' → '+v:'');
   b.title=t.total?t.keep+' of '+t.total+' lines have a keeper; '+t.conv+' translated. Sends the keepers to ElevenLabs and brings them back onto the tracks.':'No lines to translate.';
   b.disabled=!t.keep||A.recording;b.classList.toggle('primary',!!t.keep&&t.conv<t.keep);
-  const m=$('#mxTranslate');if(m){m.hidden=!t.keep||t.conv===t.keep;m.textContent='Translate '+(t.keep-t.conv)+' line'+(t.keep-t.conv===1?'':'s')+(v?' → '+v:'')}
+  const m=$('#mxTranslate');if(m){m.hidden=!t.keep||t.conv===t.keep;m.textContent='Translate the mix'+(v?' → '+v:'');m.title=(t.keep-t.conv)+' line'+(t.keep-t.conv===1?'':'s')+' to translate. Sends your keepers to ElevenLabs and brings them back onto the mix.'}
 }
 async function translateScene(){
   if(A.recording)return toast('Stop recording first.');const t=trState();if(!t.keep)return toast('Keep a take of each line first.');
