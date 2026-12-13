@@ -217,7 +217,7 @@
     </div>
     <div class="row">
       <button id="bMic" class="primary">Turn mic on</button>
-      <select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select>
+      <label class="hint" title="Pick once. Voice Magic uses it every time and ignores a Bluetooth mic.">Mic <select id="micSel" aria-label="Microphone"><option value="">Pick your mic (turn the mic on first)</option></select></label>
     </div>
     <div class="row">
       <div class="meter" id="meter" title="Record peaks in the green band"><div class="zone" id="zone"></div><div class="bar" id="mbar"></div><div class="hold" id="mhold"></div><div class="ticks"><span>−60</span><span>−40</span><span>−24</span><span>−12</span><span>−6</span><span>0</span></div></div>
@@ -234,7 +234,7 @@
     </div>
     <div class="row">
       <label class="hint" title="Before you record a line, the booth plays the line just before it, so you're answering someone"><input type="checkbox" id="playIn"> Play the line before mine first</label>
-      <label class="hint" title="Where the booth's sound goes">Play through <select id="outSel" aria-label="Play through"><option value="">Windows default</option></select></label>
+      <label class="hint" title="Pick once. Voice Magic plays through it every time.">Headphones <select id="outSel" aria-label="Play through"><option value="">Windows default</option></select></label>
     </div>
     <h3 class="sub">Sound check</h3>
     <div class="row"><button id="bCheck" title="20 seconds: 8 of room quiet, then 8 of your loudest line">Run a sound check</button><span class="hint" id="checkTxt"></span></div>
