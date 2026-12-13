@@ -58,12 +58,12 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
   for(const c of recut){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
     const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts)continue;
-    for(const p of parts){const pc=s.clips.find(x=>x.fromRun===c.id&&!x.muted&&x.cue===p.line);if(pc&&(Math.abs(pc.in-p.in)>0.05||Math.abs(pc.out-p.out)>0.05)){pc.in=p.in;pc.out=p.out;delete pc.conv;pc.recut=true;fixed++}}}
+    for(const p of parts){const pc=s.clips.find(x=>x.fromRun===c.id&&!x.muted&&x.cue===p.line);if(pc&&(Math.abs(pc.in-p.in)>0.05||Math.abs(pc.out-p.out)>0.05)){pc.in=p.in;pc.out=p.out;if(!(c.conv&&p.in>=c.conv.cin-0.02&&p.out<=c.conv.cout+0.02))delete pc.conv;else pc.conv=c.conv;pc.recut=true;fixed++}}}
   for(const c of runs){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
     const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts){miss.push((c.cue+1)+'–'+(c.cueEnd+1));continue}
     for(const p of parts){for(const o of s.clips)if(!o.muted&&o!==c&&o.trackId===c.trackId&&o.cue===p.line&&(o.cueEnd==null||o.cueEnd===p.line))o.muted=true;
-      s.clips.push({...c,id:uid(),cue:p.line,cueEnd:p.line,in:p.in,out:p.out,start:(()=>{const pl=tpPlace(p.line);return pl?r3(pl.start+off):0})(),marks:undefined,conv:undefined,lineText:P.lines[p.line].text,lineEndText:undefined,lineId:undefined,muted:false,fromRun:c.id,name:'Line '+(p.line+1)+' · from a straight read'})}
+      s.clips.push({...c,id:uid(),cue:p.line,cueEnd:p.line,in:p.in,out:p.out,start:(()=>{const pl=tpPlace(p.line);return pl?r3(pl.start+off):0})(),marks:undefined,conv:(c.conv&&p.in>=c.conv.cin-0.02&&p.out<=c.conv.cout+0.02)?c.conv:undefined,lineText:P.lines[p.line].text,lineEndText:undefined,lineId:undefined,muted:false,fromRun:c.id,name:'Line '+(p.line+1)+' · from a straight read'})}
     c.muted=true;cut++}
   const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&isChar(c))ks.push([c,pl])});
   if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}

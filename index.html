@@ -1286,6 +1286,27 @@ function recTrackFor(mode){const s=sc();return mode==='scratch'?s.tracks.find(t=
 function curMode(){return['run','scratch','dub','pic'].includes(prefs.mode)?prefs.mode:'line'}
 const isScr=(s,c)=>{const tr=s.tracks.find(x=>x.id===c.trackId);return!!tr&&tr.role==='scratch'};
 function scriptPos(s,a,skip){let p=0;for(const c of s.clips){if(c===skip||c.muted||c.cue==null||isScr(s,c))continue;const cb=c.cueEnd!=null?c.cueEnd:c.cue;if(cb<a)p=Math.max(p,c.start+c.out-c.in+GAPV())}return p}
+/* Dec 12 2026: put right what earlier versions left wrong, quietly, when a scene opens.
+   1. A straight read's marks that point at another character's line are re-pointed, in order, at the reader's own lines.
+   2. A line recorded inside another voice's straight read (and so laid on top of it) gets its place between its neighbours:
+      the read opens up at that line, the line sits after the line before it, and what follows moves later if it must. */
+function repairScene(s,si){
+  const P=scenes()[si];if(!P||!s||!s.clips)return 0;let fixed=0;const nameOf=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name;
+  const speaks=(i,n)=>{const l=P.lines[i];return !!(l&&l.speakers&&l.speakers.includes(n))};
+  for(const c of s.clips){if(!c.marks||c.marks.length<2||c.cue==null||isScr(s,c))continue;const n=nameOf(c);if(!n||c.marks.every(m=>speaks(m.i,n)))continue;
+    const own=[];const b=c.cueEnd!=null?c.cueEnd:c.cue;for(let i=c.cue;i<=b;i++)if(speaks(i,n))own.push(i);
+    const ms=c.marks.slice().sort((x,y)=>x.t-y.t);if(own.length!==ms.length)continue;c.marks=ms.map((m,k)=>({...m,i:own[k]}));fixed++}
+  if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+si)return fixed;
+  const lineClips=s.clips.filter(c=>!c.muted&&c.cue!=null&&(c.cueEnd==null||c.cueEnd===c.cue)&&!isScr(s,c));
+  for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in;
+    const over=s.clips.filter(x=>x!==L&&!x.muted&&x.trackId!==L.trackId&&x.cue!=null&&!isScr(s,x)&&x.start<Le-0.05&&x.start+x.out-x.in>Ls+0.05);if(!over.length)continue;
+    for(const x of over.slice()){const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(x.cue<a&&xb>a&&x.marks)carveRun(s,x,a,a,false)}
+    const start=scriptPos(s,a,L),end=start+L.out-L.in;L.start=r3(start);
+    const later=s.clips.filter(c=>c!==L&&c.cue!=null&&c.cue>a&&!isScr(s,c)),used=later.filter(c=>!c.muted);
+    if(used.length){const need=end+GAPV()-Math.min(...used.map(c=>c.start));if(need>0)for(const c of later)c.start=r3(c.start+need)}
+    for(const o of s.clips)if(o!==L&&o.muted&&o.trackId===L.trackId&&o.cue===a)o.start=L.start;fixed++}
+  if(fixed){try{if(typeof DLGBUF!=='undefined')DLGBUF.clear()}catch(e){}markDirty()}
+  return fixed}
 function placeInScript(s,clip){
   /* v28: on a scene with places on the picture, a take goes to its line's place and nothing else moves */
   if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+S.scene){const pl=tpPlace(clip.cue);if(pl){const pic=picOf(),off=pic?pic.offset||0:0;clip.start=r3(pl.start+off);return}
@@ -1676,7 +1697,7 @@ function ui(){
 async function openScene(i){
   if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
   S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
-  migrateClips();const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
+  migrateClips();try{repairScene(sc(),S.scene)}catch(e){console.warn('repair',e)}const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
   {const ids=s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]);trimTakes(new Set(ids));await loadTakes(ids)}lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
 async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
@@ -1695,6 +1716,12 @@ function applyScriptText(id,txt){
   try{const s=st();
   const was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text;if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
   /* a take none of whose lines survive in the new script is set aside (still in the take list), so the mix never plays words that are gone */
+  /* Dec 12 2026: a straight read's line marks follow their words too (they were left on old line numbers, so a line added
+     before them put another voice's line on top of the read) */
+  p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i];if(!sc_||!P)return;for(const c of sc_.clips){if(!c.marks||!c.marks.length)continue;
+    const out=[];for(const m of c.marks){const t=P.lines[m.i]&&P.lines[m.i].text;if(t==null){out.push(m);continue}if(q.lines[m.i]&&q.lines[m.i].text===t){out.push(m);continue}
+      let best=-1;q.lines.forEach((l,j)=>{if(l.text===t&&(best<0||Math.abs(j-m.i)<Math.abs(best-m.i)))best=j});if(best>=0)out.push({...m,i:best})}
+    c.marks=out.length?out.sort((x,y)=>x.t-y.t):undefined}});
   p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i];if(!sc_||!P)return;const now=new Set(q.lines.map(l=>l.text));for(const c of sc_.clips){if(c.cue==null||c.muted)continue;const b=c.cueEnd!=null?c.cueEnd:c.cue;let any=false;for(let k=c.cue;k<=b;k++){const l=P.lines[k];if(!l||!l.speakers.length||now.has(l.text)){any=true;break}}if(!any){c.muted=true;aside++}}});
   p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
       let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
@@ -1991,6 +2018,8 @@ $('#bHelp').onclick=openHelp;$('#hClose').onclick=closeHelp;$('#help').addEventL
 
 /* ---------- v7: shared helpers ---------- */
 const GAPV=()=>{const g=+prefs.gap;return isFinite(g)&&g>=0&&g<=3?g:0.4};
+/* a converted take still counts when only part of it is used (a straight read cut into lines) */
+function convDone(c){return!!(c&&c.conv&&c.in>=c.conv.cin-0.02&&c.out<=c.conv.cout+0.02)}
 function srcOf(c,useConv){if(useConv&&c.conv&&T.has(c.conv.takeId))return{tk:T.get(c.conv.takeId),base:c.conv.base,conv:true};return{tk:T.get(c.takeId),base:0,conv:false}}
 function useConvExport(){const e=$('#expConv');return!!(e&&e.checked)}
 function askHtml(title,html,yes){return new Promise(res=>{$('#mTitle').textContent=title;$('#mBody').innerHTML=html;$('#mYes').textContent=yes||'OK';$('#mYes').hidden=!yes;$('#mNo').textContent=yes?'Cancel':'Close';$('#modal').hidden=false;const done=v=>{$('#modal').hidden=true;$('#mYes').hidden=false;$('#mNo').textContent='Cancel';$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
@@ -2198,7 +2227,7 @@ function convPlan(scope){
     if(tv&&tv.live){o.live=true;continue}
     if(!cast.convert){o.skip=true;continue}
     if(!cast.voiceName&&!cast.voiceId){o.noVoice=true;continue}
-    if(c.conv&&c.conv.sig===castSig(cast)&&c.conv.cin===c.in&&c.conv.cout===c.out){o.done++;continue}
+    if(c.conv&&c.conv.sig===castSig(cast)&&convDone(c)){o.done++;continue}
     o.clips.push({si,c,tr});o.secs+=c.out-c.in;if(c.peak>=0.989)o.clipped++;
   }}
   return Object.values(out);
@@ -3764,7 +3793,7 @@ function shortsInit(){
 function asRecorded(storyId,name){const c=((S.stories[storyId]||{}).cast||{})[name];if(!c)return false;const tv=troupeFind(c.voiceName);return!!(tv&&tv.live)||c.convert===false}
 function trState(){
   const s=sc(),P=scenes()[S.scene],need=[];let keep=0,conv=0,total=0;const trN=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name;
-  P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=s.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char');if(ks.length){keep++;if(ks.every(c=>(c.conv&&c.conv.cin===c.in&&c.conv.cout===c.out)||asRecorded(S.story,trN(c))))conv++}else need.push(i+1)});
+  P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=s.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char');if(ks.length){keep++;if(ks.every(c=>convDone(c)||asRecorded(S.story,trN(c))))conv++}else need.push(i+1)});
   const voices=[...new Set(s.tracks.filter(t=>t.role==='char'&&!asRecorded(S.story,t.name)&&s.clips.some(c=>c.trackId===t.id&&!c.muted)).map(t=>castOf(t.name).voiceName).filter(Boolean))];
   return{total,keep,conv,need,voices};
 }
@@ -3949,12 +3978,12 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
   for(const c of recut){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
     const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts)continue;
-    for(const p of parts){const pc=s.clips.find(x=>x.fromRun===c.id&&!x.muted&&x.cue===p.line);if(pc&&(Math.abs(pc.in-p.in)>0.05||Math.abs(pc.out-p.out)>0.05)){pc.in=p.in;pc.out=p.out;delete pc.conv;pc.recut=true;fixed++}}}
+    for(const p of parts){const pc=s.clips.find(x=>x.fromRun===c.id&&!x.muted&&x.cue===p.line);if(pc&&(Math.abs(pc.in-p.in)>0.05||Math.abs(pc.out-p.out)>0.05)){pc.in=p.in;pc.out=p.out;if(!(c.conv&&p.in>=c.conv.cin-0.02&&p.out<=c.conv.cout+0.02))delete pc.conv;else pc.conv=c.conv;pc.recut=true;fixed++}}}
   for(const c of runs){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
     const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts){miss.push((c.cue+1)+'–'+(c.cueEnd+1));continue}
     for(const p of parts){for(const o of s.clips)if(!o.muted&&o!==c&&o.trackId===c.trackId&&o.cue===p.line&&(o.cueEnd==null||o.cueEnd===p.line))o.muted=true;
-      s.clips.push({...c,id:uid(),cue:p.line,cueEnd:p.line,in:p.in,out:p.out,start:(()=>{const pl=tpPlace(p.line);return pl?r3(pl.start+off):0})(),marks:undefined,conv:undefined,lineText:P.lines[p.line].text,lineEndText:undefined,lineId:undefined,muted:false,fromRun:c.id,name:'Line '+(p.line+1)+' · from a straight read'})}
+      s.clips.push({...c,id:uid(),cue:p.line,cueEnd:p.line,in:p.in,out:p.out,start:(()=>{const pl=tpPlace(p.line);return pl?r3(pl.start+off):0})(),marks:undefined,conv:(c.conv&&p.in>=c.conv.cin-0.02&&p.out<=c.conv.cout+0.02)?c.conv:undefined,lineText:P.lines[p.line].text,lineEndText:undefined,lineId:undefined,muted:false,fromRun:c.id,name:'Line '+(p.line+1)+' · from a straight read'})}
     c.muted=true;cut++}
   const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&isChar(c))ks.push([c,pl])});
   if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}
@@ -4330,7 +4359,7 @@ function sceneStats(id,si){
   const s=S.stories[id],P=(S.parsed[id]||[])[si],scn=s&&s.scenes[si];if(!P||!scn)return null;
   const trk=new Map((scn.tracks||[]).map(t=>[t.id,t]));let total=0,kept=0,conv=0,live=0;
   P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=scn.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(trk.get(c.trackId)||{}).role==='char');
-    if(ks.length){kept++;const ar=c=>asRecorded(id,(trk.get(c.trackId)||{}).name);if(ks.every(c=>c.fromGuff||ar(c)||(c.conv&&c.conv.cin===c.in&&c.conv.cout===c.out)))conv++;if(ks.some(c=>c.fromGuff||ar(c)))live++}});
+    if(ks.length){kept++;const ar=c=>asRecorded(id,(trk.get(c.trackId)||{}).name);if(ks.every(c=>c.fromGuff||ar(c)||convDone(c)))conv++;if(ks.some(c=>c.fromGuff||ar(c)))live++}});
   const m=scn.mix||{},cues=(m.cues||[]).length,notes=(m.notes||[]).filter(n=>!n.done).length,pic=!!(m.picture&&m.picture.dur);
   const st_={script:total>0,recorded:total>0&&kept===total,translated:total>0&&kept===total&&conv===total,picture:pic,mixed:cues>0&&notes===0&&!!m.lastExport,handed:!!m.handoff};
   let next='Record the lines';if(st_.recorded&&!st_.translated)next='Translate';else if(st_.translated&&!pic)next='Load the cut';else if(st_.translated&&pic&&!cues)next='Lay in the sound';else if(cues&&notes)next=notes+' note'+(notes>1?'s':'')+' open';else if(cues&&!m.lastExport)next='Export the mix';else if(m.lastExport&&!m.handoff)next='Hand off';else if(m.handoff)next='Done';if(!total)next='No lines yet';
