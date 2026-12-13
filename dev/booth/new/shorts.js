@@ -21,8 +21,14 @@ async function xsScan(quiet){
     found.sort((a,b)=>a.order-b.order||a.title.localeCompare(b.title));for(const d of found){const i=DATA.stories.findIndex(x=>x.id===d.id);if(i>=0)DATA.stories.splice(i,1)}
     const was=new Map(XS.defs.map(d=>[d.id,d])),added=[],changed=[];
     for(const d of found){const o=was.get(d.id);if(!o)added.push(d.title);else if(o.script!==d.script||o.title!==d.title)changed.push(d);xsAdd(d)}
-    // a script edited in the folder replaces the booth's copy only while nothing is recorded for it
-    const held=[];for(const d of changed){const s=S.stories[d.id];if(!s)continue;const rec=s.scenes.some(x=>x.clips.length);if(rec&&s.script!==d.script){XS.newer[d.id]=d.script;held.push(d.title)}if(!rec&&s.script!==d.script){delete XS.newer[d.id];s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1))}}
+    // a script changed in the folder comes in by itself (Dec 12 2026). Takes follow their words; takes of words that are gone are set aside.
+    // The booth remembers which folder text it last took (scriptSrc), so an edit made in the booth isn't overwritten until the folder changes again.
+    const took=[];for(const d of found){const s=S.stories[d.id];if(!s)continue;if(s.script===d.script){s.scriptSrc=d.script;continue}
+      if(s.scriptSrc===d.script)continue;const rec=s.scenes.some(x=>x.clips.length);
+      if(!rec){s.script=d.script;S.parsed[d.id]=parseScript(d.script);while(s.scenes.length<S.parsed[d.id].length)s.scenes.push({tracks:null,clips:[],exports:0});S.parsed[d.id].forEach((p,i)=>ensureTracks(s,i,p));s.scriptSrc=d.script;if(S.story===d.id)openScene(Math.min(S.scene,scenes().length-1));toast(d.title+': the new script from the folder is in.',6000);continue}
+      if(A.recording&&S.story===d.id)continue;
+      const r=applyScriptText(d.id,d.script);s.scriptSrc=d.script;delete XS.newer[d.id];took.push(d.title);if(S.story===d.id){S.cue=Math.min(S.cue,Math.max(0,(scenes()[S.scene]||{lines:[1]}).lines.length-1));openScene(Math.min(S.scene,scenes().length-1))}scriptToast(d.title,r,true)}
+    if(took.length)markDirty();
     for(const d of found){if(!S.stories[d.id])initStory(d.id);
       // voice: MACHINE POET = Lucy Guff; OTHER = Name  (fills an empty cast only)
       if(d.voice){const st_=S.stories[d.id];for(const part of d.voice.split(';')){const m=part.match(/^\s*(.+?)\s*=\s*(.+?)\s*$/);if(!m)continue;const ch=m[1].toUpperCase();const prev=S.story;S.story=d.id;const c=castOf(ch);if(!c.voiceName){const tv=troupeFind(m[2]);c.voiceName=tv?tv.name:m[2];c.voiceId=(tv&&tv.id)||'';c.convert=!(tv&&tv.live)}S.story=prev}}}
@@ -32,7 +38,6 @@ async function xsScan(quiet){
     await idbPut('meta','xstories',{at:XS.at,defs:XS.defs});
     if(S.story&&!storyDef(S.story))await openStory(DATA.stories[0].id);
     renderPickers();if(added.length&&!quiet)toast('New in the story list: '+added.slice(0,4).join(', ')+(added.length>4?' and '+(added.length-4)+' more':'')+'.',6000);
-    if(held.length)toast(held.slice(0,3).join(', ')+(held.length>1?' have':' has')+' a newer script in the folder. '+(held.length>1?'They have':'It has')+' takes, so the booth kept its copy: open Edit script and press Use the folder\'s version.',9000);
     if(added.length||changed.length)markDirty();
   }catch(e){if(!quiet)toast("Couldn't read the scripts folder: "+(e&&e.message||e),6000)}
   finally{XS.busy=false}
@@ -48,6 +53,7 @@ function shortsInit(){
   const _fu=fsUi;let scanned=false;fsUi=function(){_fu();if(FS.state==='ok'&&!scanned){scanned=true;xsScan(true)}};
   if(FS.state==='ok'){scanned=true;xsScan(true)}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FS.state==='ok'&&Date.now()-XS.at>20000)xsScan()});
+  setInterval(()=>{if(!document.hidden&&FS.state==='ok'&&!A.recording&&Date.now()-XS.at>12000)xsScan(true)},15000);
 }
 
 /* ---------- Translate: the keepers go to the cast voice in one press, come back onto the tracks, and the Mix page takes them ---------- */

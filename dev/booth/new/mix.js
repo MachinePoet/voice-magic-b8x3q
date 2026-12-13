@@ -52,7 +52,7 @@ function shellInit(){
   const _os=openScene;openScene=async function(i){await _os(i);MX.onScene()};
   const _ui=ui;ui=function(){_ui();MX.soft()};
   const _fu=fsUi;fsUi=function(){_fu();if(FS.state==='ok')writeGuide();try{MX.planTxt()}catch(e){}};
-  LIB.init();MX.init();castingInit();coInit();
+  LIB.init();MX.init();castingInit();coInit();refreshInit();
   const h=location.hash.slice(1);
   go(PAGES[h]?h:(prefs.page||(prefs.view==='edit'?'tracks':'record')),true);
   if(FS.state==='ok')writeGuide();
@@ -794,3 +794,17 @@ const API={
   play:from=>{go('mix');MX.play(from==null?MX.pos:+from)},stop:()=>MX.stop(),
   exportMix:()=>{go('mix');return exportMix()}
 };
+
+/* Dec 12 2026: the ↻ Refresh button. Saves, then loads the newest Voice Magic past every cache (no Ctrl+Shift+R). */
+function refreshInit(){
+  try{const u=new URL(location.href);if(u.searchParams.has('fresh')){u.searchParams.delete('fresh');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}}catch(e){}
+  const b=$('#bRefresh');if(!b)return;
+  b.onclick=async()=>{
+    if(A.recording){toast('Stop recording first (R), then refresh.',4000);return}
+    b.disabled=true;b.textContent='Saving…';
+    try{if(MX.on)MX.stop()}catch(e){}
+    try{await saveStateNow()}catch(e){}
+    for(let i=0;i<30&&FS.busy>0;i++)await new Promise(r=>setTimeout(r,100));
+    window.__refreshing=true;b.textContent='Loading…';
+    const u=new URL(location.href);u.searchParams.set('fresh',Date.now().toString(36));location.replace(u.toString())};
+}

@@ -627,3 +627,6 @@ details.fold-sec>summary h2{margin:0}
 .co-row:hover{background:var(--panel2)}
 .co-who{min-width:0;display:flex;flex-direction:column}.co-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.co-who .hint{font-size:12.5px;line-height:1.35}
 @media (max-width:720px){.co-row{grid-template-columns:36px minmax(0,1fr) 30px}.co-notes{grid-column:2/4}}
+
+.crumb .refresh{min-height:36px;padding:0 14px;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+.crumb .refresh:hover{border-color:var(--accent,currentColor)}

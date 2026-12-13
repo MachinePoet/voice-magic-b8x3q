@@ -694,20 +694,32 @@ $('#scPrev').onclick=()=>openScene(S.scene-1);$('#scNext').onclick=()=>openScene
 $('#bEditScript').onclick=()=>{$('#scriptTa').value=st().script;{const f=XS.newer&&XS.newer[S.story],bf=$('#bScriptFolder');if(bf){bf.hidden=!(f&&f!==st().script);bf.onclick=()=>{$('#scriptTa').value=f;toast('The folder\'s version is in the box. Apply keeps your takes on their lines.',6000)}}}$('#lines').hidden=true;$('#now').hidden=true;$('#editBox').hidden=false;$('#bEditScript').disabled=true};
 $('#bScriptCancel').onclick=closeEdit;
 function closeEdit(){$('#lines').hidden=false;$('#now').hidden=false;$('#editBox').hidden=true;$('#bEditScript').disabled=false}
+/* Dec 12 2026: one routine applies a new script to any story, from the editor or from the folder.
+   Takes follow their words to the new line; takes on words that changed stay put and are reported. */
+function applyScriptText(id,txt){
+  const prev=S.story;S.story=id;let moved=0,lostT=0,aside=0;const p=parseScript(txt);
+  try{const s=st();
+  const was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text;if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
+  /* a take none of whose lines survive in the new script is set aside (still in the take list), so the mix never plays words that are gone */
+  p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i];if(!sc_||!P)return;const now=new Set(q.lines.map(l=>l.text));for(const c of sc_.clips){if(c.cue==null||c.muted)continue;const b=c.cueEnd!=null?c.cueEnd:c.cue;let any=false;for(let k=c.cue;k<=b;k++){const l=P.lines[k];if(!l||!l.speakers.length||now.has(l.text)){any=true;break}}if(!any){c.muted=true;aside++}}});
+  p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
+      let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
+      if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else if(!c.muted)lostT++}});
+  /* v28: a take over several lines (a straight read) keeps its last line too, so a line added in the middle falls inside it */
+  p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cueEnd==null||!c.lineEndText)continue;if(q.lines[c.cueEnd]&&q.lines[c.cueEnd].text===c.lineEndText&&c.cueEnd>=c.cue)continue;
+      let best=-1;q.lines.forEach((l,j)=>{if(j>=c.cue&&l.text===c.lineEndText&&(best<0||Math.abs(j-c.cueEnd)<Math.abs(best-c.cueEnd)))best=j});if(best>=0)c.cueEnd=best;else c.cueEnd=Math.min(c.cueEnd,(p[i]?p[i].lines.length:1)-1)}});
+  if(s.script!==txt)s.scriptWas=s.script;s.script=txt;S.parsed[id]=p;p.forEach((q,i)=>{const sc_=s.scenes[i];if(sc_)for(const c of sc_.clips)if(c.cue!=null&&!c.lineId&&c.lineText)stampLine(c,i)});
+  while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));
+  }finally{S.story=prev}
+  try{markDirty()}catch(e){}
+  return {moved,lostT,aside,scenes:p.length}}
+function scriptToast(title,r,fromFolder){const bits=[];if(fromFolder)bits.push(title+': the new script from the folder is in.');if(r.moved)bits.push(r.moved+' take'+(r.moved>1?'s':'')+' followed '+(r.moved>1?'their lines':'its line')+' to the new place.');if(r.aside)bits.push(r.aside+' take'+(r.aside>1?'s':'')+' of words that are gone '+(r.aside>1?'were':'was')+' set aside.');if(r.lostT>0)bits.push(r.lostT+' take'+(r.lostT>1?'s are':' is')+' on lines whose words changed: check Tracks.');if(bits.length)setTimeout(()=>toast(bits.join(' '),10000),300)}
 $('#bScriptApply').onclick=async()=>{
   const txt=$('#scriptTa').value;const p=parseScript(txt);const s=st();
   const lost=s.scenes.slice(p.length).filter(x=>x.clips.length).length;
   if(lost&&!await ask('Scenes with audio would drop off','The new script has fewer scenes. '+lost+' scene'+(lost>1?'s':'')+' with recorded clips at the end would be hidden (the audio stays in storage).','Apply anyway'))return;
-  const was=S.parsed[S.story]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text;if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
-  let moved=0,lostT=0;p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
-      let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
-      if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else lostT++}});
-  /* v28: a take over several lines (a straight read) keeps its last line too, so a line added in the middle falls inside it */
-  p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cueEnd==null||!c.lineEndText)continue;if(q.lines[c.cueEnd]&&q.lines[c.cueEnd].text===c.lineEndText&&c.cueEnd>=c.cue)continue;
-      let best=-1;q.lines.forEach((l,j)=>{if(j>=c.cue&&l.text===c.lineEndText&&(best<0||Math.abs(j-c.cueEnd)<Math.abs(best-c.cueEnd)))best=j});if(best>=0)c.cueEnd=best}});
-  s.script=txt;S.scene=Math.min(S.scene,p.length-1);S.cue=0;S.parsed[S.story]=p;p.forEach((q,i)=>{const sc_=s.scenes[i];if(sc_)for(const c of sc_.clips)if(c.cue!=null&&!c.lineId&&c.lineText)stampLine(c,i)});
-  if(moved||lostT)setTimeout(()=>toast((moved?moved+' take'+(moved>1?'s':'')+' followed '+(moved>1?'their lines':'its line')+' to the new place in the script. ':'')+(lostT?lostT+' take'+(lostT>1?'s are':' is')+' on lines whose words changed: check them on Tracks.':''),9000),300);
-  while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));closeEdit();openScene(Math.min(S.scene,p.length-1));
+  const r=applyScriptText(S.story,txt);S.scene=Math.min(S.scene,p.length-1);S.cue=0;scriptToast('',r,false);
+  closeEdit();openScene(Math.min(S.scene,p.length-1));
 };
 
 /* tracks */
@@ -849,7 +861,7 @@ addEventListener('keydown',e=>{
   else if(k==='Escape'){S.selClip=null;bgDirty=true;draw()}
 });
 document.addEventListener('click',e=>{const b=e.target.closest('button,input[type=range],input[type=checkbox]');if(b&&e.detail>0&&!b.closest('.modal'))b.blur()});
-addEventListener('beforeunload',e=>{if(A.recording||S.dirty||FS.busy>0){e.preventDefault();e.returnValue=''}});
+addEventListener('beforeunload',e=>{if(A.recording||(!window.__refreshing&&(S.dirty||FS.busy>0))){e.preventDefault();e.returnValue=''}});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{for(const k in cssCache)delete cssCache[k];bgDirty=true;draw()});
 new MutationObserver(()=>{for(const k in cssCache)delete cssCache[k];bgDirty=true;draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
