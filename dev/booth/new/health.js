@@ -7,6 +7,7 @@
      overlap      no two lines in use play on top of each other                          (a line laid inside another voice's read is fixed)
      order        lines in use play in script order
      twice        a character's line is in use only once
+     same-audio   two lines in use never play the same stretch of one take               (a straight-read piece that grew back is fixed)
      gone         every line in use still exists in the script
      translation  a translated take covers what is in use (else it needs translating again)
      audio        every take in use has its audio
@@ -22,6 +23,8 @@ function healthCheck(si){
   for(let i=1;i<use.length;i++){const p=use[i-1],q=use[i];if(q.a<p.a&&q.s>=p.e-0.05)issues.push({rule:'order',lines:[p.a+1,q.a+1],what:'Line '+(q.a+1)+' plays after line '+(p.a+1)+'.'})}
   const per={};for(const u of use)for(let i=u.a;i<=u.b;i++){const l=P.lines[i];if(!l||!l.speakers||!l.speakers.includes(nm(u.c)))continue;const k=nm(u.c)+'#'+i;(per[k]=per[k]||[]).push(u)}
   for(const k in per)if(per[k].length>1){const [who,i]=k.split('#');issues.push({rule:'twice',lines:[+i+1],what:who+' line '+(+i+1)+' is in use '+per[k].length+' times.'})}
+  {const byTake={};for(const u of use)(byTake[u.c.takeId+'|'+u.c.trackId]=byTake[u.c.takeId+'|'+u.c.trackId]||[]).push(u);
+   for(const k in byTake){const us=byTake[k];for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){const x=us[i].c,y=us[j].c;if(x.in<y.out-0.05&&y.in<x.out-0.05)issues.push({rule:'same-audio',lines:[us[i].a+1,us[j].a+1],what:nm(x)+' lines '+(us[i].a+1)+' and '+(us[j].a+1)+' play the same stretch of take '+(x.takeNo||'?')+'.'})}}}
   for(const u of use)if(u.a>=P.lines.length)issues.push({rule:'gone',lines:[u.a+1],what:nm(u.c)+' has a take in use on line '+(u.a+1)+', which isn\'t in the script.'});
   for(const u of use){const c=u.c;if(c.conv&&!convDone(c)&&!(typeof asRecorded==='function'&&asRecorded(S.story,nm(c))))issues.push({rule:'translation',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the translated take no longer covers what\'s in use. It needs translating again.'})}
   if(si===S.scene)for(const u of use){const c=u.c;if(!T.has(c.takeId)&&!(c.conv&&T.has(c.conv.takeId)))issues.push({rule:'audio',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the take\'s audio isn\'t loaded (take '+(c.takeNo||'?')+').'})}

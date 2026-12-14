@@ -34,5 +34,18 @@ await ev(()=>{const pk=document.getElementById('pick');if(pk&&!pk.hidden){const 
 const tl=await ev(()=>window.__T.dlgItems().filter(x=>!x.c.muted).map(x=>({who:x.tr.name,line:x.line,end:x.lineEnd,s:+x.start.toFixed(2),e:+x.end.toFixed(2)})));
 log('timeline',tl.map(x=>x.who.split(' ')[0]+' '+x.line+(x.end!==x.line?'-'+x.end:'')+' '+x.s+'-'+x.e).join(' | '));
 log('David sits between line 3 and line 5, nothing on top of anything',tl.length===3&&tl[1].who==='DAVID'&&tl[0].end===3&&tl[2].line===5&&tl.every((x,i)=>i===0||x.s>=tl[i-1].e-0.01));
+// then the picture's places arrive and he puts every keeper on its place (Dec 13: David's last line grew back over the whole read)
+const tid=await ev(()=>window.__T.DATA.stories.find(d=>d.id===window.__T.S.story).titleId);
+await ev(async([tid])=>{const r=await navigator.storage.getDirectory();let d=await r.getDirectoryHandle('raw');for(const x of [tid,'board'])d=await d.getDirectoryHandle(x,{create:true});
+  const w=await(await d.getFileHandle(tid+'_board_v1.board.json',{create:true})).createWritable();
+  await w.write(JSON.stringify({place:[{scene:1,line:1,start:0,end:3,text:'Went fishing at the retention pond behind Walmart.'},{scene:1,line:2,start:8,end:10,text:'Caught a shopping cart named David.'},{scene:1,line:3,start:12,end:15,text:'Lives in my garage now and curses like a sailor.'},{scene:1,line:4,start:16,end:18,text:'You clanker, I was happy down there.'},{scene:1,line:5,start:20,end:22,text:'Should have tossed him back.'}]}));await w.close()},[tid]);
+await ev(()=>window.__T.tpTidy(true));await wait(800);
+const placed=await ev(()=>{const s=window.__T.sc();return s.clips.filter(c=>!c.muted).map(c=>({line:c.cue+1,who:s.tracks.find(t=>t.id===c.trackId).name,take:c.takeId,in:+c.in.toFixed(2),out:+c.out.toFixed(2),start:+c.start.toFixed(2)})).sort((a,b)=>a.line-b.line)});
+log('after putting every keeper on its place',placed.map(x=>x.who.split(' ')[0]+' '+x.line+' @'+x.start+' take['+x.in+'–'+x.out+']').join(' | '));
+log('every line on its own place',placed[0].start===0&&placed.find(x=>x.line===4).start===16&&placed.find(x=>x.line===5).start===20);
+const mp=placed.filter(x=>x.who==='MACHINE POET');
+log('no two lines play the same stretch of the read',mp.every((x,i)=>i===0||x.in>=mp[i-1].out-0.05));
+log('the last line is just the last line',mp[mp.length-1].out-mp[mp.length-1].in<4);
+log('the health check finds nothing',await ev(()=>window.__T.healthCheck().issues.filter(i=>i.rule!=='audio').length===0));
 await p.screenshot({path:process.argv[2]||'insert.png'});
 const bad=Object.entries(R).filter(([k,v])=>v===false);console.log(bad.length?'FAIL '+bad.map(x=>x[0]).join(' | '):'PASS');console.log('ERR',errs.join('\n')||'none');await b.close()})();

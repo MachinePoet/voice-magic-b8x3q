@@ -315,6 +315,11 @@ function repairScene(s,si){
   for(const c of s.clips){if(!c.marks||c.marks.length<2||c.cue==null||isScr(s,c))continue;const n=nameOf(c);if(!n||c.marks.every(m=>speaks(m.i,n)))continue;
     const own=[];const b=c.cueEnd!=null?c.cueEnd:c.cue;for(let i=c.cue;i<=b;i++)if(speaks(i,n))own.push(i);
     const ms=c.marks.slice().sort((x,y)=>x.t-y.t);if(own.length!==ms.length)continue;c.marks=ms.map((m,k)=>({...m,i:own[k]}));fixed++}
+  /* 3. Two lines in use never play the same stretch of the same take (a piece of a straight read that grew back over
+        the lines before it): the later line starts where the line before it ends. */
+  {const byTake={};for(const c of s.clips){if(c.muted||c.cue==null||isScr(s,c))continue;(byTake[c.takeId+'|'+c.trackId]=byTake[c.takeId+'|'+c.trackId]||[]).push(c)}
+   for(const k in byTake){const cs=byTake[k].sort((x,y)=>x.cue-y.cue);for(let j=1;j<cs.length;j++){const pv=cs[j-1],c=cs[j];if(c.cue<=(pv.cueEnd!=null?pv.cueEnd:pv.cue))continue;
+     if(c.in<pv.out-0.05&&c.out>pv.out+0.3){c.in=r3(pv.out);fixed++}}}}
   if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+si)return fixed;
   const lineClips=s.clips.filter(c=>!c.muted&&c.cue!=null&&(c.cueEnd==null||c.cueEnd===c.cue)&&!isScr(s,c));
   for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in;

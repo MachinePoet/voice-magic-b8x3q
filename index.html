@@ -1296,6 +1296,11 @@ function repairScene(s,si){
   for(const c of s.clips){if(!c.marks||c.marks.length<2||c.cue==null||isScr(s,c))continue;const n=nameOf(c);if(!n||c.marks.every(m=>speaks(m.i,n)))continue;
     const own=[];const b=c.cueEnd!=null?c.cueEnd:c.cue;for(let i=c.cue;i<=b;i++)if(speaks(i,n))own.push(i);
     const ms=c.marks.slice().sort((x,y)=>x.t-y.t);if(own.length!==ms.length)continue;c.marks=ms.map((m,k)=>({...m,i:own[k]}));fixed++}
+  /* 3. Two lines in use never play the same stretch of the same take (a piece of a straight read that grew back over
+        the lines before it): the later line starts where the line before it ends. */
+  {const byTake={};for(const c of s.clips){if(c.muted||c.cue==null||isScr(s,c))continue;(byTake[c.takeId+'|'+c.trackId]=byTake[c.takeId+'|'+c.trackId]||[]).push(c)}
+   for(const k in byTake){const cs=byTake[k].sort((x,y)=>x.cue-y.cue);for(let j=1;j<cs.length;j++){const pv=cs[j-1],c=cs[j];if(c.cue<=(pv.cueEnd!=null?pv.cueEnd:pv.cue))continue;
+     if(c.in<pv.out-0.05&&c.out>pv.out+0.3){c.in=r3(pv.out);fixed++}}}}
   if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+si)return fixed;
   const lineClips=s.clips.filter(c=>!c.muted&&c.cue!=null&&(c.cueEnd==null||c.cueEnd===c.cue)&&!isScr(s,c));
   for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in;
@@ -3743,6 +3748,7 @@ function coInit(){
      overlap      no two lines in use play on top of each other                          (a line laid inside another voice's read is fixed)
      order        lines in use play in script order
      twice        a character's line is in use only once
+     same-audio   two lines in use never play the same stretch of one take               (a straight-read piece that grew back is fixed)
      gone         every line in use still exists in the script
      translation  a translated take covers what is in use (else it needs translating again)
      audio        every take in use has its audio
@@ -3758,6 +3764,8 @@ function healthCheck(si){
   for(let i=1;i<use.length;i++){const p=use[i-1],q=use[i];if(q.a<p.a&&q.s>=p.e-0.05)issues.push({rule:'order',lines:[p.a+1,q.a+1],what:'Line '+(q.a+1)+' plays after line '+(p.a+1)+'.'})}
   const per={};for(const u of use)for(let i=u.a;i<=u.b;i++){const l=P.lines[i];if(!l||!l.speakers||!l.speakers.includes(nm(u.c)))continue;const k=nm(u.c)+'#'+i;(per[k]=per[k]||[]).push(u)}
   for(const k in per)if(per[k].length>1){const [who,i]=k.split('#');issues.push({rule:'twice',lines:[+i+1],what:who+' line '+(+i+1)+' is in use '+per[k].length+' times.'})}
+  {const byTake={};for(const u of use)(byTake[u.c.takeId+'|'+u.c.trackId]=byTake[u.c.takeId+'|'+u.c.trackId]||[]).push(u);
+   for(const k in byTake){const us=byTake[k];for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){const x=us[i].c,y=us[j].c;if(x.in<y.out-0.05&&y.in<x.out-0.05)issues.push({rule:'same-audio',lines:[us[i].a+1,us[j].a+1],what:nm(x)+' lines '+(us[i].a+1)+' and '+(us[j].a+1)+' play the same stretch of take '+(x.takeNo||'?')+'.'})}}}
   for(const u of use)if(u.a>=P.lines.length)issues.push({rule:'gone',lines:[u.a+1],what:nm(u.c)+' has a take in use on line '+(u.a+1)+', which isn\'t in the script.'});
   for(const u of use){const c=u.c;if(c.conv&&!convDone(c)&&!(typeof asRecorded==='function'&&asRecorded(S.story,nm(c))))issues.push({rule:'translation',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the translated take no longer covers what\'s in use. It needs translating again.'})}
   if(si===S.scene)for(const u of use){const c=u.c;if(!T.has(c.takeId)&&!(c.conv&&T.has(c.conv.takeId)))issues.push({rule:'audio',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the take\'s audio isn\'t loaded (take '+(c.takeNo||'?')+').'})}
@@ -4035,7 +4043,7 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
     c.muted=true;cut++}
   const ks=[];P.lines.forEach((l,i)=>{const pl=tpPlace(i);if(!pl)return;for(const c of s.clips)if(!c.muted&&c.cue===i&&(c.cueEnd==null||c.cueEnd===i)&&isChar(c))ks.push([c,pl])});
   if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}
-  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr,lo=c.fromRun?c.in:0,hi=c.fromRun?c.out:dur;
+  for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr,lo=Math.max(0,c.in||0),hi=Math.min(dur,c.out||dur); /* Dec 13 2026: trim inside the clip's own range. It used to search the whole take, so a piece of a straight read grew back over the other lines (David's last line played the read from the top). */
     const sl=tk.data.subarray(Math.floor(lo*tk.sr),Math.floor(hi*tk.sr)),inn=lo+Math.min(onsetOf(sl,tk.sr),Math.max(0,hi-lo-0.3)),out=Math.max(inn+0.3,lo+voiceEndOf(sl,tk.sr));
     const st0=c.spaced?c.start:r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
   if(n||cut||fixed){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
