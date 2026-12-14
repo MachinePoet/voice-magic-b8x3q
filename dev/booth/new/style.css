@@ -630,3 +630,5 @@ details.fold-sec>summary h2{margin:0}
 
 .crumb .refresh{min-height:36px;padding:0 14px;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
 .crumb .refresh:hover{border-color:var(--accent,currentColor)}
+
+.mx-inch{min-width:52px;font-variant-numeric:tabular-nums;font-size:14px;padding:0 10px}

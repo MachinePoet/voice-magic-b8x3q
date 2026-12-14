@@ -361,7 +361,13 @@ MX.init=function(){
   '<div class="mx-head">'+
     '<button class="mx-play primary" id="mxPlay" aria-label="Play or pause the mix (Space)">▶ Play</button>'+
     '<button id="mxHome" class="ic" title="Back to the start (Home)" aria-label="Back to the start">⏮</button>'+
-    '<span class="tc" id="mxTc">0:00.00</span><span class="hint" id="mxLen"></span>'+
+    /* Dec 13 2026: inching on screen. He needed to find exact frames and the keys weren't enough to find. Hold a button to keep going. */
+    '<button class="ic mx-inch" data-d="-1" title="Back 1 second (Shift+,)" aria-label="Back 1 second">−1s</button>'+
+    '<button class="ic mx-inch" data-d="-0.0416667" title="Back 1 frame (,)" aria-label="Back 1 frame">◀ 1f</button>'+
+    '<span class="tc" id="mxTc">0:00.00</span>'+
+    '<button class="ic mx-inch" data-d="0.0416667" title="Forward 1 frame (.)" aria-label="Forward 1 frame">1f ▶</button>'+
+    '<button class="ic mx-inch" data-d="1" title="Forward 1 second (Shift+.)" aria-label="Forward 1 second">+1s</button>'+
+    '<span class="hint" id="mxLen"></span>'+
     '<span class="grow"></span>'+
     '<label class="hint" title="Hear and export the converted voices where takes have them"><input type="checkbox" id="mxConv"> Converted voices</label>'+
     '<button id="mxExport" class="primary" title="A stereo mix, a stem per lane and a mix sheet">Export the mix</button>'+
@@ -387,6 +393,10 @@ MX.init=function(){
   $('#mxConv').onchange=e=>{prefs.mxConv=e.target.checked;savePrefs();if(this.on)this.play(this.pos)};
   $('#mxPlay').onclick=()=>this.on?this.stop():this.play(this.pos);
   $('#mxHome').onclick=()=>{this.stop();this.setPos(0);$('#mxLanes').scrollLeft=0};
+  MX.inch=d=>{if(MX.on)MX.stop();MX.pos=Math.max(0,Math.min(mixEnd(),r3(Math.round((MX.pos+d)*24)/24)));MX.ph();if(typeof picSeek==='function')picSeek(MX.pos);const ln=$('#mxLanes'),x=MX.pos*MX.pps();if(ln&&(x>ln.scrollLeft+ln.clientWidth-40||x<ln.scrollLeft))ln.scrollLeft=x-ln.clientWidth*0.3};
+  document.querySelectorAll('.mx-inch').forEach(b=>{let tm=null,iv=null;const d=+b.dataset.d,stop=()=>{clearTimeout(tm);clearInterval(iv);tm=iv=null};
+    b.addEventListener('pointerdown',e=>{e.preventDefault();MX.inch(d);tm=setTimeout(()=>{iv=setInterval(()=>MX.inch(d),Math.abs(d)>=1?250:60)},350)});
+    b.addEventListener('pointerup',stop);b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop)});
   $('#mxExport').onclick=exportMix;
   $('#mxZoom').oninput=e=>{const ln=$('#mxLanes'),mid=(ln.scrollLeft+ln.clientWidth/2)/this.pps();prefs.mxpps=+e.target.value;savePrefs();this.renderTl();ln.scrollLeft=mid*this.pps()-ln.clientWidth/2};
   $('#mxUndo').onclick=()=>this.doUndo();$('#mxRedo').onclick=()=>this.doRedo();
@@ -490,7 +500,7 @@ MX.key=function(e){
   const q=this.cue(this.sel),items=dlgItems();
   if(k===' '||k==='k'||k==='K'){if(this.on)this.stop();else this.play(this.pos);return true}
   /* a frame at a time while paused: , back and . forward (24 fps), Home to the top */
-  if((k===','||k==='.')&&!this.on){this.pos=Math.max(0,r3(this.pos+(k===','?-1:1)/24));this.ph();if(typeof picSeek==='function')picSeek(this.pos);return true}
+  if(k===','||k==='.'||k==='<'||k==='>'){const back=k===','||k==='<';this.inch((back?-1:1)*(e.shiftKey||k==='<'||k==='>'?1:1/24));return true}
   if(k==='Home'){if(this.on)this.stop();this.pos=0;this.ph();if(typeof picSeek==='function')picSeek(0);return true}
   if(k==='j'||k==='J'){this.join(this.seam);return true}
   if(k==='ArrowLeft'||k==='ArrowRight'){const d=(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.02:0.1);if(q){this.push();anchor(q,cueAt(q,items)+d,items);this.dirty();this.renderTl();this.renderInsp()}else this.adj(this.seam,d);return true}
