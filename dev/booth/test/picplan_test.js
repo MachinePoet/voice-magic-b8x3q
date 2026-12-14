@@ -44,4 +44,7 @@ await ev(()=>{const m=window.__T.mixOf();delete m.picture;window.__T.PIC.autoTri
 await put(tid+'/mix/picture/newer-cut.webm',VID.toString('base64'),true);
 await ev(()=>window.__T.picLoad());await wait(2500);
 log('a cut dropped into mix/picture is used by itself',await ev(()=>{const m=window.__T.mixOf();return !!m.picture&&m.picture.path==='mix/picture/newer-cut.webm'&&Math.abs(m.picture.dur-3)<0.2}));
+// David, Dec 13: the cut was attached but the screen stayed black. The booth now loads it again by itself.
+await ev(()=>{const v=document.getElementById('mxVideo');v.removeAttribute('src');v.load()});await wait(5000);
+log('a picture that stopped loading comes back by itself',await ev(()=>{const v=document.getElementById('mxVideo');return !!v.src&&v.readyState>=1}));
 const bad=Object.entries(R).filter(([k,v])=>v===false);console.log(bad.length?'FAIL '+bad.map(x=>x[0]).join(' | '):'PASS');console.log('ERR',errs.join('\n')||'none');await b.close()})();

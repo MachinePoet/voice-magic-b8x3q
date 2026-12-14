@@ -10,8 +10,9 @@ async function picLoad(){setTimeout(()=>boardAnimScan(false),0);
   const p=picOf(),v=picEl();if(!v)return;const key=picKey()+(p?'|'+(p.path||p.name):'');if(PIC.key===key&&v.src)return;
   if(PIC.url){URL.revokeObjectURL(PIC.url);PIC.url=null}v.removeAttribute('src');v.load();PIC.key=key;
   if(!p){picRender();picAuto();return}
-  let blob=null;try{if(p.path&&FS.state==='ok')blob=await fsReadFile(storyDef(S.story).titleId+'/'+p.path);else{const r=await idbGet('meta',picKey());if(r&&r.blob)blob=r.blob}}catch(e){}
-  if(!blob){p.missing=true;picRender();return}delete p.missing;
+  let blob=null;PIC.loadAt=performance.now();try{if(p.path&&FS.state==='ok')blob=await fsReadFile(storyDef(S.story).titleId+'/'+p.path);else{const r=await idbGet('meta',picKey());if(r&&r.blob)blob=r.blob}}catch(e){PIC.err=e.name+': '+e.message}
+  if(PIC.key!==key)return; /* a newer load started while this one read the file */
+  if(!blob){if(FS.state==='ok'||!p.path)p.missing=true;else PIC.key=null;picRender();return}delete p.missing;
   PIC.url=URL.createObjectURL(blob);v.src=PIC.url;v.muted=!p.sound;v.load();picRender();
 }
 async function picAdd(file){
@@ -89,7 +90,16 @@ function pictureInit(){
   const _st=MX.stop;MX.stop=function(){_st.call(this);const v=picEl();if(v&&!v.paused)v.pause();picSeek(this.pos)};
   const _op=MX.open;MX.open=function(){_op.call(this);picLoad().then(()=>{this.renderTl();picSeek(this.pos)})};
   const _os=MX.onScene;MX.onScene=function(){PIC.key=null;_os.call(this)};
-  picEl().addEventListener('loadedmetadata',()=>picSeek(MX.pos));
+  picEl().addEventListener('loadedmetadata',()=>{PIC.err='';picSeek(MX.pos)});
+  /* Dec 13 2026: the author saw a black screen with David's cut attached. Whatever stops the video (a load that raced the folder
+     permission, a dropped object URL, a decode error), the booth now notices within a few seconds and loads the cut again by itself.
+     What went wrong is written to booth-health.json so the Hub sees it. */
+  picEl().addEventListener('error',()=>{const v=picEl(),e=v&&v.error;PIC.err=e?('code '+e.code+(e.message?': '+e.message:'')):'error';PIC.bad=(PIC.bad||0)+1});
+  setInterval(()=>{if(document.hidden||typeof FS==='undefined'||FS.state!=='ok')return;const p=picOf(),v=picEl();if(!p||!v)return;
+    const stuck=!v.src||!!v.error||(v.readyState===0&&performance.now()-(PIC.loadAt||0)>6000)||p.missing;
+    if(!stuck){PIC.tries=0;return}if(PIC.loading||(PIC.tries||0)>=5)return;PIC.tries=(PIC.tries||0)+1;
+    PIC.why=!v.src?'no video loaded':v.error?'video error '+PIC.err:p.missing?'file not found':'video never started';
+    PIC.key=null;PIC.loading=true;picLoad().then(()=>{MX.renderTl();picSeek(MX.pos);if(typeof tpLoadPic==='function')tpLoadPic()}).catch(e=>{PIC.err=String(e&&e.message||e)}).finally(()=>{PIC.loading=false;PIC.loadAt=performance.now();if(typeof healthSoon==='function')healthSoon()})},2000);
   picRender();
 }
 

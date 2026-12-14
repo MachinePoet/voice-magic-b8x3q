@@ -27,6 +27,8 @@ function healthCheck(si){
    for(const k in byTake){const us=byTake[k];for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){const x=us[i].c,y=us[j].c;if(x.in<y.out-0.05&&y.in<x.out-0.05)issues.push({rule:'same-audio',lines:[us[i].a+1,us[j].a+1],what:nm(x)+' lines '+(us[i].a+1)+' and '+(us[j].a+1)+' play the same stretch of take '+(x.takeNo||'?')+'.'})}}}
   for(const u of use)if(u.a>=P.lines.length)issues.push({rule:'gone',lines:[u.a+1],what:nm(u.c)+' has a take in use on line '+(u.a+1)+', which isn\'t in the script.'});
   for(const u of use){const c=u.c;if(c.conv&&!convDone(c)&&!(typeof asRecorded==='function'&&asRecorded(S.story,nm(c))))issues.push({rule:'translation',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the translated take no longer covers what\'s in use. It needs translating again.'})}
+  if(si===S.scene&&typeof picOf==='function'){const pc=picOf(si),v=typeof picEl==='function'?picEl():null;
+    if(pc&&v&&(pc.missing||v.error||(PIC.tries||0)>=5))issues.push({rule:'picture',lines:[],what:'The picture '+pc.name+' is attached but isn\'t playing ('+(pc.missing?'file not found at '+pc.path:PIC.why||PIC.err||'unknown')+(PIC.err?'; '+PIC.err:'')+'). Tried '+(PIC.tries||0)+' times.'})}
   if(si===S.scene)for(const u of use){const c=u.c;if(!T.has(c.takeId)&&!(c.conv&&T.has(c.conv.takeId)))issues.push({rule:'audio',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the take\'s audio isn\'t loaded (take '+(c.takeNo||'?')+').'})}
   const key=S.story+':'+si,title=(S.stories[S.story]||{}).title||(storyDef(S.story)||{}).title||S.story;
   HEALTH.map[key]={story:title,scene:si+1,checkedAt:new Date().toISOString(),issues};
