@@ -51,7 +51,7 @@ function healthSoon(){clearTimeout(HEALTH.timer);HEALTH.timer=setTimeout(()=>{if
 async function healthWrite(){if(FS.state!=='ok')return;
   const all=Object.values(HEALTH.map),open=all.reduce((n,x)=>n+x.issues.length,0);
   const o={format:'lazarus-health/1',help:'Voice Magic checks each scene as the author works. "issues" are problems it found and could not put right; "fixed" are ones it put right by itself. The Hub reads this.',
-    updatedAt:new Date().toISOString(),open,scenes:all.filter(x=>x.issues.length),fixed:HEALTH.fixes};
+    updatedAt:new Date().toISOString(),build:window.__LVM_BUILD||'',open,scenes:all.filter(x=>x.issues.length),fixed:HEALTH.fixes};
   const txt=JSON.stringify({...o,updatedAt:undefined});if(txt===HEALTH.lastFile)return;HEALTH.lastFile=txt;
   try{FS.busy++;await fsWrite('booth-health.json',JSON.stringify(o,null,2))}catch(e){}finally{FS.busy--}}
 function healthInit(){

@@ -749,7 +749,7 @@ function closeEdit(){$('#lines').hidden=false;$('#now').hidden=false;$('#editBox
 function applyScriptText(id,txt){
   const prev=S.story;S.story=id;let moved=0,lostT=0,aside=0;const p=parseScript(txt);
   try{const s=st();
-  const was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&!c.lineText&&P.lines[c.cue])c.lineText=P.lines[c.cue].text;if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
+  const was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&P.lines[c.cue])c.lineText=P.lines[c.cue].text; /* Dec 13 2026: always from the script the line numbers belong to. A piece cut from a straight read kept the read's first line, so David's last line turned into line 1 when a line was cut. */if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
   /* a take none of whose lines survive in the new script is set aside (still in the take list), so the mix never plays words that are gone */
   /* Dec 12 2026: a straight read's line marks follow their words too (they were left on old line numbers, so a line added
      before them put another voice's line on top of the read) */

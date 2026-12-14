@@ -46,7 +46,8 @@ function tpSegs(d,sr,a,b){const hop=Math.round(sr*0.01),i0=Math.floor(a*sr),i1=M
   const so=fr.filter(x=>x>-110).sort((x,y)=>x-y);if(!so.length)return[];const floor=so[Math.floor(so.length*0.1)],mx=so[so.length-1],thr=Math.max(floor+10,mx-30,-60);
   let segs=[],cur=null;fr.forEach((db,k)=>{const t=a+k*0.01;if(db>thr){if(!cur)cur={s:t,e:t+0.01,pk:db};else{cur.e=t+0.01;cur.pk=Math.max(cur.pk,db)}}else if(cur&&t-cur.e>0.25){segs.push(cur);cur=null}});if(cur)segs.push(cur);
   return segs.filter(g=>g.e-g.s>=0.15&&g.pk>=thr+8)}
-function tpSplitRun(c,tk,lines){const dur=tk.data.length/tk.sr;let segs=tpSegs(tk.data,tk.sr,c.in||0,Math.min(dur,c.out||dur));const n=lines.length;
+function tpSplitRun(c,tk,lines,exact){const dur=tk.data.length/tk.sr;let segs=tpSegs(tk.data,tk.sr,c.in||0,Math.min(dur,c.out||dur));const n=lines.length;
+  if(exact&&segs.length!==n)return null; /* Dec 13 2026: re-cutting a read that's already in pieces only when the air matches the lines exactly. After a line was cut from the script, guessing merged two lines into one piece. */
   while(segs.length>n){let k=0,g=1e9;for(let i=0;i<segs.length-1;i++){const gap=segs[i+1].s-segs[i].e;if(gap<g){g=gap;k=i}}segs.splice(k,2,{s:segs[k].s,e:segs[k+1].e})}
   if(segs.length<n)return null;
   return segs.map((g,j)=>{const nx=segs[j+1],pv=segs[j-1];return{line:lines[j],in:r3(Math.max(pv?pv.e+0.05:0,g.s-0.15)),out:r3(Math.min(nx?nx.s-0.05:dur,g.e+0.3))}})}
@@ -57,7 +58,7 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
   await loadTakes([...new Set(s.clips.filter(c=>!c.muted&&isChar(c)).map(c=>c.takeId))]);if(MX.push)MX.push();let fixed=0;
   for(const c of recut){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
-    const parts=lines.length>1?tpSplitRun(c,tk,lines):null;if(!parts)continue;
+    const parts=lines.length>1?tpSplitRun(c,tk,lines,true):null;if(!parts)continue;
     for(const p of parts){const pc=s.clips.find(x=>x.fromRun===c.id&&!x.muted&&x.cue===p.line);if(pc&&(Math.abs(pc.in-p.in)>0.05||Math.abs(pc.out-p.out)>0.05)){pc.in=p.in;pc.out=p.out;if(!(c.conv&&p.in>=c.conv.cin-0.02&&p.out<=c.conv.cout+0.02))delete pc.conv;else pc.conv=c.conv;pc.recut=true;fixed++}}}
   for(const c of runs){const tk=T.get(c.takeId);if(!tk)continue;const tr=s.tracks.find(x=>x.id===c.trackId),lines=[];
     for(let i=c.cue;i<=c.cueEnd;i++){const l=P.lines[i];if(l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name))lines.push(i)}
