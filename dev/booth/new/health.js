@@ -15,7 +15,8 @@
 const HEALTH={map:{},fixes:[],timer:0,lastFile:''};
 function healthCheck(si){
   si=si==null?S.scene:si;const P=scenes()[si],s=sceneOf(si);if(!P||!s)return null;
-  let fixed=0;try{fixed=repairScene(s,si)}catch(e){console.warn('health repair',e)}
+  let fixed=0;const before0=si===S.scene?snapClips():null;try{fixed=repairScene(s,si)}catch(e){console.warn('health repair',e)}
+  if(fixed&&before0){S.undo.push(before0);healthNote('Put right '+fixed+' thing'+(fixed>1?'s':'')+' left wrong by an earlier version. Undo puts it back.',before0)}
   const issues=[],nm=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name||'?';
   const isChar=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char';
   const use=s.clips.filter(c=>!c.muted&&c.cue!=null&&isChar(c)).map(c=>({c,a:c.cue,b:c.cueEnd!=null?c.cueEnd:c.cue,s:c.start,e:c.start+c.out-c.in})).sort((x,y)=>x.s-y.s);
@@ -32,16 +33,20 @@ function healthCheck(si){
   if(si===S.scene)for(const u of use){const c=u.c;if(!T.has(c.takeId)&&!(c.conv&&T.has(c.conv.takeId)))issues.push({rule:'audio',lines:[u.a+1],what:nm(c)+' line '+(u.a+1)+': the take\'s audio isn\'t loaded (take '+(c.takeNo||'?')+').'})}
   const key=S.story+':'+si,title=(S.stories[S.story]||{}).title||(storyDef(S.story)||{}).title||S.story;
   HEALTH.map[key]={story:title,scene:si+1,checkedAt:new Date().toISOString(),issues};
-  if(fixed){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Put right '+fixed+' thing'+(fixed>1?'s':'')+' left wrong by an earlier version (line marks, or a line laid on top of another voice).'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30)}
+  if(fixed&&!before0){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Put right '+fixed+' thing'+(fixed>1?'s':'')+' left wrong by an earlier version (line marks, or a line laid on top of another voice).'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30)}
   /* Dec 13 2026: on a scene with places on the picture, lines that play on top of each other or out of order go back to their places,
      trimmed to the voice (the same as "Put every keeper on its place"). Once per scene state, so it never fights the author. */
   if(si===S.scene&&typeof TP!=='undefined'&&TP.key===key&&TP.places&&TP.places.length&&issues.some(x=>x.rule==='overlap'||x.rule==='order')){
     const sig=JSON.stringify(use.map(u=>[u.c.id,u.c.start,u.c.in,u.c.out]));
     if(HEALTH.placedSig!==sig){HEALTH.placedSig=sig;const ls=[...new Set(issues.filter(x=>x.rule==='overlap'||x.rule==='order').flatMap(x=>x.lines))].sort((a,b)=>a-b);
-      tpTidy(true).then(n=>{if(n){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Lines '+ls.join(', ')+' were off their places on the picture and played over each other or out of order. Put every line back on its place, trimmed to the voice.'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30);
+      const before=snapClips();tpTidy(true).then(n=>{if(n){S.undo.push(before);healthNote('Lines '+ls.join(', ')+' were off their places on the picture and played over each other or out of order. Put every line back on its place, trimmed to the voice. Undo puts it back.',before);
         toast('Lines '+ls.join(', ')+' had slipped off their places on the picture. Put them back.',7000)}}).catch(e=>console.warn('health place',e))}}
   if(issues.length)console.warn('Voice Magic health:',key,issues);
   healthWrite();return {issues,fixed}}
+/* every automatic change is written down with where each line was before, so the Hub can trace it (Dec 13 2026) */
+function healthNote(what,before){const title=(S.stories[S.story]||{}).title||(storyDef(S.story)||{}).title||S.story;let moved=[];
+  try{const now=sc().clips,B=typeof before==='string'?JSON.parse(before):before;if(B&&B.clips)for(const b of B.clips){const c=now.find(x=>x.id===b.id);if(c&&(Math.abs(c.start-b.start)>0.004||Math.abs(c.in-b.in)>0.004||Math.abs(c.out-b.out)>0.004||!!c.muted!==!!b.muted))moved.push('line '+((c.cue!=null?c.cue:-1)+1)+': at '+b.start.toFixed(2)+' s, take '+b.in.toFixed(2)+'–'+b.out.toFixed(2)+' → at '+c.start.toFixed(2)+' s, take '+c.in.toFixed(2)+'–'+c.out.toFixed(2)+(c.muted&&!b.muted?' (set aside)':''))}}catch(e){}
+  HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:S.scene+1,what,moved});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30);healthWrite()}
 function healthSoon(){clearTimeout(HEALTH.timer);HEALTH.timer=setTimeout(()=>{if(A.recording||(typeof MX!=='undefined'&&MX.on))return healthSoon();try{healthCheck()}catch(e){console.warn('health',e)}},2500)}
 async function healthWrite(){if(FS.state!=='ok')return;
   const all=Object.values(HEALTH.map),open=all.reduce((n,x)=>n+x.issues.length,0);

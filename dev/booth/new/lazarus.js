@@ -48,3 +48,18 @@ async function lzWriteRead(si,now){
     FS.busy++;try{await fsWrite(path,wav16(out,sr))}finally{FS.busy--}
   }catch(e){LZ.sig[key]=sig;if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))fsFail(e)}finally{LZ.busy=false}
 }
+
+/* Dec 13 2026: an old window kept running old code after a fix went live, and wrote its older layout back.
+   Every minute (and whenever the window comes back), the booth checks whether a newer version is out.
+   If the window is out of sight with nothing unsaved, it refreshes itself; otherwise a bar says so, with a Refresh button. */
+const FRESH={shown:false,at:0};
+async function freshCheck(){if(!window.__LVM_BUILD||location.protocol!=='https:'||Date.now()-FRESH.at<30000)return;FRESH.at=Date.now();
+  let id='';try{const t=await(await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(/__LVM_BUILD='([0-9a-f]+)'/);id=m?m[1]:''}catch(e){return}
+  if(!id||id===window.__LVM_BUILD)return;
+  const idle=!A.recording&&!A.saving&&!S.dirty&&!(FS.busy>0)&&!(typeof MX!=='undefined'&&MX.on)&&!A.playing;
+  if(document.hidden&&idle){const b=$('#bRefresh');if(b){b.click();return}}
+  if(FRESH.shown)return;FRESH.shown=true;const bar=document.createElement('div');bar.id='freshBar';bar.setAttribute('role','status');
+  bar.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;background:#c8102e;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;display:flex;gap:14px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+  bar.innerHTML='A newer Voice Magic is out. <button style="background:#fff;color:#c8102e;border:0;border-radius:8px;padding:6px 14px;font-weight:700;cursor:pointer">Refresh</button>';
+  bar.querySelector('button').onclick=()=>{const b=$('#bRefresh');if(b)b.click();else location.reload()};document.body.appendChild(bar)}
+function freshInit(){setInterval(freshCheck,60000);document.addEventListener('visibilitychange',()=>{FRESH.at=0;freshCheck()});setTimeout(freshCheck,20000)}

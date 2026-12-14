@@ -23,11 +23,11 @@ for i in $(seq 1 30); do curl -s -o /dev/null -m 2 "http://localhost:$PORT/index
 
 echo "== run every test ($JOBS at a time)"
 run_one(){ t="$1"; n="$(basename "$t" .js)"; out="$LOG/$n.txt"
-  if [ "$n" = "e2e_test" ]; then (cd test && timeout 600 node "$n.js" "shots/e2e" all) >"$out" 2>&1; else (cd test && timeout 300 node "$n.js" "shots/$n.png") >"$out" 2>&1; fi
+  if [ "$n" = "e2e_test" ]; then (cd test && timeout 600 node "$n.js" "shots/e2e" all) >"$out" 2>&1; else (cd test && timeout 300 node "../$t" "shots/$n.png") >"$out" 2>&1; fi
   code=$?
   if [ $code -ne 0 ] || grep -q '^FAIL' "$out" || ! grep -q '^ERR none' "$out" || grep -qE 'Error:|TimeoutError' "$out"; then echo "FAIL $n (exit $code)"; else echo "ok   $n"; fi; }
 export -f run_one; export LOG
-ls test/*_test.js | xargs -P "$JOBS" -I{} bash -c 'run_one {}' | sort | tee "$LOG/summary.txt"
+ls test/*_test.js $(ls private/*_test.js 2>/dev/null) | xargs -P "$JOBS" -I{} bash -c 'run_one {}' | sort | tee "$LOG/summary.txt"
 
 BAD=$(grep -c '^FAIL' "$LOG/summary.txt"); ALL=$(wc -l <"$LOG/summary.txt")
 if [ "$BAD" -ne 0 ]; then

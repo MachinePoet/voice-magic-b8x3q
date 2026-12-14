@@ -25,3 +25,9 @@ The tests need two kinds of fixture:
 | `health_test.js` | The in-app health check finds and fixes broken layouts and writes `booth-health.json`. |
 | `sync_test.js` | Mix-plan edits from outside reach the open app, and the booth's own stale file never wins. |
 | `company_test.js` | The casting pool belongs to no title. |
+
+## Added Dec 13, 2026 (stability pass)
+- `placed_test.js`: a scene with a picture is never reordered on open; lines that slip off their places go back.
+- `reconnect_test.js`: reconnecting the folder writes nothing that's already there; automatic repairs can be undone and are logged.
+- `picplan_test.js` also checks that a picture that stops loading comes back by itself.
+- The gate also runs `private/*_test.js` when present. These replay the author's real sessions and are never published; their fixtures live in Drive under `dev/test-fixtures-private.zip`.

@@ -34,8 +34,11 @@ B='/* ---------- boot ---------- */'; assert app.count(B)==1
 test=len(sys.argv)>1
 inj="window.__T={PIC,picLoad,tpTidy,healthCheck,sceneOf,DATA,HEALTH,parseScript,repairScene,applyScriptText,bestMic,isBtDev,prefs,XS,xsScan,markDirty,company,coAdd,coFind,coCredits,coWrite,coPull,coRender,allVoices,tpPlace,tpScan,roomBuf,dlgItems,buildMix,prepareMix,mixOf,onsetOf,voiceEndOf,tpTidy,S,T,A,FS,LIB,MX,DB,addTake,sc,st,scenes,openScene:i=>openScene(i),go,exportMix,planObj,applyPlan,writePlan,pullPlan,dlgItems,mixOf,cueAt,setFS:(w,r)=>{fsWrite=w;fsReadFile=r},fsUi:()=>fsUi(),markDirty,uid,storyDef,lzWriteRead:(...a)=>lzWriteRead(...a),lzUrl:()=>lzUrl(),xsScan:(...a)=>xsScan(...a),picOf:(...a)=>picOf(...a),TP,tpGo:(...a)=>tpGo(...a),tpScan:(...a)=>tpScan(...a),castOf:(...a)=>castOf(...a),findWords:(...a)=>findWords(...a),trState:(...a)=>trState(...a),pullProposal:(...a)=>pullProposal(...a),notesOf:(...a)=>notesOf(...a),get CK(){return CK}};\n" if test else ''
 app=app.replace(B,mix+'\n'+inj+B,1)
-a='showLatency();requestAnimationFrame(tick);v7Init();v10Init();'; assert app.count(a)==1; app=app.replace(a,a+'shellInit();shortsInit();translateInit();pictureInit();tpInit();extrasInit();keysInit();deliverInit();lazarusInit();',1)
+a='showLatency();requestAnimationFrame(tick);v7Init();v10Init();'; assert app.count(a)==1; app=app.replace(a,a+'shellInit();shortsInit();translateInit();pictureInit();tpInit();extrasInit();keysInit();deliverInit();lazarusInit();freshInit();',1)
 a='const ok=await idbOpen();'; assert app.count(a)==1; app=app.replace(a,a+'if(ok)await xsBoot();',1)
 headtail=headtail.replace('<meta name="theme-color" content="#111214">','<meta name="theme-color" content="#16171a">')
 out=head+'\n<style>\n'+css+'\n</style>\n'+headtail+'\n</head>\n'+body.rstrip()+'\n'+markup+'\n'+data+'\n'+app.rstrip()+'\n</body>\n</html>\n'
-open('test/index.html' if test else 'out/index.html','w',encoding='utf-8').write(out); print(len(out))
+import hashlib
+bid=hashlib.sha1(out.encode('utf-8')).hexdigest()[:12]
+out=out.replace('<script>','<script>window.__LVM_BUILD=\''+bid+'\';',1)
+open('test/index.html' if test else 'out/index.html','w',encoding='utf-8').write(out); print(len(out),bid)

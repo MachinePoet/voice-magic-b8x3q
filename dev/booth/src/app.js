@@ -120,17 +120,21 @@ function fsFail(e){if(FS.state!=='ok')return;FS.state=e&&(e.name==='NotAllowedEr
 function takePath(storyId,si,trackName,label,at){const def=storyDef(storyId),d=new Date(at||Date.now()),p=n=>String(n).padStart(2,'0');return def.titleId+'/takes/'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+def.titleId+'_s'+p(si+1)+'_'+slug(trackName)+'_'+slug(label)+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.wav'}
 async function fsWriteTake(storyId,si,clip){
   if(FS.state!=='ok'||S.files[clip.takeId])return true;
-  const tk=T.get(clip.takeId);if(!tk)return false;
   const tr=S.stories[storyId].scenes[si].tracks.find(t=>t.id===clip.trackId);
+  /* Dec 13 2026: after the folder reconnected, the booth wrote all 331 takes again. A take already in the folder is only noted, never rewritten. */
+  {const pth=takePath(storyId,si,tr?tr.name:'track',clip.imported?'imported-'+clip.name:clip.name,clip.at);try{const f=await fsReadFile(pth);if(f&&f.size>44){S.files[clip.takeId]=pth;FS.skipped=(FS.skipped||0)+1;return 'have'}}catch(e){}}
+  const tk=T.get(clip.takeId);if(!tk)return false;
   const path=takePath(storyId,si,tr?tr.name:'track',clip.imported?'imported-'+clip.name:clip.name,clip.at);
   try{FS.busy++;await fsWrite(path,wav24(tk.data,tk.sr));S.files[clip.takeId]=path;return true}catch(e){fsFail(e);return false}finally{FS.busy--}
 }
 async function fsBackfill(){
+  if(FS.state!=='ok'||FS.filling)return;FS.filling=true;try{await fsBackfill_()}finally{FS.filling=false}}
+async function fsBackfill_(){
   if(FS.state!=='ok')return;let n=0;const seen=new Set();
   for(const id in S.stories)for(let si=0;si<S.stories[id].scenes.length;si++)for(const c of S.stories[id].scenes[si].clips){
     if(S.files[c.takeId]||seen.has(c.takeId))continue;seen.add(c.takeId);
     if(!T.has(c.takeId))await loadTakes([c.takeId]);
-    setSaved('Writing takes to folder… '+(n+1));if(await fsWriteTake(id,si,c))n++;else if(FS.state!=='ok')return;
+    const r=await fsWriteTake(id,si,c);if(r===true){n++;setSaved('Writing takes to folder… '+n)}else if(!r&&FS.state!=='ok')return;
   }
   if(n)toast('Wrote '+n+' earlier take'+(n>1?'s':'')+' to "'+fsName()+'".');
   fsUi();markDirty();
@@ -327,13 +331,15 @@ function repairScene(s,si){
      It used to run the moment a scene opened, before the places had loaded, and pushed David's lines 4 and 8 off their places. */
   if(!placesSettled(s,si))return fixed;
   const lineClips=s.clips.filter(c=>!c.muted&&c.cue!=null&&(c.cueEnd==null||c.cueEnd===c.cue)&&!isScr(s,c));
-  for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in;
+  for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in,sig0=JSON.stringify(s.clips.map(c=>[+c.start.toFixed(3),+c.in.toFixed(3),+c.out.toFixed(3),!!c.muted])),n0=s.clips.length;
     const over=s.clips.filter(x=>x!==L&&!x.muted&&x.trackId!==L.trackId&&x.cue!=null&&!isScr(s,x)&&x.start<Le-0.05&&x.start+x.out-x.in>Ls+0.05);if(!over.length)continue;
     for(const x of over.slice()){const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(x.cue<a&&xb>a&&x.marks)carveRun(s,x,a,a,false)}
     const start=scriptPos(s,a,L),end=start+L.out-L.in;L.start=r3(start);
     const later=s.clips.filter(c=>c!==L&&c.cue!=null&&c.cue>a&&!isScr(s,c)),used=later.filter(c=>!c.muted);
     if(used.length){const need=end+GAPV()-Math.min(...used.map(c=>c.start));if(need>0)for(const c of later)c.start=r3(c.start+need)}
-    for(const o of s.clips)if(o!==L&&o.muted&&o.trackId===L.trackId&&o.cue===a)o.start=L.start;fixed++}
+    for(const o of s.clips)if(o!==L&&o.muted&&o.trackId===L.trackId&&o.cue===a)o.start=L.start;
+    /* Dec 13 2026: count it only if something actually changed, or the check saves and runs again forever */
+    if(s.clips.length!==n0||JSON.stringify(s.clips.map(c=>[+c.start.toFixed(3),+c.in.toFixed(3),+c.out.toFixed(3),!!c.muted]))!==sig0)fixed++}
   if(fixed){try{if(typeof DLGBUF!=='undefined')DLGBUF.clear()}catch(e){}markDirty()}
   return fixed}
 function placeInScript(s,clip){
@@ -726,7 +732,7 @@ function ui(){
 async function openScene(i){
   if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');
   S.scene=Math.max(0,Math.min(scenes().length-1,i));S.cue=0;stopPlay();S.playhead=0;S.selClip=null;S.lastTake=null;S.cue=0;S.undo=[];S.redo=[];stopTake();
-  migrateClips();try{repairScene(sc(),S.scene)}catch(e){console.warn('repair',e)}const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
+  migrateClips();{const before=snapClips();let n=0;try{n=repairScene(sc(),S.scene)}catch(e){console.warn('repair',e)}if(n){S.undo.push(before);if(typeof healthNote==='function')healthNote('Opening the scene put right '+n+' thing'+(n>1?'s':'')+' left by an earlier version. Undo puts it back.',before)}}const s=sc();S.selTrack=(s.tracks.find(t=>t.armed)||s.tracks[0]).id;
   {const ids=s.clips.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]);trimTakes(new Set(ids));await loadTakes(ids)}lanes.scrollLeft=0;layout();renderLines();ui();renderCast();markDirty();
 }
 async function openStory(id){if(A.recording)return toast('Stop recording first.');if(A.saving)return toast('One moment: the take is still saving.');S.story=id;S.scene=0;S.cue=0;initStory(id);stopPlay();await openScene(0)}
@@ -925,7 +931,7 @@ addEventListener('beforeunload',e=>{if(A.recording||(!window.__refreshing&&(S.di
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{for(const k in cssCache)delete cssCache[k];bgDirty=true;draw()});
 new MutationObserver(()=>{for(const k in cssCache)delete cssCache[k];bgDirty=true;draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
-$('#bPick').onclick=async()=>{try{const h=await window.showDirectoryPicker({id:'mp-booth',mode:'readwrite',startIn:'documents'});await idbPut('meta','dir',h);S.files={};await fsConnect(h,true);markDirty()}catch(e){if(e&&e.name!=='AbortError')toast("Couldn't use that folder. Try one inside Documents or your Google Drive.",7000)}};
+$('#bPick').onclick=async()=>{try{const h=await window.showDirectoryPicker({id:'mp-booth',mode:'readwrite',startIn:'documents'});let same=false;try{same=!!(FS.dir&&await FS.dir.isSameEntry(h))}catch(e){}await idbPut('meta','dir',h);if(!same)S.files={};await fsConnect(h,true);markDirty()}catch(e){if(e&&e.name!=='AbortError')toast("Couldn't use that folder. Try one inside Documents or your Google Drive.",7000)}};
 $('#bFolder').onclick=async()=>{if(FS.state==='need'){let p='denied';try{p=await FS.dir.requestPermission({mode:'readwrite'})}catch(e){}if(p==='granted'){FS.state='ok';fsUi();await fsAfterGrant()}else toast('Chrome didn\'t allow the folder. Takes still save in this browser.')}else if(FS.state==='ok')$('#tabStore').click();else $('#bPick').click()};
 $('#bUnpick').onclick=async()=>{if(!await ask('Stop saving to "'+fsName()+'"?','Files already there stay. New takes live only in this browser until you export.','Stop'))return;await idbDel('meta','dir');FS.dir=null;FS.state='none';fsUi()};
 $('#bRestore').onclick=async()=>{const saved=await fsSaved();if(!saved||!saved.stories)return toast('No booth-state.json in this folder yet.');if(!await ask('Restore from "'+fsName()+'"?','Replaces every session in the booth with the folder\'s copy, saved '+(saved.savedAt?new Date(saved.savedAt).toLocaleString():'earlier')+'.','Restore'))return;fsRestore(saved)};
