@@ -29,7 +29,10 @@ function shellKey(e){
   const p=curPage();if(p==='record'||p==='tracks')return;
   if(!$('#help').hidden||!$('#modal').hidden||($('#keys')&&!$('#keys').hidden))return;
   const ae=document.activeElement||{},tag=ae.tagName;
-  if((tag==='INPUT'&&!/^(range|checkbox)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
+  /* Dec 13 2026: Space and K always play or pause on the Mix page, even right after picking from a list or typing a number
+     (the story list kept the focus, so Space did nothing and he had to watch the whole cut through) */
+  if(p==='mix'&&(e.key===' '||e.key==='k'||e.key==='K')&&!e.ctrlKey&&!e.metaKey&&(tag==='SELECT'||(tag==='INPUT'&&/^(number|range|checkbox)$/.test(ae.type)))){try{ae.blur()}catch(x){}}
+  else if((tag==='INPUT'&&!/^(range|checkbox)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
   if(e.key==='?')return;
   if(tag==='INPUT'&&ae.type==='range'&&/^(Arrow|Home|End|Page)/.test(e.key)){e.stopImmediatePropagation();return}
   if(p==='listen'&&(e.key==='f'||e.key==='F'))return; // flag a retake while the story plays
@@ -356,7 +359,7 @@ MX.init=function(){
   el.innerHTML=
   '<div id="mxNeed" class="mx-need" hidden></div>'+
   '<div class="mx-head">'+
-    '<button class="mx-play primary" id="mxPlay" aria-label="Play or stop the mix (Space)">▶ Play</button>'+
+    '<button class="mx-play primary" id="mxPlay" aria-label="Play or pause the mix (Space)">▶ Play</button>'+
     '<button id="mxHome" class="ic" title="Back to the start (Home)" aria-label="Back to the start">⏮</button>'+
     '<span class="tc" id="mxTc">0:00.00</span><span class="hint" id="mxLen"></span>'+
     '<span class="grow"></span>'+
@@ -373,7 +376,7 @@ MX.init=function(){
     '</section>'+
     '<section class="panel mx-insp" id="mxInsp" aria-label="Selected sound"></section>'+
     '<section class="panel" aria-label="Line timing"><details class="fold-sec" id="mxSeamBox" open><summary><h2>Line timing</h2><span class="hint">The space between each line and the next</span></summary>'+
-      '<p class="hint" style="margin:14px 0 12px"><kbd>J</kbd> hear the join · <kbd>←</kbd><kbd>→</kbd> 0.1 s (<kbd>Shift</kbd> 0.02 s) · <kbd>↑</kbd><kbd>↓</kbd> next join · <kbd>Space</kbd> play from here · <kbd>Esc</kbd> stop. Moving a join moves every line after it, and the sounds tied to them. When the lines have places on the picture, it moves only the line after the join, so the rest stay on the picture.</p>'+
+      '<p class="hint" style="margin:14px 0 12px"><kbd>J</kbd> hear the join · <kbd>←</kbd><kbd>→</kbd> 0.1 s (<kbd>Shift</kbd> 0.02 s) · <kbd>↑</kbd><kbd>↓</kbd> next join · <kbd>Space</kbd> or <kbd>K</kbd> play or pause · <kbd>,</kbd><kbd>.</kbd> one frame · click the picture to pause · <kbd>Esc</kbd> stop. Moving a join moves every line after it, and the sounds tied to them. When the lines have places on the picture, it moves only the line after the join, so the rest stay on the picture.</p>'+
       '<div class="seams" id="mxSeams"></div></details></section>'+
     '<section class="panel" aria-label="Mix settings"><details class="fold-sec" id="mxSetBox"><summary><h2>Mix settings</h2><span class="hint" id="mxSetSum"></span></summary><div class="mx-insp" style="margin-top:0"><div class="grid" id="mxSet"></div></div></details></section>'+
   '</div>'+
@@ -485,7 +488,10 @@ MX.key=function(e){
   if(mod&&(k==='y'||k==='Y')){this.doRedo();return true}
   if(mod||e.altKey)return false;
   const q=this.cue(this.sel),items=dlgItems();
-  if(k===' '){if(this.on)this.stop();else this.play(this.pos);return true}
+  if(k===' '||k==='k'||k==='K'){if(this.on)this.stop();else this.play(this.pos);return true}
+  /* a frame at a time while paused: , back and . forward (24 fps), Home to the top */
+  if((k===','||k==='.')&&!this.on){this.pos=Math.max(0,r3(this.pos+(k===','?-1:1)/24));this.ph();if(typeof picSeek==='function')picSeek(this.pos);return true}
+  if(k==='Home'){if(this.on)this.stop();this.pos=0;this.ph();if(typeof picSeek==='function')picSeek(0);return true}
   if(k==='j'||k==='J'){this.join(this.seam);return true}
   if(k==='ArrowLeft'||k==='ArrowRight'){const d=(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.02:0.1);if(q){this.push();anchor(q,cueAt(q,items)+d,items);this.dirty();this.renderTl();this.renderInsp()}else this.adj(this.seam,d);return true}
   if(k==='ArrowUp'||k==='ArrowDown'){this.seam=Math.max(0,Math.min(items.length-2,this.seam+(k==='ArrowUp'?-1:1)));this.markSeam(true);return true}
@@ -595,7 +601,7 @@ MX.play=async function(from,until,isJoin){
   const end=mixEnd();if(until==null)until=end+0.6;if(from>=until-0.05)from=0;
   const ctx=A.ctx,lim=ctx.createDynamicsCompressor();lim.threshold.value=-3;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.12;lim.connect(A.master);
   const when=ctx.currentTime+0.06,o={from,when,until,conv},g=buildMix(ctx,o);for(const k in g.bus)g.bus[k].connect(lim);
-  this.live={...g,lim,when,from,until,isJoin,back:isJoin?this.pos:null};this.on=true;$('#mxPlay').textContent='■ Stop';$('#mxPlay').classList.add('on');
+  this.live={...g,lim,when,from,until,isJoin,back:isJoin?this.pos:null};this.on=true;$('#mxPlay').textContent='❚❚ Pause';$('#mxPlay').classList.add('on');
   const items=dlgItems();
   const tick=()=>{if(!this.on)return;const L=this.live,p=L.from+(ctx.currentTime-L.when);
     if(p>=L.until){this.stop();return}

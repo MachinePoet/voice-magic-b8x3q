@@ -7,15 +7,15 @@ const KEYS=[
  ['everywhere','Everywhere',[
   [['?'],'This sheet'],[['Esc'],'Close, stop, or let go of what\'s selected'],[['Ctrl','Z'],'Undo'],[['Ctrl','Shift','Z'],'Redo (Ctrl Y works too)']]],
  ['record','Record',[
-  [['R'],'Record, and R again to stop'],[['Space'],'Play or stop'],[['↑','↓'],'Previous or next line'],[['N'],'Next line that still needs a take'],
+  [['R'],'Record, and R again to stop'],[['Space'],'Play or pause (K too, and click the picture on Mix)'],[[',','.'],'Mix: one frame back or forward while paused'],[['↑','↓'],'Previous or next line'],[['N'],'Next line that still needs a take'],
   [['1','_to','9'],'Hear take 1 to 9 of this line'],[['←','→'],'Step through this line\'s takes'],[['K'],'Keep the take you just heard'],[['F'],'Flag this line for a retake'],
   [['P'],'Record a pick-up'],[['L'],'All lines: type a number, Enter to go there'],[['V'],'Focus mode'],[['Home','_/','End'],'Start or end of the scene']]],
  ['recording','While you record',[
   [['R'],'Stop'],[['Enter','_or','N'],'Full run: on to the next line'],[['Enter'],'Line by line: take it again'],[['⌫'],'Start this line again'],[['↑','↓'],'Back or ahead a line']]],
  ['picker','The take picker',[
-  [['1','_to','9'],'Hear that take'],[['↑','↓','←','→'],'Step through the takes'],[['Space'],'Play or stop'],[['Enter'],'Use it'],[['R'],'Record it again'],[['Esc'],'Close']]],
+  [['1','_to','9'],'Hear that take'],[['↑','↓','←','→'],'Step through the takes'],[['Space'],'Play or pause (K too, and click the picture on Mix)'],[[',','.'],'Mix: one frame back or forward while paused'],[['Enter'],'Use it'],[['R'],'Record it again'],[['Esc'],'Close']]],
  ['tracks','Tracks',[
-  [['Space'],'Play or stop'],[['R'],'Record at the playhead'],[['S'],'Split the clip at the playhead'],[['M'],'Use or mute the selected clip'],[['Delete'],'Delete the selected clip'],
+  [['Space'],'Play or pause (K too, and click the picture on Mix)'],[[',','.'],'Mix: one frame back or forward while paused'],[['R'],'Record at the playhead'],[['S'],'Split the clip at the playhead'],[['M'],'Use or mute the selected clip'],[['Delete'],'Delete the selected clip'],
   [['←','→'],'Nudge the selected clip 0.01 s, or move the playhead'],[['Shift','←','→'],'Nudge 0.1 s'],[['↑','↓'],'Previous or next line'],[['F'],'Flag a retake at the playhead'],
   [['+','_/','−'],'Zoom in or out'],[['Home','_/','End'],'Start or end of the scene']]],
  ['mix','Mix',[

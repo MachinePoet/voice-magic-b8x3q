@@ -91,6 +91,8 @@ function pictureInit(){
   const _op=MX.open;MX.open=function(){_op.call(this);picLoad().then(()=>{this.renderTl();picSeek(this.pos)})};
   const _os=MX.onScene;MX.onScene=function(){PIC.key=null;_os.call(this)};
   picEl().addEventListener('loadedmetadata',()=>{PIC.err='';picSeek(MX.pos)});
+  /* click the picture to play or pause, the way any video player works */
+  {const scr=$('#mxPic .mx-screen');if(scr){scr.style.cursor='pointer';scr.title='Click to play or pause (Space)';scr.addEventListener('click',()=>{if(!picOf())return;if(MX.on)MX.stop();else MX.play(MX.pos)})}}
   /* Dec 13 2026: the author saw a black screen with David's cut attached. Whatever stops the video (a load that raced the folder
      permission, a dropped object URL, a decode error), the booth now notices within a few seconds and loads the cut again by itself.
      What went wrong is written to booth-health.json so the Hub sees it. */
