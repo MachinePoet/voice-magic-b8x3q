@@ -41,7 +41,7 @@ if [ "${1:-}" = "--publish" ]; then
   cp out/index.html "$REPO/index.html"
   mkdir -p "$REPO/dev/booth/new" "$REPO/dev/booth/src" "$REPO/dev/booth/test"
   cp new/*.js new/body.html new/style.css "$REPO/dev/booth/new/"; cp src/app.js src/index.html "$REPO/dev/booth/src/"; cp build.py release.sh "$REPO/dev/booth/"
-  cp test/*_test.js test/e2e_steps.js test/fake_voice.wav test/README.md "$REPO/dev/booth/test/" 2>/dev/null
+  cp test/*_test.js test/e2e_steps.js test/fake_voice.wav test/clip.webm test/README.md "$REPO/dev/booth/test/" 2>/dev/null
   cd "$REPO" && git add -A && git commit -qm "${MSG:-Voice Magic release}" && git -c push.negotiate=true push -q origin main && echo "PUBLISHED $(git log --oneline -1)"
   echo "NEXT: copy $REPO/index.html to Drive and read it back."
 fi
