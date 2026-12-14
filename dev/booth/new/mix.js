@@ -472,16 +472,26 @@ MX.renderSeams=function(){
     if(i>0){const sfx=P.lines.map((l,k)=>({l,n:k+1})).filter(x=>x.l.sfx&&x.n>lastLine(items[i-1])&&x.n<(it.line||0));for(const x of sfx)h+='<div class="sm-ln" style="opacity:.7"><span class="n">'+x.n+'</span><span class="w">SFX</span><span class="t"><i>'+esc(x.l.text)+'</i></span><span></span></div>'}
     const txt=it.line?(it.lineEnd>it.line?lineText(null,it.line)+' … (to line '+it.lineEnd+')':lineText(null,it.line)):(it.c.name||'');
     h+='<div class="sm-ln" id="mxl'+i+'"><span class="n">'+(it.line||'')+'</span><span class="w" style="color:'+colorOf(it.tr)+'">'+esc(it.tr.name)+'</span><span class="t">'+esc(txt)+'</span><button data-a="pl" data-i="'+i+'" aria-label="Play line '+(it.line||'')+'">▶</button></div>';
-    if(i<items.length-1){const g=items[i+1].start-it.end;h+='<div class="seam'+(i===this.seam?' sel':'')+'" data-i="'+i+'"><span class="val">'+(g<0?'overlap ':'gap ')+(g>=0?'+':'−')+Math.abs(g).toFixed(2)+' s</span><button data-a="j" data-i="'+i+'">▶ Join</button><button data-a="g-0.1" data-i="'+i+'">− 0.1</button><button data-a="g-0.02" data-i="'+i+'">− 0.02</button><button data-a="g0.02" data-i="'+i+'">+ 0.02</button><button data-a="g0.1" data-i="'+i+'">+ 0.1</button></div>'}});
+    if(i<items.length-1){const g=airAfter(it,items[i+1]);h+='<div class="seam'+(i===this.seam?' sel':'')+'" data-i="'+i+'"><span class="val">'+(g<0?'overlap ':'gap ')+(g>=0?'+':'−')+Math.abs(g).toFixed(2)+' s</span><button data-a="j" data-i="'+i+'">▶ Join</button><button data-a="g-0.1" data-i="'+i+'">− 0.1</button><button data-a="g-0.02" data-i="'+i+'">− 0.02</button><button data-a="g0.02" data-i="'+i+'">+ 0.02</button><button data-a="g0.1" data-i="'+i+'">+ 0.1</button></div>'}});
   box.innerHTML=h;
 };
 MX.markSeam=function(scroll){document.querySelectorAll('#mxSeams .seam').forEach(s=>s.classList.toggle('sel',+s.dataset.i===this.seam));if(scroll){const e=document.querySelector('#mxSeams .seam.sel');if(e)e.scrollIntoView({block:'center',behavior:'smooth'})}};
+/* Dec 13 2026: the joins measure the air between the words, not between the clip edges. A clip carries a little silence at each end,
+   so tightening stopped at the edge of the silence and the buttons seemed to do nothing. */
+const VB=new Map();
+function voiceIn(c){const tk=typeof T!=='undefined'&&T.get(c.takeId);const len=c.out-c.in;if(!tk)return{on:0,off:len};
+  const key=c.takeId+'|'+c.in+'|'+c.out;if(VB.has(key))return VB.get(key);
+  const d=tk.data,sr=tk.sr,i0=Math.max(0,Math.floor(c.in*sr)),i1=Math.min(d.length,Math.floor(c.out*sr)),hop=Math.round(sr*0.01),fr=[];
+  for(let i=i0;i+hop<=i1;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];fr.push(10*Math.log10(q/hop+1e-12))}
+  const mx=Math.max(...fr,-120),thr=Math.max(mx-35,-62);let a=fr.findIndex(x=>x>thr),b=-1;for(let k=fr.length-1;k>=0;k--)if(fr[k]>thr){b=k;break}
+  const r=a<0?{on:0,off:len}:{on:Math.max(0,a*0.01),off:Math.min(len,(b+1)*0.01)};if(VB.size>500)VB.clear();VB.set(key,r);return r}
+function airAfter(a,b){return (b.start+voiceIn(b.c).on)-(a.start+voiceIn(a.c).off)}
 MX.adj=function(i,d){
   const items=dlgItems(),a=items[i],b=items[i+1];if(!a||!b)return;
   const picLed=typeof TP!=='undefined'&&TP.places&&TP.places.length;
   if(picLed){
     /* v29: widen moves the line after the join later, and nudges the next lines along only if it would run into them; tighten never goes past the end of the line before */
-    if(d<0)d=Math.max(d,Math.min(0,a.end-b.start));if(Math.abs(d)<0.0005)return;
+    if(d<0)d=Math.max(d,Math.min(0,0.05-airAfter(a,b)));if(Math.abs(d)<0.0005)return; /* tighten until the words are 0.05 s apart */
     this.push();pushUndo();b.c.start=r3(Math.max(0,b.c.start+d));b.c.spaced=true;
     if(d>0){let prevEnd=b.c.start+b.c.out-b.c.in;for(let k=i+2;k<items.length;k++){const it=items[k],need=prevEnd+0.05-it.c.start;if(need<=0.0005)break;it.c.start=r3(it.c.start+need);it.c.spaced=true;prevEnd=it.c.start+it.c.out-it.c.in}}
     this.seam=i;this.dirty();bgDirty=true;this.renderTl();this.renderSeams();this.join(i);return}
