@@ -9,7 +9,7 @@ function picEl(){return $('#mxVideo')}
 async function picLoad(){setTimeout(()=>boardAnimScan(false),0);
   const p=picOf(),v=picEl();if(!v)return;const key=picKey()+(p?'|'+(p.path||p.name):'');if(PIC.key===key&&v.src)return;
   if(PIC.url){URL.revokeObjectURL(PIC.url);PIC.url=null}v.removeAttribute('src');v.load();PIC.key=key;
-  if(!p){picRender();return}
+  if(!p){picRender();picAuto();return}
   let blob=null;try{if(p.path&&FS.state==='ok')blob=await fsReadFile(storyDef(S.story).titleId+'/'+p.path);else{const r=await idbGet('meta',picKey());if(r&&r.blob)blob=r.blob}}catch(e){}
   if(!blob){p.missing=true;picRender();return}delete p.missing;
   PIC.url=URL.createObjectURL(blob);v.src=PIC.url;v.muted=!p.sound;v.load();picRender();
@@ -92,3 +92,18 @@ function pictureInit(){
   picEl().addEventListener('loadedmetadata',()=>picSeek(MX.pos));
   picRender();
 }
+
+/* Dec 13 2026: a cut dropped into <title>\mix\picture is used by itself when the scene has no picture yet
+   (the Hub or GPT copies the cut there; nobody has to load it by hand). The newest video wins. */
+async function picAuto(){if(PIC.autoBusy||FS.state!=='ok'||!S.story)return;const def=storyDef(S.story);if(!def||!def.titleId)return;
+  const key=S.story+':'+S.scene;if(PIC.autoTried===key)return;PIC.autoTried=key;PIC.autoBusy=true;
+  try{let d=FS.dir;for(const x of [def.titleId,'mix','picture'])d=await d.getDirectoryHandle(x);
+    let best=null;for await(const [n,h] of d.entries()){if(h.kind!=='file'||!/\.(mp4|mov|webm|m4v)$/i.test(n))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={n,f}}
+    if(!best||picOf()||S.story+':'+S.scene!==key)return;
+    const u=URL.createObjectURL(best.f),probe=document.createElement('video');probe.preload='metadata';probe.src=u;
+    const dur=await new Promise(res=>{probe.onloadedmetadata=()=>res(probe.duration);probe.onerror=()=>res(0);setTimeout(()=>res(0),15000)});URL.revokeObjectURL(u);
+    if(!dur||!isFinite(dur)||picOf()||S.story+':'+S.scene!==key)return;
+    const m=mixOf();m.picture={name:best.n,path:'mix/picture/'+best.n,offset:0,dur:r3(dur),sound:false,at:Date.now()};PIC.key=null;
+    MX.dirty();await picLoad();try{MX.renderTl()}catch(e){}try{if(typeof tpLoadPic==='function')tpLoadPic()}catch(e){}
+    toast('Using the picture in the folder: '+best.n+', '+fmtLen(dur)+'. The mix now exports at exactly its length.',8000)}
+  catch(e){}finally{PIC.autoBusy=false}}

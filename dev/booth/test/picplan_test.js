@@ -39,4 +39,9 @@ log('a picture path outside mix/picture is ignored',await ev(()=>window.__T.mixO
 await put(tid+'/board/'+tid+'_board_v1.board.json',JSON.stringify({place:[{scene:1,line:1,start:0,end:1,text:'Went fishing.'},{scene:1,line:2,start:1.2,end:1.8,text:'You clanker.'},{scene:1,line:3,start:2,end:2.9,text:'Should have tossed him back.'}]}));
 await ev(()=>window.__T.tpScan&&window.__T.tpScan(true));await wait(800);
 log('the line places are read',await ev(()=>window.__T.TP&&window.__T.TP.places&&window.__T.TP.places.length===3));
+// a cut simply dropped into mix/picture is used when a scene has no picture
+await ev(()=>{const m=window.__T.mixOf();delete m.picture;window.__T.PIC.autoTried=null;window.__T.PIC.key=null});
+await put(tid+'/mix/picture/newer-cut.webm',VID.toString('base64'),true);
+await ev(()=>window.__T.picLoad());await wait(2500);
+log('a cut dropped into mix/picture is used by itself',await ev(()=>{const m=window.__T.mixOf();return !!m.picture&&m.picture.path==='mix/picture/newer-cut.webm'&&Math.abs(m.picture.dur-3)<0.2}));
 const bad=Object.entries(R).filter(([k,v])=>v===false);console.log(bad.length?'FAIL '+bad.map(x=>x[0]).join(' | '):'PASS');console.log('ERR',errs.join('\n')||'none');await b.close()})();
