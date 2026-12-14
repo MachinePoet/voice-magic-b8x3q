@@ -309,6 +309,9 @@ function scriptPos(s,a,skip){let p=0;for(const c of s.clips){if(c===skip||c.mute
    1. A straight read's marks that point at another character's line are re-pointed, in order, at the reader's own lines.
    2. A line recorded inside another voice's straight read (and so laid on top of it) gets its place between its neighbours:
       the read opens up at that line, the line sits after the line before it, and what follows moves later if it must. */
+/* true only when this scene can't have places on the picture: no picture, and the place scan has finished and found none */
+function placesSettled(s,si){const m=s&&s.mix;if(m&&m.picture)return false;if(typeof TP==='undefined')return true;
+  const def=S.story&&storyDef(S.story);if(!def||!def.titleId)return true;return TP.key===S.story+':'+si&&!TP.noAccess&&!(TP.places&&TP.places.length)}
 function repairScene(s,si){
   const P=scenes()[si];if(!P||!s||!s.clips)return 0;let fixed=0;const nameOf=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name;
   const speaks=(i,n)=>{const l=P.lines[i];return !!(l&&l.speakers&&l.speakers.includes(n))};
@@ -320,7 +323,9 @@ function repairScene(s,si){
   {const byTake={};for(const c of s.clips){if(c.muted||c.cue==null||isScr(s,c))continue;(byTake[c.takeId+'|'+c.trackId]=byTake[c.takeId+'|'+c.trackId]||[]).push(c)}
    for(const k in byTake){const cs=byTake[k].sort((x,y)=>x.cue-y.cue);for(let j=1;j<cs.length;j++){const pv=cs[j-1],c=cs[j];if(c.cue<=(pv.cueEnd!=null?pv.cueEnd:pv.cue))continue;
      if(c.in<pv.out-0.05&&c.out>pv.out+0.3){c.in=r3(pv.out);fixed++}}}}
-  if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+si)return fixed;
+  /* Dec 13 2026: rule 2 shuffles lines into script order, so it must never touch a scene that has places on the picture.
+     It used to run the moment a scene opened, before the places had loaded, and pushed David's lines 4 and 8 off their places. */
+  if(!placesSettled(s,si))return fixed;
   const lineClips=s.clips.filter(c=>!c.muted&&c.cue!=null&&(c.cueEnd==null||c.cueEnd===c.cue)&&!isScr(s,c));
   for(const L of lineClips){const a=L.cue,Ls=L.start,Le=L.start+L.out-L.in;
     const over=s.clips.filter(x=>x!==L&&!x.muted&&x.trackId!==L.trackId&&x.cue!=null&&!isScr(s,x)&&x.start<Le-0.05&&x.start+x.out-x.in>Ls+0.05);if(!over.length)continue;

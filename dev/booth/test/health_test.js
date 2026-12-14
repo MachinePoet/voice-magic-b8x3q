@@ -13,7 +13,7 @@ await p.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded'});
 await p.evaluate(async()=>{const r=await navigator.storage.getDirectory();for await(const [n] of r.entries())await r.removeEntry(n,{recursive:true})});
 await p.evaluate(()=>{const h=document.getElementById('help');if(h&&!h.hidden)document.getElementById('hClose').click()});
 await p.click('#bFolder');await p.waitForTimeout(1200);
-const load=D=>p.evaluate(D=>{const X=window.__T,S=X.S;if(!X.DATA.stories.some(d=>d.id==='x-hc'))X.DATA.stories.push({id:'x-hc',title:'David',titleId:'hc',group:'Shorts'});S.stories['x-hc']=D;S.story='x-hc';S.scene=0;S.parsed['x-hc']=X.parseScript(D.script)},D);
+const load=D=>p.evaluate(D=>{const X=window.__T,S=X.S;if(!X.DATA.stories.some(d=>d.id==='x-hc'))X.DATA.stories.push({id:'x-hc',title:'David',titleId:'hc',group:'Shorts'});S.stories['x-hc']=D;S.story='x-hc';S.scene=0;S.parsed['x-hc']=X.parseScript(D.script);return X.tpScan(true)},D); /* the booth scans for line places when a scene opens; the old-layout repair waits for that */
 // 1. David's Dec 12 layout: stale marks and his line on top of the read. Health puts it right and reports nothing left.
 await load(mk());
 let r=await p.evaluate(()=>window.__T.healthCheck(0));

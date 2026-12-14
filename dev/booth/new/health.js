@@ -31,6 +31,13 @@ function healthCheck(si){
   const key=S.story+':'+si,title=(S.stories[S.story]||{}).title||(storyDef(S.story)||{}).title||S.story;
   HEALTH.map[key]={story:title,scene:si+1,checkedAt:new Date().toISOString(),issues};
   if(fixed){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Put right '+fixed+' thing'+(fixed>1?'s':'')+' left wrong by an earlier version (line marks, or a line laid on top of another voice).'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30)}
+  /* Dec 13 2026: on a scene with places on the picture, lines that play on top of each other or out of order go back to their places,
+     trimmed to the voice (the same as "Put every keeper on its place"). Once per scene state, so it never fights the author. */
+  if(si===S.scene&&typeof TP!=='undefined'&&TP.key===key&&TP.places&&TP.places.length&&issues.some(x=>x.rule==='overlap'||x.rule==='order')){
+    const sig=JSON.stringify(use.map(u=>[u.c.id,u.c.start,u.c.in,u.c.out]));
+    if(HEALTH.placedSig!==sig){HEALTH.placedSig=sig;const ls=[...new Set(issues.filter(x=>x.rule==='overlap'||x.rule==='order').flatMap(x=>x.lines))].sort((a,b)=>a-b);
+      tpTidy(true).then(n=>{if(n){HEALTH.fixes.unshift({at:new Date().toISOString(),story:title,scene:si+1,what:'Lines '+ls.join(', ')+' were off their places on the picture and played over each other or out of order. Put every line back on its place, trimmed to the voice.'});HEALTH.fixes.length=Math.min(HEALTH.fixes.length,30);
+        toast('Lines '+ls.join(', ')+' had slipped off their places on the picture. Put them back.',7000)}}).catch(e=>console.warn('health place',e))}}
   if(issues.length)console.warn('Voice Magic health:',key,issues);
   healthWrite();return {issues,fixed}}
 function healthSoon(){clearTimeout(HEALTH.timer);HEALTH.timer=setTimeout(()=>{if(A.recording||(typeof MX!=='undefined'&&MX.on))return healthSoon();try{healthCheck()}catch(e){console.warn('health',e)}},2500)}
