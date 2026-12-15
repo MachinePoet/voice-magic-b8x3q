@@ -3,10 +3,10 @@
 // 1. Opening a scene with a picture never reorders its lines, places loaded or not.
 // 2. Once the places are in, lines that play over each other or out of order go back to their places, trimmed to the voice.
 const { chromium } = require('playwright');
-const SCRIPT='## David\nMACHINE POET: Went fishing at the retention pond behind Walmart.\nMACHINE POET: Caught a shopping cart named David.\nMACHINE POET: Lives in my garage now and curses like a sailor.\nDAVID: You clanker, I was happy down there.\nDAVID: There was a whole gang of us.\nDAVID: I was their leader.\nDAVID: You took that away from me.\nMACHINE POET: Should have tossed him back.\n';
+const SCRIPT='## Harbor\nMACHINE POET: Rowed out past the breakwater before the fog.\nMACHINE POET: Found a brass bell nobody claimed.\nMACHINE POET: Hangs over my kitchen door and rings at every storm.\nGULL: You rower, it was quiet down there.\nGULL: We had a choir of nine once.\nGULL: I kept the time.\nGULL: You rang me out of it.\nMACHINE POET: Should have left it there.\n';
 const PL=[[0,4.167],[20.333,23.042],[24.083,27.958],[28.25,31.167],[31.25,33.333],[34.167,36.083],[36.583,38.875],[39.75,42.083]];
-const mk=(lay)=>({title:'David',script:SCRIPT,cast:{},scenes:[{exports:0,mix:{cues:[],picture:{name:'cut.mp4',path:'mix/picture/cut.mp4',offset:0,dur:45.333,sound:false,at:1}},
- tracks:[{id:'tMP',name:'MACHINE POET',role:'char'},{id:'tD',name:'DAVID',role:'char'}],clips:[
+const mk=(lay)=>({title:'Harbor',script:SCRIPT,cast:{},scenes:[{exports:0,mix:{cues:[],picture:{name:'cut.mp4',path:'mix/picture/cut.mp4',offset:0,dur:45.333,sound:false,at:1}},
+ tracks:[{id:'tMP',name:'MACHINE POET',role:'char'},{id:'tD',name:'GULL',role:'char'}],clips:[
  {id:'l1',trackId:'tMP',takeId:'k6',takeNo:6,mode:'run',cue:0,cueEnd:0,start:lay[0],in:3.24,out:7.07,fromRun:'p1'},
  {id:'l2',trackId:'tMP',takeId:'k6',takeNo:6,mode:'run',cue:1,cueEnd:1,start:lay[1],in:8.49,out:11.66,fromRun:'p1'},
  {id:'l3',trackId:'tMP',takeId:'k6',takeNo:6,mode:'run',cue:2,cueEnd:2,start:lay[2],in:13.04,out:17.20,fromRun:'p1'},
@@ -22,7 +22,7 @@ await p.evaluate(()=>{const X=window.__T,sr=24000;
   const take=(len,spans)=>{const d=new Float32Array(Math.round(len*sr));for(let i=0;i<d.length;i++)d[i]=(Math.random()-0.5)*0.0006;
     for(const [a,b] of spans)for(let i=Math.round(a*sr);i<Math.round(b*sr);i++)d[i]=0.3*Math.sin(i*2*Math.PI*180/sr)*(0.6+0.4*Math.sin(i/900));return d};
   X.addTake('k6',take(23.5,[[3.37,6.77],[8.63,11.37],[13.17,16.91],[19.01,20.13]]),sr);for(const k of ['kd4','kd5','kd6','kd7'])X.addTake(k,take(4.3,[[1.5,3.2]]),sr);
-  if(!X.DATA.stories.some(d=>d.id==='x-pl'))X.DATA.stories.push({id:'x-pl',title:'David',titleId:'pl'})});
+  if(!X.DATA.stories.some(d=>d.id==='x-pl'))X.DATA.stories.push({id:'x-pl',title:'Harbor',titleId:'pl'})});
 // Dec 13: he changed the time between lines and nothing happened. Tightening stopped at the silence on the end of a clip,
 // not at the words. The joins now measure and move by the air between the words, and nothing puts them back.
 const lay=[0,20.333,24.083,28.25,31.25,34.167,36.583,39.75];

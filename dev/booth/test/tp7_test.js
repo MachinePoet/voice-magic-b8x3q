@@ -1,5 +1,6 @@
+require('./judge');
 const { chromium } = require('playwright');const fs=require('fs');
-const vid=fs.readFileSync(__dirname+'/cut-test.webm').toString('base64');
+const vid=fs.readFileSync(__dirname+'/made-up/cut-12s.webm').toString('base64');
 (async()=>{const b=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
 const p=await b.newPage({viewport:{width:1700,height:1100}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
 await p.addInitScript(v=>{const u=Uint8Array.from(atob(v),c=>c.charCodeAt(0));const files={};
@@ -9,7 +10,7 @@ await p.addInitScript(v=>{const u=Uint8Array.from(atob(v),c=>c.charCodeAt(0));co
   window.__ADDF=(k,txt)=>{files[k]=txt!=null?new TextEncoder().encode(txt):u};window.__LVM_TITLES=dir('')},vid);
 await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
 await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
-await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: The deli guy calls me boss.\nMP: Forty years.\nMP: Boss this, boss that.');await p.click('#bScriptApply');await p.waitForTimeout(500);
+await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: The bakery opens before the sun.\nMP: Nine ovens.\nMP: Flour here, flour there.');await p.click('#bScriptApply');await p.waitForTimeout(500);
 const tid=await p.evaluate(()=>window.__T.storyDef(window.__T.S.story).titleId);
 await p.evaluate(t=>{window.__ADDF(t+'/board/'+t+'_board_v1_animatic.mp4');window.__ADDF(t+'/board/'+t+'_board_v1.board.json',JSON.stringify({place:[{scene:1,line:1,start:4,end:5.5},{scene:1,line:2,start:7,end:8}]}))},tid);
 await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(900);await p.click('#mxBoardAnim');await p.waitForTimeout(1500);

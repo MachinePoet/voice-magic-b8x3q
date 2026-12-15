@@ -1,13 +1,14 @@
+require('./judge');
 const { chromium } = require('playwright');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:2560,height:1440}});const errs=[];
 p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_TUNNEL|AudioContext/.test(m.text()))errs.push(m.text())});
 await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
 await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
-await p.click('#bEditScript');await p.fill('#scriptTa','## Boss\nMACHINE POET: The deli guy calls me boss.\nMACHINE POET: Forty years.\nMACHINE POET: Boss this, boss that.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+await p.click('#bEditScript');await p.fill('#scriptTa','## Bakery\nMACHINE POET: The bakery opens before the sun.\nMACHINE POET: Nine ovens.\nMACHINE POET: Flour here, flour there.');await p.click('#bScriptApply');await p.waitForTimeout(300);
 await p.evaluate(()=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MACHINE POET');for(let i=0;i<3;i++){const id=X.uid(),d=new Float32Array(72000).map((_,k)=>0.2*Math.sin(k/20));X.addTake(id,d,48000);s.clips.push({id:X.uid(),trackId:tr.id,takeId:id,start:2+i*2,in:0,out:1.5,muted:false,cue:i,name:'Line '+(i+1),peak:0.2})}X.markDirty()});
 await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(400);
 await p.screenshot({path:'shots/desk_mix_nopic.png'});
-await p.setInputFiles('#mxPicFile','cut-test.webm');await p.waitForTimeout(1500);
+await p.setInputFiles('#mxPicFile','made-up/cut-12s.webm');await p.waitForTimeout(1500);
 const st=await p.evaluate(()=>({pic:window.__T.picOf(),plan:window.__T.planObj().picture,end:document.getElementById('mxLen').textContent,lane:document.querySelector('#mxInner .mx-lane[data-lane=pic]').innerHTML.slice(0,80)}));console.log(JSON.stringify(st));
 await p.click('#mxPlay');await p.waitForTimeout(1500);
 console.log(JSON.stringify(await p.evaluate(()=>({pos:window.__T.MX.pos.toFixed(2),vid:document.getElementById('mxVideo').currentTime.toFixed(2),paused:document.getElementById('mxVideo').paused}))));

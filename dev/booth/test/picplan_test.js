@@ -1,7 +1,7 @@
 // The Hub hands the booth a picture and the line places through files in the folder; the booth takes both by itself.
 const { chromium } = require('playwright');const fs=require('fs');
 const VID=fs.readFileSync(__dirname+'/clip.webm');
-const SCRIPT=`---\ntitle: Pic Test\nid: pic-test\nvoice: MACHINE POET = Lucy Guff; DAVID = Callum - Husky Trickster\n---\n## Scene\nMACHINE POET: Went fishing.\nDAVID: You clanker.\nMACHINE POET: Should have tossed him back.\n`;
+const SCRIPT=`---\ntitle: Pic Test\nid: pic-test\nvoice: MACHINE POET = Lucy Guff; GULL = Callum - Husky Trickster\n---\n## Scene\nMACHINE POET: Rowed out.\nGULL: You rower.\nMACHINE POET: Should have left it there.\n`;
 (async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1500,height:950}});
 await ctx.addInitScript(()=>{window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('raw',{create:true})});
 const p=await ctx.newPage();const errs=[],R={},log=(k,v)=>{R[k]=v;console.log((v===true?'ok   ':v===false?'FAIL ':'     ')+k+(v===true||v===false?'':' = '+JSON.stringify(v)))};
@@ -36,7 +36,7 @@ log('the plan file still names the picture',back.picture&&back.picture.file==='m
 await put(planPath,JSON.stringify({...back,picture:{file:'../../evil.mp4',duration:3},updatedBy:'claude',updatedAt:new Date().toISOString()},null,2));await wait(6000);
 log('a picture path outside mix/picture is ignored',await ev(()=>window.__T.mixOf().picture.path==='mix/picture/pic-test-24-clean.webm'));
 // the line places for picture-leads
-await put(tid+'/board/'+tid+'_board_v1.board.json',JSON.stringify({place:[{scene:1,line:1,start:0,end:1,text:'Went fishing.'},{scene:1,line:2,start:1.2,end:1.8,text:'You clanker.'},{scene:1,line:3,start:2,end:2.9,text:'Should have tossed him back.'}]}));
+await put(tid+'/board/'+tid+'_board_v1.board.json',JSON.stringify({place:[{scene:1,line:1,start:0,end:1,text:'Rowed out.'},{scene:1,line:2,start:1.2,end:1.8,text:'You rower.'},{scene:1,line:3,start:2,end:2.9,text:'Should have left it there.'}]}));
 await ev(()=>window.__T.tpScan&&window.__T.tpScan(true));await wait(800);
 log('the line places are read',await ev(()=>window.__T.TP&&window.__T.TP.places&&window.__T.TP.places.length===3));
 // a cut simply dropped into mix/picture is used when a scene has no picture

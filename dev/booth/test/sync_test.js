@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_TUNNEL|AudioContext|fonts|net::/.test(m.text()))errs.push(m.text())});
 await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
 await p.evaluate(()=>{const h=document.getElementById('help');if(h&&!h.hidden)document.getElementById('hClose').click()});
-await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: The deli guy calls me boss.\nMP: Forty years.');await p.click('#bScriptApply');await p.waitForTimeout(400);
+await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: The bakery opens before the sun.\nMP: Nine ovens.');await p.click('#bScriptApply');await p.waitForTimeout(400);
 await p.evaluate(()=>{const X=window.__T;const store={};window.__store=store;
   const fileOf=k=>new File([store[k].data],k.split('/').pop(),{lastModified:store[k].t});
   const dirAt=pre=>({kind:'directory',async getDirectoryHandle(n){const q=pre+n+'/';if(!Object.keys(store).some(k=>k.startsWith(q)))throw Object.assign(new Error('nf'),{name:'NotFoundError'});return dirAt(q)},

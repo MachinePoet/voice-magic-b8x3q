@@ -39,14 +39,14 @@ log('4 run covers lines 1 to 6',run.cue===0&&run.cueEnd===5);
 log('4 line marks in the run',await ev(()=>{const c=window.__T.sc().clips.find(c=>c.mode==='run');return c&&c.marks?c.marks.map(m=>m.i+1+'@'+m.t).join(' '):null}));
 await shot('04_after_run');
 
-// 5. NEW GUY line by line: click his line (arms him), two takes (Enter = another take), pick the first
+// 5. NEW HIRE line by line: click his line (arms him), two takes (Enter = another take), pick the first
 await p.selectOption('#modeSel','line');await wait(200);
 await row(3);
-log('5 clicking line 4 arms NEW GUY',await ev(()=>document.getElementById('armSel').selectedOptions[0].textContent.trim()==='NEW GUY'&&window.__T.S.cue===3));
+log('5 clicking line 4 arms NEW HIRE',await ev(()=>document.getElementById('armSel').selectedOptions[0].textContent.trim()==='NEW HIRE'&&window.__T.S.cue===3));
 await key('r');log('5 hears line 3 first (play the line before mine)',await ev(()=>window.__T.A.playIn===2));await live();await wait(1800);await key('Enter');await wait(1800);await key('r');await wait(2000);
-const c5=(await clips()).filter(c=>c.tr==='NEW GUY');
-log('5 NEW GUY has two takes of line 4',c5.length===2&&c5.every(c=>c.cue===3));
-log('5 the take chooser opened',await ev(()=>{const d=document.getElementById('pick');return !!d&&!d.hidden&&/Line 4 · NEW GUY/.test(document.getElementById('pkTitle').textContent)}));
+const c5=(await clips()).filter(c=>c.tr==='NEW HIRE');
+log('5 NEW HIRE has two takes of line 4',c5.length===2&&c5.every(c=>c.cue===3));
+log('5 the take chooser opened',await ev(()=>{const d=document.getElementById('pick');return !!d&&!d.hidden&&/Line 4 · NEW HIRE/.test(document.getElementById('pkTitle').textContent)}));
 await shot('05_chooser');
 await key('1');await wait(500);await key('Enter');await wait(400);
 log('5 take 1 is the keeper, take 2 set aside',await ev(()=>{const s=window.__T.sc();const c=s.clips.filter(c=>c.cue===3).sort((a,b)=>a.takeNo-b.takeNo);return c.length===2&&!c[0].muted&&c[1].muted}));
@@ -83,23 +83,23 @@ log('8 folder files',ff.filter(f=>!/^scripts\//.test(f)));
 log('8 every take is in the folder',await ev(async()=>{const X=window.__T;const ids=[...new Set(X.sc().clips.map(c=>c.takeId))];return ids.length}).then(n=>ff.filter(f=>/\.wav$/i.test(f)&&!/mix\//.test(f)).length>=n));
 
 
-// 9. Voices: paste the ElevenLabs key, convert this scene (NEW GUY only; Lucky Guff's lines stay as recorded)
+// 9. Voices: paste the ElevenLabs key, convert this scene (NEW HIRE only; Lucky Guff's lines stay as recorded)
 await go('voices');
 await p.fill('#xiKeyIn','sk_test_not_a_real_key');await p.click('#xiSave');await wait(800);
 log('9 key saved (and never shown again)',await ev(()=>document.getElementById('xiKeyIn').value===''||/•/.test(document.getElementById('xiKeyIn').value)));
 await p.click('#bConvScene');await wait(1500);
 const plan=await ev(()=>document.getElementById('mBody').innerText);
 log('9 convert dialog',plan.replace(/\s+/g,' ').slice(0,400));
-log('9 dialog: NEW GUY goes to Will',/NEW GUY\s+Will - Relaxed Optimist\s+1/.test(plan));
+log('9 dialog: NEW HIRE goes to Will',/NEW HIRE\s+Will - Relaxed Optimist\s+1/.test(plan));
 log('9 dialog: MACHINE POET is used as recorded',/Lucky Guff live: used as recorded/.test(plan));
 await shot('09_convert_dialog');
 await p.click('#mYes');await p.waitForFunction(()=>window.__T.sc().clips.some(c=>c.conv),null,{timeout:30000}).catch(()=>{});await wait(800);
 const cv=await ev(()=>{const s=window.__T.sc();return s.clips.filter(c=>c.conv).map(c=>({tr:s.tracks.find(t=>t.id===c.trackId).name,cue:c.cue,muted:!!c.muted}))});
 log('9 converted',cv);
-log('9 only NEW GUY\'s kept take was converted',cv.length===1&&cv[0].tr==='NEW GUY'&&!cv[0].muted);
+log('9 only NEW HIRE\'s kept take was converted',cv.length===1&&cv[0].tr==='NEW HIRE'&&!cv[0].muted);
 log('9 one speech-to-speech call',calls.filter(c=>c.includes('/speech-to-speech/')).length===1);
 log('9 conversion logged on the page',await ev(()=>/Conversions/.test(document.body.innerText)));
-log('9 converted file written to the folder',(await folderFiles()).some(f=>/new-guy/.test(f)&&/conv|eleven|will/i.test(f)));
+log('9 converted file written to the folder',(await folderFiles()).some(f=>/new-hire/.test(f)&&/conv|eleven|will/i.test(f)));
 log('9 folder files now',(await folderFiles()).filter(f=>/new-guy|conv/i.test(f)));
 await shot('09_converted');
 
@@ -154,7 +154,7 @@ log('12 export the mix: in the folder',expFiles);
 log('12 the mix was exported',!!mixOut||expFiles.length>0);
 await p.click('#mxHandoff');await wait(2500);
 const hoModal=await ev(()=>{const m=[...document.querySelectorAll('div.modal')].find(x=>x.id!=='modal'&&!x.hidden);return m?m.innerText.replace(/\s+/g,' ').slice(0,300):null});
-log('12 hand-off asks which title folder (none named boss-e2e yet)',hoModal);
+log('12 hand-off asks which title folder (none named bakery-e2e yet)',hoModal);
 if(hoModal){await p.click('div.modal .pick-list button.primary');await wait(5000)}
 const titles=await opfsFiles('20 Titles');
 log('12 hand-off files in 20 Titles',titles);
@@ -169,8 +169,8 @@ await shot('12_export');
 
 // 13. Progress
 await go('progress');
-log('13 progress shows nothing left to translate',await ev(()=>{const r=[...document.querySelectorAll('.pg-row')].find(x=>/Boss E2E/.test(x.innerText));return !!r&&/6\/6 lines · 1 translated · 5 Lucky Guff/.test(r.innerText)&&!/\| Translate$/.test(r.innerText.replace(/\n/g,' | '))}));
-log('13 progress row',await ev(()=>{const r=[...document.querySelectorAll('.pg-row')].find(x=>/Boss E2E/.test(x.innerText));return r?r.innerText.replace(/\n/g,' | '):null}));
+log('13 progress shows nothing left to translate',await ev(()=>{const r=[...document.querySelectorAll('.pg-row')].find(x=>/Bakery E2E/.test(x.innerText));return !!r&&/6\/6 lines · 1 translated · 5 Lucky Guff/.test(r.innerText)&&!/\| Translate$/.test(r.innerText.replace(/\n/g,' | '))}));
+log('13 progress row',await ev(()=>{const r=[...document.querySelectorAll('.pg-row')].find(x=>/Bakery E2E/.test(x.innerText));return r?r.innerText.replace(/\n/g,' | '):null}));
 await shot('13_progress');
 
 // 14. Close and come back: everything is still there
@@ -178,7 +178,7 @@ const before=await ev(()=>({clips:window.__T.sc().clips.length,inUse:window.__T.
 await wait(1500);await p.reload();await p.waitForFunction(()=>window.__T&&window.LVM);await wait(2500);
 const after=await ev(()=>({story:window.LVM.story().title,clips:window.__T.sc().clips.length,inUse:window.__T.sc().clips.filter(c=>!c.muted).length,cues:window.__T.mixOf().cues.length,conv:window.__T.sc().clips.filter(c=>c.conv).length,fs:window.__T.FS.state,lib:window.__T.LIB.state,check:!!window.__T.st().soundCheck}));
 log('14 after reload',after);
-log('14 same story, takes, mix and conversions',after.story==='Boss E2E'&&after.clips===before.clips&&after.inUse===before.inUse&&after.cues===before.cues&&after.conv===before.conv);
+log('14 same story, takes, mix and conversions',after.story==='Bakery E2E'&&after.clips===before.clips&&after.inUse===before.inUse&&after.cues===before.cues&&after.conv===before.conv);
 log('14 folders still connected',after.fs==='ok'&&after.lib==='ok');
 await go('record');await ev(()=>document.activeElement&&document.activeElement.blur());await row(0);await key(' ');await wait(900);
 log('14 an old take still plays',await ev(()=>/Playing/.test(document.body.innerText)));await key(' ');
@@ -194,16 +194,16 @@ await p.evaluate(async()=>{await new Promise(r=>{const q=indexedDB.deleteDatabas
 await p.evaluate(()=>{try{localStorage.clear()}catch(e){}});
 await p.reload();await p.waitForFunction(()=>window.__T&&window.LVM);await wait(1500);
 await ev(()=>{const h=document.getElementById('help');if(h&&!h.hidden)document.getElementById('hClose').click()});
-log('15 empty after Chrome lost its data',await ev(()=>!window.LVM.story().title.includes('Boss E2E')||window.__T.sc().clips.length===0));
+log('15 empty after Chrome lost its data',await ev(()=>!window.LVM.story().title.includes('Bakery E2E')||window.__T.sc().clips.length===0));
 await p.click('#bFolder');await wait(2500);
 const rmod=await ev(()=>!document.getElementById('modal').hidden?document.getElementById('mBody').innerText.replace(/\s+/g,' ').slice(0,200):null);
 log('15 choosing the folder offers to restore',rmod);if(rmod){await p.click('#mYes');await wait(5000)}
 await ev(()=>window.__T.xsScan&&window.__T.xsScan(true));await wait(800);
-const opt=await ev(()=>{const o=[...document.querySelectorAll('#storySel option')].find(o=>/Boss E2E/.test(o.textContent));return o?o.value:null});
+const opt=await ev(()=>{const o=[...document.querySelectorAll('#storySel option')].find(o=>/Bakery E2E/.test(o.textContent));return o?o.value:null});
 if(opt){await p.selectOption('#storySel',opt);await wait(1200)}
 const restored=await ev(()=>({story:window.LVM.story().title,clips:window.__T.sc().clips.length,inUse:window.__T.sc().clips.filter(c=>!c.muted).length,cues:window.__T.mixOf().cues.length}));
 log('15 after restore',restored);
-log('15 takes and mix restored from the folder',restored.story==='Boss E2E'&&restored.clips===before.clips&&restored.inUse===before.inUse&&restored.cues===before.cues);
+log('15 takes and mix restored from the folder',restored.story==='Bakery E2E'&&restored.clips===before.clips&&restored.inUse===before.inUse&&restored.cues===before.cues);
 log('15 company came back',await ev(()=>window.__T.company().voices.length>0&&window.__T.company().seeded>0));
 await go('record');await row(0);await key(' ');await wait(900);log('15 restored audio plays',await ev(()=>/Playing/.test(document.body.innerText)));await key(' ');
 await shot('15_restored');

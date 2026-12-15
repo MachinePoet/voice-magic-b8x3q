@@ -1,9 +1,10 @@
+require('./judge');
 const { chromium } = require('playwright');const fs=require('fs');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1440,height:900}});const errs=[];
 p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_TUNNEL|AudioContext/.test(m.text()))errs.push(m.text())});
 await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(500);
 await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
-await p.click('#bEditScript');await p.fill('#scriptTa','## David\nMACHINE POET: Gone fishing.\nMACHINE POET: Went to the retention pond behind Walmart.\nMACHINE POET: Caught a shopping cart named David.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+await p.click('#bEditScript');await p.fill('#scriptTa','## Harbor\nMACHINE POET: Slept badly.\nMACHINE POET: Rowed out past the breakwater at dawn.\nMACHINE POET: Found a brass bell nobody claimed.');await p.click('#bScriptApply');await p.waitForTimeout(300);
 await p.evaluate(()=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MACHINE POET');X.castOf('MACHINE POET').voiceName='Lucy Guff';for(let i=0;i<2;i++){const id=X.uid(),d=new Float32Array(48000).map((_,k)=>0.2*Math.sin(k/20));X.addTake(id,d,48000);s.clips.push({id:X.uid(),trackId:tr.id,takeId:id,start:i*1.4,in:0,out:1,muted:false,cue:i,name:'Line '+(i+1),peak:0.2})}X.markDirty();window.LVM.go('tracks')});
 await p.waitForTimeout(300);
 await p.click('#nav button[data-page="record"]');await p.waitForTimeout(300);

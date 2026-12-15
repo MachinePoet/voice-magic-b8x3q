@@ -1,3 +1,4 @@
+require('./judge');
 const { chromium } = require('playwright');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:2560,height:1440}});const errs=[];
 p.on('pageerror',e=>errs.push(e.message));
@@ -5,7 +6,7 @@ await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>win
 await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
 await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(300);
 await p.keyboard.press('?');await p.waitForTimeout(300);await p.screenshot({path:'shots/keys_mix.png'});
-await p.keyboard.press('Escape');console.log('closed',await p.evaluate(()=>document.getElementById('keys').hidden));
+console.log('opened',await p.evaluate(()=>!document.getElementById('keys').hidden));await p.keyboard.press('Escape');console.log('closed',await p.evaluate(()=>document.getElementById('keys').hidden));
 await p.click('#nav button[data-page="record"]');await p.waitForTimeout(200);await p.click('#bKeys');await p.waitForTimeout(300);
 console.log('first group on record:',await p.evaluate(()=>document.querySelector('.ks-g h3').textContent));
 await p.emulateMedia({media:'print'});await p.screenshot({path:'shots/keys_print.png',fullPage:true});

@@ -1,5 +1,6 @@
+require('./judge');
 const { chromium } = require('playwright');const fs=require('fs');
-const vid=fs.readFileSync(__dirname+'/cut-test.webm').toString('base64');
+const vid=fs.readFileSync(__dirname+'/made-up/cut-12s.webm').toString('base64');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1800,height:1100}});const errs=[];
 p.on('pageerror',e=>errs.push(e.message));
 await p.addInitScript(v=>{const u=Uint8Array.from(atob(v),c=>c.charCodeAt(0));const files={};

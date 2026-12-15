@@ -1,5 +1,6 @@
+require('./judge');
 const { chromium } = require('playwright');const fs=require('fs');
-const vid=fs.readFileSync(__dirname+'/cut-test.webm').toString('base64');
+const vid=fs.readFileSync(__dirname+'/made-up/cut-12s.webm').toString('base64');
 (async()=>{const b=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
 const p=await b.newPage({viewport:{width:1700,height:1100}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
 await p.addInitScript(v=>{const u=Uint8Array.from(atob(v),c=>c.charCodeAt(0));const files={};
@@ -21,11 +22,11 @@ await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(900);await 
 await p.click('#nav button[data-page="record"]');await p.waitForTimeout(400);await p.selectOption('#modeSel','line');await p.selectOption('#modeSel','pic');await p.waitForTimeout(1200);
 console.log('panel2',JSON.stringify(await p.evaluate(()=>({none:document.getElementById('tpNone').hidden,src:!!document.getElementById('tpVideo').src,line:document.getElementById('tpLine').innerText,info:document.getElementById('tpInfo').innerText,light:document.getElementById('l1').innerText}))));
 await p.evaluate(()=>{window.__T.S.cue=0});
-await p.keyboard.press('r');await p.waitForTimeout(400);
+await p.keyboard.press('r');await p.waitForFunction(()=>window.__T.TP.run,null,{timeout:15000});
 console.log('run',JSON.stringify(await p.evaluate(()=>{const R=window.__T.TP.run;return R&&{rec:R.rec,s0:R.s0,s1:R.s1,playStart:R.playStart,hasV:R.hasV}})));
-await p.waitForTimeout(1500);await p.screenshot({path:'shots/tp_countin.png'});
+await p.waitForFunction(()=>document.getElementById('tpStreamer').style.display==='block',null,{timeout:15000});await p.screenshot({path:'shots/tp_countin.png'}); /* it crosses in the last 2 s before the place */
 console.log('count light',await p.evaluate(()=>document.getElementById('l1').innerText),'streamer',await p.evaluate(()=>document.getElementById('tpStreamer').style.display+' '+document.getElementById('tpStreamer').style.left));
-await p.waitForTimeout(1800);await p.screenshot({path:'shots/tp_rec.png'});console.log('rec light',await p.evaluate(()=>document.getElementById('l1').innerText.slice(0,60)),'video t',await p.evaluate(()=>document.getElementById('tpVideo').currentTime.toFixed(2)));
+await p.waitForFunction(()=>/^RECORDING/.test(document.getElementById('l1').innerText),null,{timeout:15000});await p.waitForTimeout(500);await p.screenshot({path:'shots/tp_rec.png'});console.log('rec light',await p.evaluate(()=>document.getElementById('l1').innerText.slice(0,60)),'video t',await p.evaluate(()=>document.getElementById('tpVideo').currentTime.toFixed(2)));
 await p.waitForFunction(()=>!window.__T.A.recording&&!window.__T.A.saving,null,{timeout:15000});await p.waitForTimeout(600);
 console.log('take',JSON.stringify(await p.evaluate(()=>window.__T.sc().clips.filter(c=>c.toPic).map(c=>({cue:c.cue,start:c.start,in:+c.in.toFixed(3),out:+c.out.toFixed(2),muted:c.muted,dub:c.dub})))),'run after',await p.evaluate(()=>window.__T.TP.run));
 // another take replaces the first

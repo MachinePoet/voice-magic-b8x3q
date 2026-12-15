@@ -1,0 +1,12 @@
+# The repository is public. The author's scripts, audio, pictures and sessions stay in Drive.
+dev/*/private/
+# what the gate makes while it runs
+dev/*/out/
+dev/*/test/gate-logs/
+dev/*/test/shots/
+dev/booth/test/index.html
+dev/booth/test/guff.html
+dev/eye/test/site/
+node_modules/
+__pycache__/
+dev/eye/test/.tools/

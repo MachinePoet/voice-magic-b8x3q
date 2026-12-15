@@ -720,15 +720,15 @@ Every .md or .txt file in scripts/ becomes a story in the booth's picker, under 
 
 \`\`\`
 ---
-title: Two Birds
-id: two-birds
+title: Harbor
+id: harbor
 note: 422
 group: Shorts
 ---
-## Two Birds
-MACHINE POET: Someone told me to kill two birds with one stone.
-MACHINE POET: Went to the park.
-SFX: Pigeons coo.
+## Harbor
+MACHINE POET: Rowed out past the breakwater at dawn.
+MACHINE POET: Found a brass bell nobody claimed.
+SFX: A bell, far off.
 \`\`\`
 
 - **id** names the folder its takes, exports and mix go in. Never change it once recording has started.

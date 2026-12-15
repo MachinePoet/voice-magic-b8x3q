@@ -1,0 +1,25 @@
+# Media that may be public: made up for the tests, or the apps' own icons. sha1  path
+1e1092ffe78dc282584bf56841c56898adff369d  dev/booth/test/made-up/cut-12s.webm
+a77c1391c3a649bb43426e963cab18af179ed87b  dev/booth/test/made-up/cuts-3-shots.webm
+c1097ff7ce5a1b2813076c837941f646a8d9ff51  dev/booth/test/clip.webm
+7312daa165703132cdb02ad523d05d9c0f563f58  dev/booth/test/fake_voice.wav
+df95e04f9a852619d0d663a71dafdbbd6317b6f6  icon-192.png
+1880a19fcd186671d9029e631e7aaf87acfcb355  icon-512.png
+6c3a67050142826dbc1e669a4c68ec3aa8773fae  dev/eye/test/made-up/dock.png
+a4dcb171ce72dadbad08b58d593ca1c1f3e773a8  dev/eye/test/made-up/dock_layer-heron-blink.png
+dfeda32fb743822a3176a5784bd2c2172901f53b  dev/eye/test/made-up/dock_layer-heron-mouth-A.png
+5f7072133d9c69ff26ca373f40abeb619b571079  dev/eye/test/made-up/dock_layer-heron-mouth-B.png
+7d13b4a1a855b462aed4791d483d8b0bb647a9d9  dev/eye/test/made-up/dock_layer-heron-mouth-C.png
+2ce6f34f3d64c480ef38c18f0e76c1bcb15def3a  dev/eye/test/made-up/dock_layer-heron-mouth-D.png
+62e80735f787e0cc05175d008f05b59bee0784bc  dev/eye/test/made-up/dock_layer-heron-mouth-E.png
+b819e837efb7a245e38d9eb537b3a8839d8d6ab0  dev/eye/test/made-up/dock_layer-heron-mouth-F.png
+c68211cb1f3312e0c0317ce5d6399f0ec2339caf  dev/eye/test/made-up/dock_layer-heron-mouth-G.png
+98bc5cb9ead860206e95c134ad630c66fe1e5fca  dev/eye/test/made-up/dock_layer-heron-mouth-H.png
+ec0d8160c3a60c7d9c08aa527d6666da162bd4ed  dev/eye/test/made-up/dock_layer-heron-mouth-X.png
+ec0d8160c3a60c7d9c08aa527d6666da162bd4ed  dev/eye/test/made-up/dock_layer-heron.png
+85de57e73c96aaf47e808e2375f58568c4a25289  dev/eye/test/made-up/dock_plate.png
+52e76a67656854e25c6b049d29aa09ac13a670c3  dev/eye/test/made-up/flourish.png
+2011ed53b0088d7e0ca5aff56f40f6d349683bec  dev/eye/test/made-up/gull_flight.mp4
+64fecc755bc9c7ada15ed7569d0b995b9f922371  dev/eye/test/made-up/river.png
+85f09baf4d61bcc4e941fd533d0a979245858dc2  dev/eye/test/made-up/scale.png
+78b7235f3b5c9b4587c6f8c8e6a9d1b19e6c7ddc  dev/eye/test/made-up/ticket_desk.png

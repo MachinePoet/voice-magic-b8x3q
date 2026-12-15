@@ -1,7 +1,7 @@
 // (setup shared with picplan_test) The Hub hands the booth a picture and the line places through files in the folder; the booth takes both by itself.
 const { chromium } = require('playwright');const fs=require('fs');
 const VID=fs.readFileSync(__dirname+'/clip.webm');
-const SCRIPT=`---\ntitle: Pic Test\nid: pic-test\nvoice: MACHINE POET = Lucy Guff; DAVID = Callum - Husky Trickster\n---\n## Scene\nMACHINE POET: Went fishing.\nDAVID: You clanker.\nMACHINE POET: Should have tossed him back.\n`;
+const SCRIPT=`---\ntitle: Pic Test\nid: pic-test\nvoice: MACHINE POET = Lucy Guff; GULL = Callum - Husky Trickster\n---\n## Scene\nMACHINE POET: Rowed out.\nGULL: You rower.\nMACHINE POET: Should have left it there.\n`;
 (async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});const ctx=await b.newContext({viewport:{width:1500,height:950}});
 await ctx.addInitScript(()=>{window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('raw',{create:true})});
 const p=await ctx.newPage();const errs=[],R={},log=(k,v)=>{R[k]=v;console.log((v===true?'ok   ':v===false?'FAIL ':'     ')+k+(v===true||v===false?'':' = '+JSON.stringify(v)))};

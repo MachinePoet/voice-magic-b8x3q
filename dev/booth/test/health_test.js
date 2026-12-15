@@ -1,8 +1,8 @@
 // The health check finds broken layouts, puts right what is safe, and writes booth-health.json.
 const { chromium } = require('playwright');
-const SCRIPT='## David\nMACHINE POET: Went fishing at the retention pond behind Walmart.\nMACHINE POET: Caught a shopping cart named David.\nMACHINE POET: Lives in my garage now and curses like a sailor.\nDAVID: You clanker, I was happy down there.\nMACHINE POET: Should have tossed him back.\n';
-const mk=()=>({title:'David',script:SCRIPT,cast:{'MACHINE POET':{voiceName:'Lucy Guff',convert:true},'DAVID':{voiceName:'Callum - Husky Trickster',convert:true}},
-  scenes:[{exports:0,tracks:[{id:'tMP',name:'MACHINE POET',role:'char'},{id:'tD',name:'DAVID',role:'char'}],clips:[
+const SCRIPT='## Harbor\nMACHINE POET: Rowed out past the breakwater before the fog.\nMACHINE POET: Found a brass bell nobody claimed.\nMACHINE POET: Hangs over my kitchen door and rings at every storm.\nGULL: You rower, it was quiet down there.\nMACHINE POET: Should have left it there.\n';
+const mk=()=>({title:'Harbor',script:SCRIPT,cast:{'MACHINE POET':{voiceName:'Lucy Guff',convert:true},'GULL':{voiceName:'Callum - Husky Trickster',convert:true}},
+  scenes:[{exports:0,tracks:[{id:'tMP',name:'MACHINE POET',role:'char'},{id:'tD',name:'GULL',role:'char'}],clips:[
    {id:'run6',trackId:'tMP',takeId:'k6',takeNo:6,mode:'run',cue:0,cueEnd:4,start:0,in:0.11,out:23.26,marks:[{i:0,t:0},{i:1,t:6.88},{i:2,t:11.44},{i:3,t:17.2}]},
    {id:'d2',trackId:'tD',takeId:'kd2',takeNo:2,mode:'line',cue:3,start:0,in:1.27,out:5.15}]}]});
 (async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1400,height:900}});
@@ -13,7 +13,7 @@ await p.goto('http://localhost:8765/index.html',{waitUntil:'domcontentloaded'});
 await p.evaluate(async()=>{const r=await navigator.storage.getDirectory();for await(const [n] of r.entries())await r.removeEntry(n,{recursive:true})});
 await p.evaluate(()=>{const h=document.getElementById('help');if(h&&!h.hidden)document.getElementById('hClose').click()});
 await p.click('#bFolder');await p.waitForTimeout(1200);
-const load=D=>p.evaluate(D=>{const X=window.__T,S=X.S;if(!X.DATA.stories.some(d=>d.id==='x-hc'))X.DATA.stories.push({id:'x-hc',title:'David',titleId:'hc',group:'Shorts'});S.stories['x-hc']=D;S.story='x-hc';S.scene=0;S.parsed['x-hc']=X.parseScript(D.script);return X.tpScan(true)},D); /* the booth scans for line places when a scene opens; the old-layout repair waits for that */
+const load=D=>p.evaluate(D=>{const X=window.__T,S=X.S;if(!X.DATA.stories.some(d=>d.id==='x-hc'))X.DATA.stories.push({id:'x-hc',title:'Harbor',titleId:'hc',group:'Shorts'});S.stories['x-hc']=D;S.story='x-hc';S.scene=0;S.parsed['x-hc']=X.parseScript(D.script);return X.tpScan(true)},D); /* the booth scans for line places when a scene opens; the old-layout repair waits for that */
 // 1. David's Dec 12 layout: stale marks and his line on top of the read. Health puts it right and reports nothing left.
 await load(mk());
 let r=await p.evaluate(()=>window.__T.healthCheck(0));
@@ -33,7 +33,7 @@ log('finds takes with no audio',rules.includes('audio'));
 // 3. The file for the Hub
 await p.waitForTimeout(600);
 const f=await p.evaluate(async()=>{const r=await navigator.storage.getDirectory();const d=await r.getDirectoryHandle('raw');return JSON.parse(await(await(await d.getFileHandle('booth-health.json')).getFile()).text())});
-log('booth-health.json written',f.format==='lazarus-health/1'&&f.open>=4&&f.scenes[0].story==='David'&&f.fixed.length>=1);
+log('booth-health.json written',f.format==='lazarus-health/1'&&f.open>=4&&f.scenes[0].story==='Harbor'&&f.fixed.length>=1);
 // 4. It runs by itself after a change, without anyone calling it
 await load(mk());await p.evaluate(()=>{window.__T.HEALTH.map={};window.__T.markDirty()});await p.waitForTimeout(3500);
 log('runs by itself after a change',await p.evaluate(()=>{const m=window.__T.HEALTH.map['x-hc:0'];const s=window.__T.sc();const d=s.clips.find(c=>c.id==='d2');return !!m&&d.start>15}));

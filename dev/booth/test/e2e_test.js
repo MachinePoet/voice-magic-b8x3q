@@ -5,21 +5,21 @@ const { chromium } = require('playwright');const fs=require('fs');const path=req
 const OUT=process.argv[2]||path.join(__dirname,'shots','e2e');fs.mkdirSync(OUT,{recursive:true});
 const STAGE=process.argv[3]||'all';
 const SCRIPT=`---
-title: Boss E2E
-id: boss-e2e
-note: 589
+title: Bakery E2E
+id: bakery-e2e
+note: 236
 group: Shorts
 order: 1
-voice: MACHINE POET = Lucky Guff; NEW GUY = Will - Relaxed Optimist
+voice: MACHINE POET = Lucky Guff; NEW HIRE = Will - Relaxed Optimist
 status: working
 ---
-## Boss
-MACHINE POET: The deli guy calls me boss.
-MACHINE POET: Forty years.
-MACHINE POET: Boss this, boss that.
-NEW GUY: Hey, buddy.
-MACHINE POET: I'm not your buddy.
-MACHINE POET: I was the last guy's boss.
+## Bakery
+MACHINE POET: The bakery opens before the sun.
+MACHINE POET: Nine ovens.
+MACHINE POET: Flour here, flour there.
+NEW HIRE: Hey, baker.
+MACHINE POET: It's not your oven.
+MACHINE POET: It was the last tray's turn.
 `;
 (async()=>{
 const b=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+path.join(__dirname,'fake_voice.wav'),'--autoplay-policy=no-user-gesture-required']});
@@ -50,7 +50,7 @@ await p.evaluate(async script=>{const root=await navigator.storage.getDirectory(
   for await(const [n] of root.entries())await root.removeEntry(n,{recursive:true});
   const raw=await root.getDirectoryHandle('raw',{create:true}),sd=await raw.getDirectoryHandle('scripts',{create:true});
   const put=async(d,n,data)=>{const w=await(await d.getFileHandle(n,{create:true})).createWritable();await w.write(data);await w.close()};
-  await put(sd,'boss-e2e.md',script);
+  await put(sd,'bakery-e2e.md',script);
   const sfx=await root.getDirectoryHandle('Shared Sound Effects',{create:true}),ready=await sfx.getDirectoryHandle('01 Ready to reuse',{create:true});
   const wav=(secs,f,amp,noise)=>{const sr=48000,n=Math.round(sr*secs),b=new ArrayBuffer(44+n*2),v=new DataView(b);const s=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
     s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVE');s(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);
@@ -72,10 +72,10 @@ await shot('01_first_open');
 await p.click('#bFolder');await wait(1500);
 log('2 folder connected',await p.evaluate(()=>window.__T.FS.state==='ok'));
 await p.evaluate(()=>window.__T.xsScan&&window.__T.xsScan());await wait(800);
-log('2 script appears in the story picker',await p.evaluate(()=>[...document.querySelectorAll('#storySel option')].some(o=>/Boss E2E/.test(o.textContent))));
-await p.selectOption('#storySel',{label:await p.evaluate(()=>[...document.querySelectorAll('#storySel option')].find(o=>/Boss E2E/.test(o.textContent)).textContent)});await wait(800);
-log('2 story opened',await p.evaluate(()=>window.LVM.story().title==='Boss E2E'&&window.LVM.story().scenes[0].lines===6));
-log('2 cast filled from the script (NEW GUY = Will)',await p.evaluate(()=>(window.__T.st().cast['NEW GUY']||{}).voiceName||null));
+log('2 script appears in the story picker',await p.evaluate(()=>[...document.querySelectorAll('#storySel option')].some(o=>/Bakery E2E/.test(o.textContent))));
+await p.selectOption('#storySel',{label:await p.evaluate(()=>[...document.querySelectorAll('#storySel option')].find(o=>/Bakery E2E/.test(o.textContent)).textContent)});await wait(800);
+log('2 story opened',await p.evaluate(()=>window.LVM.story().title==='Bakery E2E'&&window.LVM.story().scenes[0].lines===6));
+log('2 cast filled from the script (NEW HIRE = Will)',await p.evaluate(()=>(window.__T.st().cast['NEW HIRE']||{}).voiceName||null));
 log('2 BOOTH-GUIDE written to the folder',await p.evaluate(async()=>{try{await window.__T.FS.dir.getFileHandle('BOOTH-GUIDE.md');return true}catch(e){return false}}));
 await shot('02_story_open');
 if(STAGE==='probe'){

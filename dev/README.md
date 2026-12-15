@@ -1,6 +1,26 @@
 # Sources
 
-The two apps are single HTML files built from these sources.
+Every app is one self-contained HTML page, built from these sources.
 
-- `booth/`: Lazarus Voice Magic. `python3 build.py` (run inside `booth/`) writes `out/index.html`, which is the repo's `index.html`.
-- `boardroom/`: Board Room Magic. `python3 build.py` writes `out/index.html`, which is the repo's `board/index.html`.
+| Folder | App | Served at | Gate |
+|---|---|---|---|
+| `booth/` | Lazarus Voice Magic | `/index.html` | `booth/release.sh` |
+| `boardroom/` | Eye Magic, the Board half | `/board/` | `eye/release.sh` |
+| `slice/` | Eye Magic, the Finish half | `/slice/` | `eye/release.sh` |
+| `eye/` | Eye Magic, the page that joins the halves | `/eye/` | `eye/release.sh` |
+| `progress/` | Progress | `/progress/` | `eye/release.sh` |
+| `gate/` | What both gates share: the runner, the leak check, the build stamp | | |
+
+## Releasing
+
+1. Unzip the private fixtures from Drive: `test-fixtures-private.zip` into `booth/`, `eye-fixtures-private.zip` into `eye/`. The gates don't run without them.
+2. `./release.sh` builds and tests. `MSG="what changed" ./release.sh --publish` does the same, then pushes if everything passed.
+3. Copy the pages to Drive and read them back. Check the live build stamp.
+
+Never copy a build live by hand.
+
+## The rules the gates hold
+
+- A test that judges nothing fails.
+- A known bug is marked `KNOWN`, never hidden: the gate lists it every time until it's fixed. When it's fixed, change `known(` to `ok(`.
+- This repository is public. Tests use invented titles only. The leak check blocks any words, pictures or sound of the author's. New made-up media goes on `gate/public-media.txt`.

@@ -1,0 +1,131 @@
+{
+ "format": "lazarus-booth-mix/1",
+ "updatedBy": "claude",
+ "updatedAt": "2026-12-11T03:42:20.000Z",
+ "help": "A made-up plan for the tests.",
+ "settings": {
+  "levelDialogue": true,
+  "duckMusicDb": -14,
+  "duckAmbienceDb": -8
+ },
+ "cues": [
+  {
+   "id": "s1",
+   "lane": "effects",
+   "sound": "pencil-stamp",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": false,
+   "length": null,
+   "at": 0.3
+  },
+  {
+   "id": "s2",
+   "lane": "ambience",
+   "sound": "amb-bakery",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": true,
+   "length": null,
+   "at": 0
+  },
+  {
+   "id": "s3",
+   "lane": "effects",
+   "sound": "bag-paper",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": false,
+   "length": 1.4,
+   "at": 2.6
+  },
+  {
+   "id": "s4",
+   "lane": "effects",
+   "sound": "clock-tick",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": true,
+   "length": 9.3,
+   "at": 3.5
+  },
+  {
+   "id": "s5",
+   "lane": "effects",
+   "sound": "dough-mixer",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": true,
+   "length": 3.2,
+   "at": 4.2
+  },
+  {
+   "id": "s6",
+   "lane": "effects",
+   "sound": "sip-glass",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": false,
+   "length": null,
+   "at": 8.95
+  },
+  {
+   "id": "s7",
+   "lane": "effects",
+   "sound": "cup-set-down",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": false,
+   "length": null,
+   "at": 10.83
+  },
+  {
+   "id": "s8",
+   "lane": "effects",
+   "sound": "oven-bell",
+   "line": null,
+   "offset": 0,
+   "gain": 0,
+   "fadeIn": 0,
+   "fadeOut": 0,
+   "loop": false,
+   "length": null,
+   "at": 14.9
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "at": 10.83,
+   "text": "The cup landing is a stand-in.",
+   "by": "claude"
+  },
+  {
+   "id": "n2",
+   "at": 14.9,
+   "text": "The bell marks the last tray.",
+   "by": "claude"
+  }
+ ]
+}
