@@ -14,4 +14,10 @@ head='''<!doctype html>
 out=head+'<style>\n'+r('base.css')+'\n'+r('style.css')+'\n</style>\n</head>\n'+r('body.html').rstrip()+'\n<script>\n'+r('js/eye.js')+'\n</script>\n</html>\n'
 out=out.replace('</body>\n<script>','<script>').replace('</script>\n</html>','</script>\n</body>\n</html>')
 os.makedirs(os.path.join(B,'out'),exist_ok=True)
-open(os.path.join(B,'out','index.html'),'w',encoding='utf-8').write(out);print(len(out))
+import sys
+sys.path.insert(0,os.path.join(B,'..','gate'))
+from stamp import stamp
+# Eye Magic is the shell and both halves: build the halves first, and a change in either one changes Eye Magic's stamp too
+halves=''.join(open(os.path.join(B,'..',h,'out','index.html'),encoding='utf-8').read() for h in ('boardroom','slice'))
+out,bid=stamp(out,halves)
+open(os.path.join(B,'out','index.html'),'w',encoding='utf-8').write(out);print(len(out),bid)

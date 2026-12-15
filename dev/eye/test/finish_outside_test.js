@@ -1,0 +1,23 @@
+// The cut while others write: the board moves on, the cut's own file changes in the folder, Drive is slow. What he added always stays.
+const {open,test,ok,known,same,files,board,BOARD,CUTDIR,ID,until}=require('./common');const CUT=CUTDIR+ID+'_cut_v1.cut.json';
+test(async()=>{const mine=x=>x.ev(()=>LZS.cutChange(()=>{const s=LZS.CUT.doc.shots[0];s.keys=[{cue:{line:1,word:3,offset:0},x:90,y:10,w:800}];s.trans='flash';s.layers[0].life='breath';s.layers[0].amt=1.5;LZS.CUT.doc.fx.push({id:'fx1',type:'shake',cue:{line:5,word:9,offset:0},dur:0.4,amount:0.6});LZS.CUT.doc.texts.push({id:'t1',text:'Tuesday',place:'screen',cue:{line:5,word:9,offset:0},dur:1,at:0,shot:null,until:null,box:{x:90,y:500,w:900,h:300,rot:0},font:'Archivo',size:null,color:'#fff',align:'center',reveal:'fade',depth:0,edge:true});LZS.CUT.doc.captions.y=0.66}));
+  const x=await open('slice');await mine(x);await until(x,async()=>(await x.writes()).includes(CUT));
+  const b=board({words:true});b.updatedAt=new Date().toISOString();b.shots[0].end={...b.shots[0].end,x:75};b.shots[2].cue.t+=0.25;b.shots.splice(6,1);await x.ev(([k,t])=>__OUT(k,t),[BOARD,JSON.stringify(b)]);
+  ok('a newer board is announced, not slipped in',await until(x,()=>x.ev(()=>!document.getElementById('boardBar').hidden),9000)&&await x.ev(()=>LZS.CUT.doc.shots.length)===8);await x.p.click('#bbIn');await x.wait(1200);
+  const d=await x.ev(()=>{const d=LZS.CUT.doc,s=d.shots[0];return{n:d.shots.length,endx:s.end.x,t2:d.shots[2].cue.t,keys:s.keys.length,trans:s.trans,life:s.layers[0].life,amt:s.layers[0].amt,fx:d.fx.length,tx:d.texts.length,cap:d.captions.y,words:(d.place||[]).every(p=>p.text)}});
+  ok('bringing it in takes the board\'s shots, frames and times',d.n===7&&d.endx===75&&d.t2===b.shots[2].cue.t,d);ok('and keeps everything he added: the key, the flash, the breath, the shake, the words, the captions',d.keys===1&&d.trans==='flash'&&d.life==='breath'&&d.amt===1.5&&d.fx===1&&d.tx===1&&d.cap===0.66,d);
+  await x.p.keyboard.press('Control+z');await x.wait(400);ok('one Ctrl+Z takes the new board back out',await x.ev(()=>LZS.CUT.doc.shots.length)===8);
+  // the cut's own file changes in the folder
+  const y=await open('slice',{files:await x.dump()});const o=await y.json(CUT);o.fx=[];o.captions.y=0.7;await y.ev(([k,t])=>__OUT(k,t),[CUT,JSON.stringify(o)]);ok('a cut changed in the folder comes in, and he\'s told',await until(y,()=>y.ev(()=>LZS.CUT.doc.captions.y===0.7&&/changed in the folder/.test(document.getElementById('toast').textContent)),9000));
+  await y.p.keyboard.press('Control+z');await y.wait(400);known('and Ctrl+Z gives him back the one he had (there\'s nothing to undo)',await y.ev(()=>LZS.CUT.doc.fx.length)===1);
+  // it changes while he has an unsaved edit of his own
+  const z=await open('slice',{files:await x.dump()}),p=await z.json(CUT);p.captions.y=0.7;p.notes=[{id:'h1',at:1,text:'from the Hub',done:false}];await z.ev(([k,t])=>{LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.4});__OUT(k,t)},[CUT,JSON.stringify(p)]);await z.wait(7000);const q=await z.json(CUT);
+  ok('his own unsaved edit wins',q.finish.grain===0.4);known('and the outside change isn\'t silently lost under it',q.notes.some(n=>n.id==='h1')||Object.keys(await z.dump()).some(k=>k.startsWith(CUTDIR)&&/\.cut.*json$/.test(k)&&k!==CUT));
+  // words on the places survive the trip through the cut
+  const v=await open('slice',{files:files({b:{words:true}})});known('places keep their words in the cut',await v.ev(()=>(LZS.CUT.doc.place||[]).length===8&&LZS.CUT.doc.place.every(p=>p.text)));
+  // slow Drive
+  const says=()=>v.ev(()=>document.getElementById('saved').textContent);await v.ev(()=>{__SLOW=3000;LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.5})});await v.wait(1700);await v.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.finish.vignette=0.9}));await v.wait(7000);await v.ev(()=>{__SLOW=0});const w=await v.json(CUT);
+  ok('the edit before a slow save is in the file',w.finish.grain===0.5);known('an edit made while a slow save is running gets saved too (it says Saved and the file doesn\'t have it)',w.finish.vignette===0.9||!/^Saved/.test(await says()));
+  // approving locks a version
+  const u=await open('slice');await u.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.status='approved';LZS.CUT.doc.approved={at:'2026-12-14T00:00:00Z',words:'yes'}}));await until(u,async()=>(await u.writes()).includes(CUT));await u.wait(300);const was=await u.read(CUT);await u.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.1}));const V2=CUT.replace('_v1.','_v2.');await until(u,async()=>(await u.writes()).includes(V2));
+  ok('an edit after approval saves as version 2 and the approved cut never changes',await u.read(CUT)===was&&(await u.json(V2)).finish.grain===0.1&&(await u.json(V2)).status==='draft')});

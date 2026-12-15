@@ -19,5 +19,9 @@ shared+='\nfunction frameAt(x,t){return keyedFrame(x,t)}\n'
 own='\n'.join(r('js/'+f) for f in ['model.js','life.js','engine.js','sound.js','check.js','render.js','handoff.js','propose.js','ui.js','app.js'])+"\nconst EMBED_APP='slice';\n"+r('js/embed.js',BR)
 out=head+'<style>\n'+r('base.css')+'\n'+r('style.css')+'\n</style>\n</head>\n'+r('body.html').rstrip()+'\n<script>\n'+shared+'\n'+own+'\n</script>\n</body>\n</html>\n'
 os.makedirs(os.path.join(B,'out'),exist_ok=True)
+import sys
+sys.path.insert(0,os.path.join(B,'..','gate'))
+from stamp import stamp
+out,bid=stamp(out)
 open(os.path.join(B,'out','index.html'),'w',encoding='utf-8').write(out)
-print(len(out))
+print(len(out),bid)

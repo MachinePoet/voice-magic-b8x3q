@@ -1,0 +1,5 @@
+// Each app says which build it is, on the page and in the Lazarus menu, and the stamp on screen is the one in the file that was built.
+const {open,test,ok,note}=require('./common');const fs=require('fs');const built=a=>(fs.readFileSync(__dirname+'/site/'+a+'/index.html','utf8').match(/__LVM_BUILD='([0-9a-f]{12})'/)||[])[1];
+test(async()=>{const seen=[];for(const a of ['eye','progress','board','slice']){const x=await open(a),b=await x.ev(()=>window.__LVM_BUILD);seen.push(b);ok(a+': the page carries the stamp it was built with',!!b&&b===built(a),[b,built(a)]);
+    if(a==='eye'||a==='progress'){await x.p.click('#lzSw');await x.wait(200);const m=await x.ev(()=>document.getElementById('lzMenu').innerText);ok(a+': and the Lazarus menu shows it',m.includes('build '+b),m.slice(0,80));ok(a+': the menu is Voice Magic, Eye Magic, Progress',['Voice Magic','Eye Magic','Progress'].every((n,i,l)=>m.indexOf(n)>=0&&(!i||m.indexOf(n)>m.indexOf(l[i-1]))));await x.shot('menu_'+a)}}
+  ok('four pages, four stamps',new Set(seen).size===4,seen)});

@@ -1,0 +1,20 @@
+// GPT writes a whole cut beside his. He sees each change, keeps the ones he wants, and gets his own back with one key. Then: his hands on the timeline. (Was t2.)
+const {open,test,ok,same,near,CUTDIR,ID,until}=require('./common');const P=CUTDIR+ID+'_cut.from-gpt-v1.json';
+test(async()=>{const x=await open('slice',{w:2560,h:1440}),doc=()=>x.ev(()=>JSON.stringify({...LZS.CUT.doc,updatedAt:0,updatedBy:0,proposals:0}));const d0=await doc();
+  await x.ev(P=>{const d=JSON.parse(JSON.stringify(LZS.CUT.doc));d.updatedBy='GPT';d.note='Shake on Tuesday.';d.shots[1].trans='whip';d.shots[1].why='So the move lands.';d.fx.push({id:'g1',type:'shake',cue:{line:5,word:9},dur:0.5,amount:0.7,why:'The word lands like a suitcase.'},{id:'g2',type:'sparkle',cue:{line:1,word:1}});
+    d.texts.push({id:'g3',text:'far too much luggage',place:'painting',shot:d.shots[4].id,cue:{line:5,word:4},reveal:'read',box:{x:360,y:150,w:430,h:420},font:'Caveat',color:'#1d1a16'});d.captions.skip=[5];__OUT(P,JSON.stringify(d))},P);
+  ok('it shows up by itself',await until(x,()=>x.ev(()=>!document.getElementById('prop').hidden),9000));const ban=await x.ev(()=>document.getElementById('prop').innerText);
+  ok('with one line per change and the reasons',/4 changes/.test(ban)&&/starts|trans/.test(ban)&&/lands like a suitcase/.test(ban),ban);ok('nothing of his has changed',await doc()===d0);
+  const er=await x.json(P+'.errors.json');ok('the effect that doesn\'t exist is refused, and GPT is told where',!!er&&er.problems.length===1&&er.problems[0].path==='fx[1].type');
+  await x.ev(()=>[...document.querySelectorAll('#prop [data-k]')].find(c=>c.dataset.k.startsWith('shot:')).click());await x.p.click('#pKeep');await x.wait(600);
+  const k=await x.ev(()=>({t:LZS.CUT.doc.shots[1].trans,fx:LZS.CUT.doc.fx.map(f=>f.type),n:LZS.CUT.doc.texts.length,skip:LZS.CUT.doc.captions.skip}));ok('he keeps three of four: the unticked one stays out',same(k,{t:'cut',fx:['shake'],n:1,skip:[5]}),k);
+  const rc=await x.json(P+'.receipt.json');ok('and GPT gets a receipt saying which',rc&&rc.kept.length===3&&rc.dropped.length===1&&rc.decided==='kept',rc);
+  await x.p.keyboard.press('Control+z');await x.wait(300);ok('Ctrl+Z puts his cut back exactly',await doc()===d0);await x.p.keyboard.press('Control+Shift+Z');await x.wait(300);ok('redo brings the changes back',await x.ev(()=>LZS.CUT.doc.fx.length)===1);
+  const mid=(q,i=0)=>x.ev(([q,i])=>{const r=document.querySelectorAll(q)[i].getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}},[q,i]),drag=async(b,dx)=>{await x.p.mouse.move(b.x,b.y);await x.p.mouse.down();await x.p.mouse.move(b.x+dx/2,b.y,{steps:4});await x.p.mouse.move(b.x+dx,b.y,{steps:4});await x.p.mouse.up();await x.wait(400)};
+  const c0=await x.ev(()=>JSON.stringify(LZS.CUT.doc.fx[0].cue));await drag(await mid('.blk.fx'),60);const c1=await x.ev(()=>JSON.stringify(LZS.CUT.doc.fx[0].cue));ok('dragging an effect moves it to another moment',c0!==c1,[c0,c1]);
+  const a0=await x.ev(()=>LZS.T_().map(t=>t.at)),e=await x.ev(()=>{const r=document.querySelectorAll('.blk.shot')[2].querySelector('.edge').getBoundingClientRect();return{x:r.x+3,y:r.y+r.height/2}});await drag(e,-40);const a1=await x.ev(()=>LZS.T_().map(t=>t.at));
+  ok('dragging a shot\'s edge moves where it starts, and no other shot',a1[2]<a0[2]&&a1.every((v,i)=>i===2||v===a0[i]),[a0,a1]);
+  await x.p.keyboard.press('e');await x.wait(200);await x.p.click('[data-fx="rain"]');await x.wait(300);ok('E then Rain adds rain, selected',await x.ev(()=>LZS.CUT.sel.k==='fx'&&LZS.CUT.doc.fx.at(-1).type==='rain'));
+  await x.p.keyboard.press('Delete');await x.wait(250);ok('Delete takes out only what\'s selected',same(await x.ev(()=>LZS.CUT.doc.fx.map(f=>f.type)),['shake']));
+  await x.p.keyboard.press('?');await x.wait(200);ok('? opens the keys',await x.ev(()=>!document.getElementById('keys').hidden));await x.p.keyboard.press('Escape');await x.wait(150);ok('Esc closes them',await x.ev(()=>document.getElementById('keys').hidden));
+  await x.ev(()=>{LZS.seek(13);LZS.select('text','g3')});await x.wait(400);await x.shot('finish_big')});

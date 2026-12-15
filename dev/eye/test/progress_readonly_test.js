@@ -1,0 +1,12 @@
+// Progress only reads. The one thing it writes is PROGRESS.md, and only when he asks.
+const {open,test,ok,same,files,b64,fm,ID,until}=require('./common');
+test(async()=>{const x=await open('progress',{files:files(),q:''}),sum=()=>x.ev(()=>Object.keys(__FS).sort().map(k=>k+':'+__FS[k].mod+':'+__FS[k].data.length).join('|'));const s0=await sum();
+  await x.p.click('#pgAgain');await x.wait(600);for(const f of ['done','all','active'])await x.p.click(`#pgFilter [data-f=${f}]`);await x.p.click('.pg-t');await x.ev(()=>LZP.scanAll());await x.wait(500);ok('looking, looking again and opening a title write nothing',same(await x.writes(),[])&&await sum()===s0,await x.writes());
+  await x.p.click('#pgMd');await until(x,async()=>(await x.writes()).length>0);ok('Save for the Hub writes PROGRESS.md and nothing else',same(await x.writes(),['titles/PROGRESS.md']),await x.writes());
+  const md=await x.read('titles/PROGRESS.md'),row=md.split('\n').find(l=>l.startsWith('| The Night Ferry'));ok('with a row for the title and who it\'s waiting on',!!row&&row.split('|').length===12&&/Hub: Send the order/.test(row)&&/### The Night Ferry/.test(md),row);
+  ok('the file isn\'t taken for a title',await x.ev(async()=>{await LZP.scanAll();return LZP.PG.rows.length})===1);
+  // broken and odd files don't sink the page
+  const f=files();f[`titles/${ID}/board/${ID}_board_v2.board.json`]=b64('{"shots": [ oops');f[`titles/${ID}/cut/${ID}_cut_v1.cut.json`]=b64('');f['titles/empty/desktop.ini']=b64('x');f['rec/scripts/plain.md']=b64('MACHINE POET: No front matter at all.\n');f['rec/scripts/script & "quotes".md']=b64(fm({id:'q',title:'<b>Loud</b> & "Quoted"'})+'## Q\nMACHINE POET: Q.\n');
+  const y=await open('progress',{files:f,q:''}),r=await y.ev(()=>({ids:LZP.PG.rows.map(r=>r.id).sort(),bold:document.querySelectorAll('.pg-t b b').length,txt:document.getElementById('pgGrid').innerText}));ok('a broken board, an empty cut, an empty folder and a bare script all still show',['empty','night-ferry','plain','q'].every(i=>r.ids.includes(i)),r.ids);ok('a title with symbols in it shows as typed',r.bold===0&&/<b>Loud<\/b> & "Quoted"/.test(r.txt));
+  // no folders yet
+  const z=await open('progress',{files:{},q:'',ready:"document.getElementById('pgState')",init:'window.__LZB_TEST={rec:null,titles:null}'});await z.wait(800);ok('with no folders chosen it asks for them, and doesn\'t pretend nothing\'s waiting',await z.ev(()=>/Choose the folders/.test(document.getElementById('pgState').textContent)&&!document.getElementById('pgSet').hidden))});

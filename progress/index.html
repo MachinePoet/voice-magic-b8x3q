@@ -189,7 +189,7 @@ main{max-width:none}
 </div></div>
 <div class="modal" id="modal" hidden><div class="box" role="dialog" aria-modal="true"><h3 id="mT"></h3><p class="hint" id="mB" style="margin:0"></p><div class="row"><button id="mNo">Cancel</button><button id="mOk" class="primary">OK</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
-<script>
+<script>window.__LVM_BUILD='6912b763039f';
 'use strict';
 /* ---------- basics ---------- */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -514,5 +514,6 @@ window.LZP={PG,scanAll,progressMd};
 boot();
 
 </script>
+<script>for(const e of document.querySelectorAll('.lz-lab'))e.insertAdjacentHTML('beforeend','<span style="text-transform:none;letter-spacing:0;font-weight:500"> · build '+window.__LVM_BUILD+'</span>')</script>
 </body>
 </html>
