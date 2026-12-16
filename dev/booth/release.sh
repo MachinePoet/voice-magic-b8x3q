@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")"; HERE="$(pwd)"; PORT=8765; JOBS="${JOBS:-4}"; LOG="$HERE/test/gate-logs"
 . ../gate/lib.sh
 rm -rf "$LOG"; mkdir -p "$LOG" test/shots out
-for f in replay_test.js scripts_test.js fixtures/state.json fixtures/boss_places.json fixtures/david_places.json fixtures/david_takes.json fixtures/scripts/boss.md; do
+for f in replay_test.js scripts_test.js reads_replay_test.js fixtures/reads/reads.json fixtures/state.json fixtures/boss_places.json fixtures/david_places.json fixtures/david_takes.json fixtures/scripts/boss.md; do
   [ -s "private/$f" ] || blocked "the private replays of his real sessions are missing (private/$f). Unzip test-fixtures-private.zip from Drive into dev/booth."; done
 
 echo "== build"

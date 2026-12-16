@@ -648,7 +648,7 @@ details.fold-sec>summary h2{margin:0}
 <meta name="theme-color" content="#16171a">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.__LVM_BUILD='f738dcbb80c4';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+<script>window.__LVM_BUILD='dc990d508517';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
 </head>
 <body data-page="record">
 <div class="app">
@@ -1398,7 +1398,7 @@ async function stopRec(){
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
   const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
   pushUndo();
-  const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok};
+  const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok,...micNote(data,sr)};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
   const split=a!=null&&marks.some(m=>seen[m.i]>1),scriptPlace=a!=null&&rm!=='dub';
   const peakOf=(x,y)=>{let p=0;const i0=Math.max(0,Math.floor(x*sr)),i1=Math.min(data.length,Math.ceil(y*sr));for(let i=i0;i<i1;i++){const v=Math.abs(data[i]);if(v>p)p=v}return p};
@@ -1442,6 +1442,7 @@ async function stopRec(){
   {const tr=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr))),also=s.clips.filter(c=>!parts.includes(c)&&c.trackId===tid&&!c.muted&&clipLines(c,tr).some(i=>mine.has(i)));if(also.length)msgs.push((mine.size>1?'Some of these lines are':'This line is')+' also in '+also.map(c=>'“'+c.name+'”').join(', ')+', still in use. Drop one before you export, or the line goes in twice.')}
   if(!ok&&DB.ok)msgs.push("Couldn't save the take in Chrome. Export this scene now.");
   if(msgs.length)toast(msgs.join(' '),9000);
+  if(parts.some(c=>c.phone))phoneWarn(parts[0].mic);
   if(!picRec&&prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
@@ -1663,7 +1664,7 @@ async function playGroup(grp){
 function timeOf(at){if(!at)return'';const d=new Date(at),td=new Date();const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});return d.toDateString()===td.toDateString()?t:d.toLocaleDateString([], {month:'short',day:'numeric'})+' '+t}
 function takeRow(c,s,p){
   const tr=s.tracks.find(x=>x.id===c.trackId)||{name:'?',role:'char'},line=c.cue!=null&&p?p.lines[c.cue]:null,len=c.out-c.in,pk=c.peak;
-  const lvl=pk==null?'':pk>=0.989?'<span class="lv bad">clipped</span>':dbfs(pk)<-16?'<span class="lv warn" title="Peaked under −16 dB. Turn the mic up.">quiet</span>':'<span class="lv ok">level ok</span>';
+  const lvl=(pk==null?'':pk>=0.989?'<span class="lv bad">clipped</span>':dbfs(pk)<-16?'<span class="lv warn" title="Peaked under −16 dB. Turn the mic up.">quiet</span>':'<span class="lv ok">level ok</span>')+(c.phone?'<span class="lv warn" title="Nothing above 8 kHz, like a phone call'+(c.mic?'. Recorded on '+esc(c.mic):'')+'">phone quality</span>':'');
   const sv=(c.local===false?'<span class="sv bad">not saved in Chrome</span>':'<span class="sv ok">✓ saved</span>')+(S.files[c.takeId]?'<span class="sv ok" title="'+esc(S.files[c.takeId])+'">✓ in folder</span>':'')+(c.conv?'<span class="sv ok" title="Converted to '+esc(c.conv.voiceName)+'">✓ '+esc(c.conv.voiceName.split(/ - |,/)[0])+'</span>':'');
   const fresh=c.id===S.lastTake?'<div class="fresh-row">Just recorded <button data-a="play">▶ Play it</button><button data-a="redo" title="Records it again. Every take is kept.">'+(c.mode==='run'?'● Record this run again':c.mode==='scratch'?'● Read it again':'● Another take')+'</button></div>':'';
   return'<div class="tk'+(c.muted?' dropped':'')+(c.id===S.lastTake?' fresh':'')+(c.id===S.selClip?' sel':'')+'" data-id="'+esc(c.id)+'" style="--c:'+colorOf(tr)+'">'+fresh+'<button class="play" data-a="play" aria-label="Play '+esc(tr.name+' '+c.name)+'">'+(PB.id===c.id?'■':'▶')+'</button><div><div class="t1"><b>'+esc(tr.name)+'</b> · '+esc(c.name)+(c.muted?' · <i>set aside</i>':'')+'</div><div class="t2">'+(line?esc(line.text):'At '+fmt(c.start)+' in the scene')+'</div>'+(c.marks&&c.marks.length>1?'<div class="tl"><span class="lab">Play a line:</span>'+[...new Set(c.marks.map(m=>m.i))].sort((x,y)=>x-y).map(i=>'<button data-a="pline" data-line="'+i+'" title="Play line '+(i+1)+' from this take">'+(i+1)+'</button>').join('')+'</div>':'')+'<div class="t3row"><div class="t3"><span class="len">'+fmt(len)+'</span>'+lvl+sv+'<span class="when">'+esc(timeOf(c.at))+'</span></div><div class="acts">'+(c.muted?'<button data-a="keep" title="Make this the keeper. The other takes of this line are set aside.">☆ Make keeper</button>':'<button data-a="use" class="keeper" title="The keeper: it goes to the export and to ElevenLabs. Click to set it aside.">★ Keeper</button>')+''+(tr.role==='char'&&!c.muted&&!c.dub&&c.marks&&c.marks.length>1?'<button data-a="cutread" title="Every line becomes its own piece, cut at your breaths. The read stays whole here.">✂ Cut into lines</button>':'')+(tr.role==='scratch'&&c.cue!=null&&!c.muted?'<button data-a="promote" class="promote" title="Cut this scratch read at its line marks and make each line the keeper on its character\'s track, at the moment you read it. The scratch read stays.">⇢ Use as keepers</button>':'')+'<button data-a="dl" title="Download this take as a WAV">⤓</button><button data-a="del" title="Delete this take">×</button></div></div><div class="prog"><i></i></div></div></div>';
@@ -2494,14 +2495,14 @@ async function stopPunch(){
     const no=Math.max(0,...s_.clips.filter(x=>x.trackId===c.trackId&&!x.imported&&(x.mode||'line')===(c.mode||'line')&&x.cue===c.cue).map(x=>x.takeNo||0))+1;
     let pk=0;for(let i=0;i<out.length;i++){const v=Math.abs(out[i]);if(v>pk)pk=v}
     const at_=+(pu.P-c.in).toFixed(2);
-    const nc={trackId:c.trackId,takeId:id,muted:false,at:Date.now(),mode:c.mode||'line',takeNo:no,local:!!ok,id:uid(),start:c.start,in:0,out:out.length/sr,peak:pk,cue:c.cue,cueEnd:c.cueEnd,pickupAt:at_,from:c.id};
+    const nc={trackId:c.trackId,takeId:id,muted:false,at:Date.now(),mode:c.mode||'line',takeNo:no,local:!!ok,id:uid(),start:c.start,in:0,out:out.length/sr,peak:pk,cue:c.cue,cueEnd:c.cueEnd,pickupAt:at_,from:c.id,...micNote(rec,sr)};
     nc.name='Line '+(c.cue+1)+' · take '+no+' · pick-up at '+mmss(at_);stampLine(nc,S.scene);
     for(const x of s_.clips)if(x.trackId===nc.trackId&&!x.muted&&!x.dub&&coversLine(x,nc.cue))x.muted=true;
     placeInScript(s_,nc);s_.clips.push(nc);clearPickupLines(S.scene,new Set([nc.cue]));
     S.lastTake=nc.id;S.selClip=nc.id;S.heard=null;
     markDirty();ui();renderLines();
     if(FS.state==='ok'&&await fsWriteTake(S.story,S.scene,nc))markDirty();
-    toast('Pick-up joined at '+mmss(at_)+'. Take '+((lineTakeList(nc.cue).indexOf(nc)+1)||no)+' is the keeper; the original is kept.',4000);
+    if(nc.phone)phoneWarn(nc.mic);else toast('Pick-up joined at '+mmss(at_)+'. Take '+((lineTakeList(nc.cue).indexOf(nc)+1)||no)+' is the keeper; the original is kept.',4000);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
 
@@ -2556,7 +2557,7 @@ function buildPick(){if($('#pick'))return;const d=document.createElement('div');
 function openPick(line,trackId){buildPick();PK.list=lineTakeList(line).filter(c=>c.trackId===trackId);if(PK.list.length<2)return;PK.line=line;PK.track=trackId;const k=PK.list.findIndex(c=>!c.muted);PK.sel=k<0?PK.list.length-1:k;PK.open=true;$('#pick').hidden=false;document.body.classList.add('overlaid');renderPick()}
 function renderPick(){if(!PK.open)return;const l=scenes()[S.scene].lines[PK.line],tr=sc().tracks.find(t=>t.id===PK.track);
   $('#pkTitle').textContent='Line '+(PK.line+1)+' · '+(tr?tr.name:'')+': which take?';$('#pkLine').innerHTML=l?fmtText(l.text):'';
-  $('#pkRows').innerHTML=PK.list.map((c,n)=>'<div class="pk-row'+(n===PK.sel?' sel':'')+(PB.id===c.id?' play':'')+'" data-n="'+n+'"><button class="pk-play" data-pk="play" data-n="'+n+'" title="Hear take '+(n+1)+' ('+(n+1)+')">'+(PB.id===c.id?'❚❚':'▶')+' Take '+(n+1)+'</button><span class="pk-len">'+durTxt(c.out-c.in)+'</span>'+(c.peak!=null&&c.peak>=0.989?'<b class="lbad">clipped</b>':c.peak!=null&&dbfs(c.peak)<-16?'<b class="lwarn">quiet</b>':'')+(c.pickupAt!=null?'<span class="pk-tag">pick-up</span>':'')+'<span class="grow"></span>'+(c.muted?'':'<span class="pk-star">★ keeper now</span>')+'<button class="pk-pick" data-pk="pick" data-n="'+n+'">Use this one</button></div>').join('');
+  $('#pkRows').innerHTML=PK.list.map((c,n)=>'<div class="pk-row'+(n===PK.sel?' sel':'')+(PB.id===c.id?' play':'')+'" data-n="'+n+'"><button class="pk-play" data-pk="play" data-n="'+n+'" title="Hear take '+(n+1)+' ('+(n+1)+')">'+(PB.id===c.id?'❚❚':'▶')+' Take '+(n+1)+'</button><span class="pk-len">'+durTxt(c.out-c.in)+'</span>'+(c.peak!=null&&c.peak>=0.989?'<b class="lbad">clipped</b>':c.peak!=null&&dbfs(c.peak)<-16?'<b class="lwarn">quiet</b>':'')+(c.phone?'<b class="lwarn">phone quality</b>':'')+(c.pickupAt!=null?'<span class="pk-tag">pick-up</span>':'')+'<span class="grow"></span>'+(c.muted?'':'<span class="pk-star">★ keeper now</span>')+'<button class="pk-pick" data-pk="pick" data-n="'+n+'">Use this one</button></div>').join('');
   $('#pkUse').textContent='Use take '+(PK.sel+1)+' and go on ↓'}
 function pickPlay(n){const c=PK.list[n];if(!c)return;PK.seq++;PK.sel=n;if(PB.id===c.id){stopTake();renderTakes();renderPick()}else playTake(c.id,PK.line).then(renderPick)}
 async function pickPlayAll(){const my=++PK.seq;for(let n=0;n<PK.list.length;n++){if(!PK.open||PK.seq!==my)return;PK.sel=n;if(PB.id)stopTake();await playTake(PK.list[n].id,PK.line);renderPick();
@@ -2883,6 +2884,23 @@ async function cutReads(only){
 function readBar(){const el=$('#mxReads');if(!el||!S.story||!st())return;const r=openReads();el.hidden=!r.length;if(!r.length){el.innerHTML='';return}
   const c=r[0];el.innerHTML='<span>'+(r.length>1?r.length+' straight reads are':'Lines '+(c.cue+1)+'–'+(c.cueEnd+1)+' are')+' one long piece here.</span> <button class="primary" id="mxCutReads" title="Every line becomes its own piece, cut at your breaths. Clicks between lines drop out. The read stays whole in Takes.">✂ Cut into lines</button>';
   $('#mxCutReads').onclick=()=>cutReads()}
+
+/* ---------- phone quality (Dec 15 2026) ----------
+   A headset in its call mode sends nothing above about 8 kHz, whatever the file says. In 25 of his takes the full-range ones fell 6 to 11 dB from 3–7 kHz to 9–12 kHz
+   and the phone-quality ones 74 to 81, so 45 is a line neither can cross. null: not enough voice to say. */
+function phoneSound(d,sr){
+  const N=1024;if(sr<32000||d.length<N*8)return null;const fr=[];for(let i=0;i+N<=d.length;i+=N){let q=0;for(let j=i;j<i+N;j++)q+=d[j]*d[j];fr.push([q/N,i])}
+  fr.sort((x,y)=>y[0]-x[0]);const top=fr.filter(x=>x[0]>1e-5).slice(0,80);if(top.length<8)return null; /* quieter than -50 dB: the top of the sound would be lost in the noise either way */
+  let lo=0,hi=0,nl=0,nh=0;const re=new Float64Array(N),im=new Float64Array(N);
+  for(const [,i0] of top){for(let k=0;k<N;k++){re[k]=d[i0+k]*(0.5-0.5*Math.cos(2*Math.PI*k/N));im[k]=0}
+    for(let i=1,j=0;i<N;i++){let b=N>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const t=re[i];re[i]=re[j];re[j]=t}}
+    for(let L=2;L<=N;L<<=1){const a=-2*Math.PI/L,h=L>>1;for(let i=0;i<N;i+=L)for(let k=0;k<h;k++){const c=Math.cos(a*k),s=Math.sin(a*k),x=re[i+k+h]*c-im[i+k+h]*s,y=re[i+k+h]*s+im[i+k+h]*c;re[i+k+h]=re[i+k]-x;im[i+k+h]=im[i+k]-y;re[i+k]+=x;im[i+k]+=y}}
+    for(let k=1;k<N/2;k++){const f=k*sr/N,e=re[k]*re[k]+im[k]*im[k];if(f>=3000&&f<7000){lo+=e;nl++}else if(f>=9000&&f<12000){hi+=e;nh++}}}
+  return 10*Math.log10((lo/nl+1e-20)/(hi/nh+1e-20))>45}
+function micName(){try{return devName(A.stream.getAudioTracks()[0].label)||''}catch(e){return''}}
+/* what a new take remembers about its sound; he's told before he does another */
+function micNote(d,sr){const m=micName(),ph=phoneSound(d,sr)===true;return{...(m?{mic:m}:{}),...(ph?{phone:true}:{})}}
+function phoneWarn(mic){flash('⚠ That take is phone quality','The take is saved, but '+(mic?'“'+mic+'”':'the mic')+' is sending phone-call sound: nothing above 8 kHz. That\'s what a headset does in its call mode. Pick your wired mic in Settings, then read it again.','warn',60000);toast('⚠ That take is phone quality. Check the mic in Settings before the next one.',12000)}
 
 /* ====================================================================
    v20: the shell (sidebar pages), the sound library, the Mix page,

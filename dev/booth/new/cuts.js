@@ -118,3 +118,20 @@ async function cutReads(only){
 function readBar(){const el=$('#mxReads');if(!el||!S.story||!st())return;const r=openReads();el.hidden=!r.length;if(!r.length){el.innerHTML='';return}
   const c=r[0];el.innerHTML='<span>'+(r.length>1?r.length+' straight reads are':'Lines '+(c.cue+1)+'–'+(c.cueEnd+1)+' are')+' one long piece here.</span> <button class="primary" id="mxCutReads" title="Every line becomes its own piece, cut at your breaths. Clicks between lines drop out. The read stays whole in Takes.">✂ Cut into lines</button>';
   $('#mxCutReads').onclick=()=>cutReads()}
+
+/* ---------- phone quality (Dec 15 2026) ----------
+   A headset in its call mode sends nothing above about 8 kHz, whatever the file says. In 25 of his takes the full-range ones fell 6 to 11 dB from 3–7 kHz to 9–12 kHz
+   and the phone-quality ones 74 to 81, so 45 is a line neither can cross. null: not enough voice to say. */
+function phoneSound(d,sr){
+  const N=1024;if(sr<32000||d.length<N*8)return null;const fr=[];for(let i=0;i+N<=d.length;i+=N){let q=0;for(let j=i;j<i+N;j++)q+=d[j]*d[j];fr.push([q/N,i])}
+  fr.sort((x,y)=>y[0]-x[0]);const top=fr.filter(x=>x[0]>1e-5).slice(0,80);if(top.length<8)return null; /* quieter than -50 dB: the top of the sound would be lost in the noise either way */
+  let lo=0,hi=0,nl=0,nh=0;const re=new Float64Array(N),im=new Float64Array(N);
+  for(const [,i0] of top){for(let k=0;k<N;k++){re[k]=d[i0+k]*(0.5-0.5*Math.cos(2*Math.PI*k/N));im[k]=0}
+    for(let i=1,j=0;i<N;i++){let b=N>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const t=re[i];re[i]=re[j];re[j]=t}}
+    for(let L=2;L<=N;L<<=1){const a=-2*Math.PI/L,h=L>>1;for(let i=0;i<N;i+=L)for(let k=0;k<h;k++){const c=Math.cos(a*k),s=Math.sin(a*k),x=re[i+k+h]*c-im[i+k+h]*s,y=re[i+k+h]*s+im[i+k+h]*c;re[i+k+h]=re[i+k]-x;im[i+k+h]=im[i+k]-y;re[i+k]+=x;im[i+k]+=y}}
+    for(let k=1;k<N/2;k++){const f=k*sr/N,e=re[k]*re[k]+im[k]*im[k];if(f>=3000&&f<7000){lo+=e;nl++}else if(f>=9000&&f<12000){hi+=e;nh++}}}
+  return 10*Math.log10((lo/nl+1e-20)/(hi/nh+1e-20))>45}
+function micName(){try{return devName(A.stream.getAudioTracks()[0].label)||''}catch(e){return''}}
+/* what a new take remembers about its sound; he's told before he does another */
+function micNote(d,sr){const m=micName(),ph=phoneSound(d,sr)===true;return{...(m?{mic:m}:{}),...(ph?{phone:true}:{})}}
+function phoneWarn(mic){flash('⚠ That take is phone quality','The take is saved, but '+(mic?'“'+mic+'”':'the mic')+' is sending phone-call sound: nothing above 8 kHz. That\'s what a headset does in its call mode. Pick your wired mic in Settings, then read it again.','warn',60000);toast('⚠ That take is phone quality. Check the mic in Settings before the next one.',12000)}

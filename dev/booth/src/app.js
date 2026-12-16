@@ -412,7 +412,7 @@ async function stopRec(){
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
   const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
   pushUndo();
-  const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok};
+  const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok,...micNote(data,sr)};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
   const split=a!=null&&marks.some(m=>seen[m.i]>1),scriptPlace=a!=null&&rm!=='dub';
   const peakOf=(x,y)=>{let p=0;const i0=Math.max(0,Math.floor(x*sr)),i1=Math.min(data.length,Math.ceil(y*sr));for(let i=i0;i<i1;i++){const v=Math.abs(data[i]);if(v>p)p=v}return p};
@@ -456,6 +456,7 @@ async function stopRec(){
   {const tr=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr))),also=s.clips.filter(c=>!parts.includes(c)&&c.trackId===tid&&!c.muted&&clipLines(c,tr).some(i=>mine.has(i)));if(also.length)msgs.push((mine.size>1?'Some of these lines are':'This line is')+' also in '+also.map(c=>'“'+c.name+'”').join(', ')+', still in use. Drop one before you export, or the line goes in twice.')}
   if(!ok&&DB.ok)msgs.push("Couldn't save the take in Chrome. Export this scene now.");
   if(msgs.length)toast(msgs.join(' '),9000);
+  if(parts.some(c=>c.phone))phoneWarn(parts[0].mic);
   if(!picRec&&prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
@@ -677,7 +678,7 @@ async function playGroup(grp){
 function timeOf(at){if(!at)return'';const d=new Date(at),td=new Date();const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});return d.toDateString()===td.toDateString()?t:d.toLocaleDateString([], {month:'short',day:'numeric'})+' '+t}
 function takeRow(c,s,p){
   const tr=s.tracks.find(x=>x.id===c.trackId)||{name:'?',role:'char'},line=c.cue!=null&&p?p.lines[c.cue]:null,len=c.out-c.in,pk=c.peak;
-  const lvl=pk==null?'':pk>=0.989?'<span class="lv bad">clipped</span>':dbfs(pk)<-16?'<span class="lv warn" title="Peaked under −16 dB. Turn the mic up.">quiet</span>':'<span class="lv ok">level ok</span>';
+  const lvl=(pk==null?'':pk>=0.989?'<span class="lv bad">clipped</span>':dbfs(pk)<-16?'<span class="lv warn" title="Peaked under −16 dB. Turn the mic up.">quiet</span>':'<span class="lv ok">level ok</span>')+(c.phone?'<span class="lv warn" title="Nothing above 8 kHz, like a phone call'+(c.mic?'. Recorded on '+esc(c.mic):'')+'">phone quality</span>':'');
   const sv=(c.local===false?'<span class="sv bad">not saved in Chrome</span>':'<span class="sv ok">✓ saved</span>')+(S.files[c.takeId]?'<span class="sv ok" title="'+esc(S.files[c.takeId])+'">✓ in folder</span>':'')+(c.conv?'<span class="sv ok" title="Converted to '+esc(c.conv.voiceName)+'">✓ '+esc(c.conv.voiceName.split(/ - |,/)[0])+'</span>':'');
   const fresh=c.id===S.lastTake?'<div class="fresh-row">Just recorded <button data-a="play">▶ Play it</button><button data-a="redo" title="Records it again. Every take is kept.">'+(c.mode==='run'?'● Record this run again':c.mode==='scratch'?'● Read it again':'● Another take')+'</button></div>':'';
   return'<div class="tk'+(c.muted?' dropped':'')+(c.id===S.lastTake?' fresh':'')+(c.id===S.selClip?' sel':'')+'" data-id="'+esc(c.id)+'" style="--c:'+colorOf(tr)+'">'+fresh+'<button class="play" data-a="play" aria-label="Play '+esc(tr.name+' '+c.name)+'">'+(PB.id===c.id?'■':'▶')+'</button><div><div class="t1"><b>'+esc(tr.name)+'</b> · '+esc(c.name)+(c.muted?' · <i>set aside</i>':'')+'</div><div class="t2">'+(line?esc(line.text):'At '+fmt(c.start)+' in the scene')+'</div>'+(c.marks&&c.marks.length>1?'<div class="tl"><span class="lab">Play a line:</span>'+[...new Set(c.marks.map(m=>m.i))].sort((x,y)=>x-y).map(i=>'<button data-a="pline" data-line="'+i+'" title="Play line '+(i+1)+' from this take">'+(i+1)+'</button>').join('')+'</div>':'')+'<div class="t3row"><div class="t3"><span class="len">'+fmt(len)+'</span>'+lvl+sv+'<span class="when">'+esc(timeOf(c.at))+'</span></div><div class="acts">'+(c.muted?'<button data-a="keep" title="Make this the keeper. The other takes of this line are set aside.">☆ Make keeper</button>':'<button data-a="use" class="keeper" title="The keeper: it goes to the export and to ElevenLabs. Click to set it aside.">★ Keeper</button>')+''+(tr.role==='char'&&!c.muted&&!c.dub&&c.marks&&c.marks.length>1?'<button data-a="cutread" title="Every line becomes its own piece, cut at your breaths. The read stays whole here.">✂ Cut into lines</button>':'')+(tr.role==='scratch'&&c.cue!=null&&!c.muted?'<button data-a="promote" class="promote" title="Cut this scratch read at its line marks and make each line the keeper on its character\'s track, at the moment you read it. The scratch read stays.">⇢ Use as keepers</button>':'')+'<button data-a="dl" title="Download this take as a WAV">⤓</button><button data-a="del" title="Delete this take">×</button></div></div><div class="prog"><i></i></div></div></div>';
@@ -1508,14 +1509,14 @@ async function stopPunch(){
     const no=Math.max(0,...s_.clips.filter(x=>x.trackId===c.trackId&&!x.imported&&(x.mode||'line')===(c.mode||'line')&&x.cue===c.cue).map(x=>x.takeNo||0))+1;
     let pk=0;for(let i=0;i<out.length;i++){const v=Math.abs(out[i]);if(v>pk)pk=v}
     const at_=+(pu.P-c.in).toFixed(2);
-    const nc={trackId:c.trackId,takeId:id,muted:false,at:Date.now(),mode:c.mode||'line',takeNo:no,local:!!ok,id:uid(),start:c.start,in:0,out:out.length/sr,peak:pk,cue:c.cue,cueEnd:c.cueEnd,pickupAt:at_,from:c.id};
+    const nc={trackId:c.trackId,takeId:id,muted:false,at:Date.now(),mode:c.mode||'line',takeNo:no,local:!!ok,id:uid(),start:c.start,in:0,out:out.length/sr,peak:pk,cue:c.cue,cueEnd:c.cueEnd,pickupAt:at_,from:c.id,...micNote(rec,sr)};
     nc.name='Line '+(c.cue+1)+' · take '+no+' · pick-up at '+mmss(at_);stampLine(nc,S.scene);
     for(const x of s_.clips)if(x.trackId===nc.trackId&&!x.muted&&!x.dub&&coversLine(x,nc.cue))x.muted=true;
     placeInScript(s_,nc);s_.clips.push(nc);clearPickupLines(S.scene,new Set([nc.cue]));
     S.lastTake=nc.id;S.selClip=nc.id;S.heard=null;
     markDirty();ui();renderLines();
     if(FS.state==='ok'&&await fsWriteTake(S.story,S.scene,nc))markDirty();
-    toast('Pick-up joined at '+mmss(at_)+'. Take '+((lineTakeList(nc.cue).indexOf(nc)+1)||no)+' is the keeper; the original is kept.',4000);
+    if(nc.phone)phoneWarn(nc.mic);else toast('Pick-up joined at '+mmss(at_)+'. Take '+((lineTakeList(nc.cue).indexOf(nc)+1)||no)+' is the keeper; the original is kept.',4000);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
 
@@ -1570,7 +1571,7 @@ function buildPick(){if($('#pick'))return;const d=document.createElement('div');
 function openPick(line,trackId){buildPick();PK.list=lineTakeList(line).filter(c=>c.trackId===trackId);if(PK.list.length<2)return;PK.line=line;PK.track=trackId;const k=PK.list.findIndex(c=>!c.muted);PK.sel=k<0?PK.list.length-1:k;PK.open=true;$('#pick').hidden=false;document.body.classList.add('overlaid');renderPick()}
 function renderPick(){if(!PK.open)return;const l=scenes()[S.scene].lines[PK.line],tr=sc().tracks.find(t=>t.id===PK.track);
   $('#pkTitle').textContent='Line '+(PK.line+1)+' · '+(tr?tr.name:'')+': which take?';$('#pkLine').innerHTML=l?fmtText(l.text):'';
-  $('#pkRows').innerHTML=PK.list.map((c,n)=>'<div class="pk-row'+(n===PK.sel?' sel':'')+(PB.id===c.id?' play':'')+'" data-n="'+n+'"><button class="pk-play" data-pk="play" data-n="'+n+'" title="Hear take '+(n+1)+' ('+(n+1)+')">'+(PB.id===c.id?'❚❚':'▶')+' Take '+(n+1)+'</button><span class="pk-len">'+durTxt(c.out-c.in)+'</span>'+(c.peak!=null&&c.peak>=0.989?'<b class="lbad">clipped</b>':c.peak!=null&&dbfs(c.peak)<-16?'<b class="lwarn">quiet</b>':'')+(c.pickupAt!=null?'<span class="pk-tag">pick-up</span>':'')+'<span class="grow"></span>'+(c.muted?'':'<span class="pk-star">★ keeper now</span>')+'<button class="pk-pick" data-pk="pick" data-n="'+n+'">Use this one</button></div>').join('');
+  $('#pkRows').innerHTML=PK.list.map((c,n)=>'<div class="pk-row'+(n===PK.sel?' sel':'')+(PB.id===c.id?' play':'')+'" data-n="'+n+'"><button class="pk-play" data-pk="play" data-n="'+n+'" title="Hear take '+(n+1)+' ('+(n+1)+')">'+(PB.id===c.id?'❚❚':'▶')+' Take '+(n+1)+'</button><span class="pk-len">'+durTxt(c.out-c.in)+'</span>'+(c.peak!=null&&c.peak>=0.989?'<b class="lbad">clipped</b>':c.peak!=null&&dbfs(c.peak)<-16?'<b class="lwarn">quiet</b>':'')+(c.phone?'<b class="lwarn">phone quality</b>':'')+(c.pickupAt!=null?'<span class="pk-tag">pick-up</span>':'')+'<span class="grow"></span>'+(c.muted?'':'<span class="pk-star">★ keeper now</span>')+'<button class="pk-pick" data-pk="pick" data-n="'+n+'">Use this one</button></div>').join('');
   $('#pkUse').textContent='Use take '+(PK.sel+1)+' and go on ↓'}
 function pickPlay(n){const c=PK.list[n];if(!c)return;PK.seq++;PK.sel=n;if(PB.id===c.id){stopTake();renderTakes();renderPick()}else playTake(c.id,PK.line).then(renderPick)}
 async function pickPlayAll(){const my=++PK.seq;for(let n=0;n<PK.list.length;n++){if(!PK.open||PK.seq!==my)return;PK.sel=n;if(PB.id)stopTake();await playTake(PK.list[n].id,PK.line);renderPick();
