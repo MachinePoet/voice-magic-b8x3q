@@ -648,7 +648,7 @@ details.fold-sec>summary h2{margin:0}
 <meta name="theme-color" content="#16171a">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.__LVM_BUILD='dc990d508517';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+<script>window.__LVM_BUILD='b3793a226245';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
 </head>
 <body data-page="record">
 <div class="app">
@@ -1073,7 +1073,7 @@ async function saveStateNow(){const seq0=S.dseq||0;
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
   const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files,company:S.company||{voices:[]}};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
-  if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
+  if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWriteState({...snap,savedAt:Date.now()});try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
 async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}const ok=await idbPut('takes',id,{sr,data});if(ok)INIDB.add(id);return ok}
 const INIDB=new Set(); // takes known to be safe in this browser's storage, so they can leave memory
@@ -1147,6 +1147,7 @@ async function fsRestore(saved){
   fsUi();toast('Restored '+ok+' take'+(ok===1?'':'s')+(miss?'. '+miss+' are missing from the folder.':'.'),7000);
 }
 async function fsConnect(h,fromPick){
+  if(window.__openedEmpty)return toast('This booth is open empty and saves nothing. Refresh the page to open your sessions, then choose the folder.',9000);
   FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}
   if(p!=='granted'&&fromPick)try{p=await h.requestPermission({mode:'readwrite'})}catch(e){}
   FS.state=p==='granted'?'ok':'need';fsUi();if(FS.state==='ok')await fsAfterGrant();
@@ -2763,6 +2764,49 @@ function v7Init(){
   try{navigator.mediaDevices.addEventListener('devicechange',fillOutputs)}catch(e){}
   {const _cm2=connectMic;connectMic=async function(...a){const ok=await _cm2.apply(this,a);fillOutputs();return ok}}
 }
+
+/* ---------- opening his sessions (Dec 15 2026) ----------
+   "Chrome couldn't read it" is not "there's nothing there". Until Dec 15 the booth couldn't tell the two apart: one failed read at start-up and it opened empty,
+   then saved the empty set over the sessions in Chrome and over the copy in his folder, within a second, with no click.
+   Now it reads first and starts second. If it can't read, or the file that holds the sessions is gone while recordings or a folder are still here, it stops and asks,
+   before anything that can save is running. */
+function idbRead(store,fn){return new Promise(res=>{try{const tx=DB.db.transaction(store,'readonly'),q=fn(tx.objectStore(store));tx.oncomplete=()=>res({ok:true,v:q.result});tx.onerror=tx.onabort=()=>res({ok:false})}catch(e){res({ok:false})}})}
+async function bootRead(){
+  for(let n=0;n<4;n++){
+    if(n){await new Promise(r=>setTimeout(r,300*n));try{if(DB.db)DB.db.close()}catch(e){}DB.db=null;DB.ok=false}
+    if(!await idbOpen())continue;
+    const s=await idbRead('meta',o=>o.get('state'));if(!s.ok)continue;if(s.v&&s.v.stories)return{saved:s.v};
+    const k=await idbRead('takes',o=>o.count()),d=await idbRead('meta',o=>o.get('dir'));if(!k.ok||!d.ok)continue;
+    return k.v||d.v?{why:'gone',takes:k.v,dir:d.v}:{}}
+  return{why:'unread'}}
+/* resolves with {saved} (the folder's copy), {fresh:true} (he chose to start again) or {empty:true} (nothing is saved at all) */
+function bootAsk(B){return new Promise(res=>{
+  const o=document.createElement('div'),dir=B.dir,gone=B.why==='gone';o.id='bootHold';o.className='modal';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+  o.innerHTML='<div class="box"><h3 style="margin:0 0 10px">'+(gone?'Your saved sessions aren\'t in Chrome':'Voice Magic hasn\'t opened your sessions')+'</h3>'
+    +'<p>'+(gone?'The file that puts your takes in order is gone from Chrome.'+(B.takes?' '+(B.takes===1?'One recording is':B.takes.toLocaleString()+' recordings are')+' still here.':'')+(dir?' Your folder “'+esc(dir.name)+'” keeps a copy of your sessions.':'')
+      :'Chrome couldn\'t hand them back just now. Press Try again. If it keeps happening, close every Chrome window and open Voice Magic once more.')+'</p><p>Nothing has been changed, and nothing is saved until you choose.</p><p class="lbad" id="bootErr" hidden></p>'
+    +'<div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">'+(gone&&dir?'<button class="primary" data-b="folder">Open the copy in my folder</button>':'')+'<button data-b="again"'+(gone&&dir?'':' class="primary"')+'>Try again</button>'
+    +(gone?'<button data-b="fresh">Start with no sessions</button>':'<button data-b="empty" title="For looking around. Nothing you do is saved.">Open it empty, saving nothing</button>')+'</div></div>';
+  document.body.appendChild(o);const say=t=>{const e=o.querySelector('#bootErr');e.textContent=t;e.hidden=false};
+  o.addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.dataset.b,done=v=>{o.remove();res(v)};
+    if(a==='again'){window.__refreshing=true;location.reload();return}
+    if(a==='empty')return done({empty:true});if(a==='fresh')return done({fresh:true});
+    b.disabled=true;try{let p=await dir.queryPermission({mode:'readwrite'});if(p!=='granted')p=await dir.requestPermission({mode:'readwrite'});if(p!=='granted')throw new Error('Chrome didn\'t allow the folder.');
+      const s=JSON.parse(await(await(await dir.getFileHandle('booth-state.json')).getFile()).text());if(!s||!s.stories)throw new Error('There are no sessions in it.');done({saved:s,fromFolder:true})}
+    catch(x){b.disabled=false;say('Couldn\'t open the copy in the folder. '+(x&&x.name==='NotFoundError'?'booth-state.json isn\'t there, or Google Drive isn\'t running.':x&&x.message||'')+' Nothing has been changed.')}})})}
+/* recordings the folder has and Chrome doesn't, brought back one by one */
+async function fsFillTakes(files){const k=await idbRead('takes',o=>o.getAllKeys());if(!k.ok)return 0;const have=new Set(k.v);let n=0;
+  for(const [id,path] of Object.entries(files||{})){if(have.has(id)||T.has(id))continue;try{const r=await readWav(await fsReadFile(path));addTake(id,r.data,r.sr);await saveTake(id,r.data,r.sr);n++}catch(e){}}
+  return n}
+/* the copy in the folder: if what's there holds far more than what's about to be written, it's kept under its own name first. One it can't read isn't written over */
+const clipCount=s=>Object.values(s&&s.stories||{}).reduce((n,x)=>n+(x.scenes||[]).reduce((m,y)=>m+(y.clips||[]).length,0),0);
+async function fsWriteState(snap){
+  if(FS.looked!==FS.dir){let txt=null;try{txt=await(await fsReadFile('booth-state.json')).text()}catch(e){if(!e||e.name!=='NotFoundError')throw e}
+    if(txt){let was=-1;try{was=clipCount(JSON.parse(txt))}catch(e){}
+      if(was<0||(was>=3&&clipCount(snap)<was/2)){const d=new Date(),p=n=>String(n).padStart(2,'0'),nm='booth-state_kept_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.json';
+        await fsWrite(nm,txt);toast('The folder held fuller sessions than the ones open here, so that copy is kept beside them as '+nm+'.',12000)}}
+    FS.looked=FS.dir}
+  await fsWrite('booth-state.json',JSON.stringify(snap))}
 
 /* ---------- where one line ends and the next begins (Dec 15 2026) ----------
    A straight read is one recording over many lines. While he reads, the booth notes WHEN it moved to each line: because he pressed ↓, or because
@@ -4860,8 +4904,9 @@ function freshInit(){setInterval(freshCheck,60000);document.addEventListener('vi
 
 /* ---------- boot ---------- */
 (async()=>{
-  const ok=await idbOpen();if(ok)await xsBoot();
-  let saved=ok?await idbGet('meta','state'):null;
+  const B=await bootRead(),C=B.why?await bootAsk(B):B;if(C.empty){window.__openedEmpty=true;try{if(DB.db)DB.db.close()}catch(e){}DB.db=null;DB.ok=false}
+  const ok=DB.ok;if(ok)await xsBoot();
+  let saved=C.saved||null;
   if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}if(saved&&saved.company)S.company=saved.company;
   if(ok&&fsSupported){const h=await idbGet('meta','dir');if(h){FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}FS.state=p==='granted'?'ok':'need'}}
   fsUi();
@@ -4872,6 +4917,7 @@ function freshInit(){setInterval(freshCheck,60000);document.addEventListener('vi
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
   showLatency();requestAnimationFrame(tick);v7Init();v10Init();shellInit();shortsInit();translateInit();pictureInit();tpInit();extrasInit();keysInit();deliverInit();lazarusInit();freshInit();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
+  if(C.fromFolder){const n=FS.state==='ok'?await fsFillTakes(S.files):0;await openScene(S.scene);toast('Your sessions are back, from the copy in your folder'+(C.saved.savedAt?', saved '+new Date(C.saved.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')+'.'+(n?' '+n+' recording'+(n>1?'s':'')+' came back with them.':''),12000)}
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
 })();

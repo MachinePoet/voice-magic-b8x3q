@@ -87,7 +87,7 @@ async function saveStateNow(){const seq0=S.dseq||0;
   if(!DB.ok){setSaved('Not saving: export before you close',true);return}
   const snap={v:1,story:S.story,scene:S.scene,pps:S.pps,stories:S.stories,files:S.files,company:S.company||{voices:[]}};
   const ok=await idbPut('meta','state',JSON.parse(JSON.stringify(snap)));
-  if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWrite('booth-state.json',JSON.stringify({...snap,savedAt:Date.now()}));try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
+  if(ok){if((S.dseq||0)===seq0)S.dirty=false;const d=new Date(),tm=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});setSaved('Saved '+tm);if(FS.state==='ok'){try{FS.busy++;await fsWriteState({...snap,savedAt:Date.now()});try{const csv=takesCsv(),def=storyDef(S.story);FS.csv=FS.csv||{};if(csv&&def&&FS.csv[S.story]!==csv){await fsWrite(def.titleId+'/takes.csv',csv);FS.csv[S.story]=csv}}catch(e){}setSaved('Saved '+tm+' · to your folder ✓')}catch(e){fsFail(e)}finally{FS.busy--}}}else setSaved('Save failed: export now',true);
 }
 async function saveTake(id,data,sr){if(!DB.ok)return false;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}const ok=await idbPut('takes',id,{sr,data});if(ok)INIDB.add(id);return ok}
 const INIDB=new Set(); // takes known to be safe in this browser's storage, so they can leave memory
@@ -161,6 +161,7 @@ async function fsRestore(saved){
   fsUi();toast('Restored '+ok+' take'+(ok===1?'':'s')+(miss?'. '+miss+' are missing from the folder.':'.'),7000);
 }
 async function fsConnect(h,fromPick){
+  if(window.__openedEmpty)return toast('This booth is open empty and saves nothing. Refresh the page to open your sessions, then choose the folder.',9000);
   FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}
   if(p!=='granted'&&fromPick)try{p=await h.requestPermission({mode:'readwrite'})}catch(e){}
   FS.state=p==='granted'?'ok':'need';fsUi();if(FS.state==='ok')await fsAfterGrant();
@@ -1780,8 +1781,9 @@ function v7Init(){
 
 /* ---------- boot ---------- */
 (async()=>{
-  const ok=await idbOpen();
-  let saved=ok?await idbGet('meta','state'):null;
+  const B=await bootRead(),C=B.why?await bootAsk(B):B;if(C.empty){window.__openedEmpty=true;try{if(DB.db)DB.db.close()}catch(e){}DB.db=null;DB.ok=false}
+  const ok=DB.ok;
+  let saved=C.saved||null;
   if(saved&&saved.stories){S.stories=saved.stories;S.pps=saved.pps||40;S.files=saved.files||{}}if(saved&&saved.company)S.company=saved.company;
   if(ok&&fsSupported){const h=await idbGet('meta','dir');if(h){FS.dir=h;let p='prompt';try{p=await h.queryPermission({mode:'readwrite'})}catch(e){}FS.state=p==='granted'?'ok':'need'}}
   fsUi();
@@ -1792,6 +1794,7 @@ function v7Init(){
   if(!ok)setSaved('Not saving: export before you close',true);else setSaved('Ready');
   showLatency();requestAnimationFrame(tick);v7Init();v10Init();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
+  if(C.fromFolder){const n=FS.state==='ok'?await fsFillTakes(S.files):0;await openScene(S.scene);toast('Your sessions are back, from the copy in your folder'+(C.saved.savedAt?', saved '+new Date(C.saved.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')+'.'+(n?' '+n+' recording'+(n>1?'s':'')+' came back with them.':''),12000)}
   if(FS.state==='ok')fsBackfill();
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
 })();

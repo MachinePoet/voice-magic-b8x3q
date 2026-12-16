@@ -20,6 +20,10 @@ Every app is one self-contained HTML page, built from these sources.
 - Marks saved before Dec 15 2026 have only `i` and `t`. `marksOf()` works the rest out when they're used, and never saves it.
 - To change it: run `reads_test.js` (made up) and the private replay of his real reads, `reads_replay_test.js`. Both must hold.
 
+## Opening his sessions (Voice Magic)
+
+`booth/new/opening.js` runs before anything that can save. "Couldn't read it" is never "there's nothing there": it tries four times, and if it still can't read, or the sessions are gone while recordings or a folder remain, it stops and asks. The first write to a folder in a session looks at the copy that's there, and keeps it under its own name if it holds far more. `opening_test.js` makes each failure happen.
+
 ## Releasing
 
 1. Unzip the private fixtures from Drive: `test-fixtures-private.zip` into `booth/`, `eye-fixtures-private.zip` into `eye/`. The gates don't run without them.
