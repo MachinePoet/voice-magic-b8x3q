@@ -648,7 +648,7 @@ details.fold-sec>summary h2{margin:0}
 <meta name="theme-color" content="#16171a">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.__LVM_BUILD='ba881fd5cfbb';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+<script>window.__LVM_BUILD='c992b88240d6';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
 </head>
 <body data-page="record">
 <div class="app">
@@ -1418,6 +1418,8 @@ async function stopRec(){
   let pk=0;for(let i=0;i<data.length;i++){const v=Math.abs(data[i]);if(v>pk)pk=v}
   const onset=onsetOf(data,sr);
   const marks=cutMarks(data,sr,(A.marks||[]).map(m=>({i:m.i,t:m.at-first,v:m.v})),i=>(scenes()[R_si].lines[i]||{}).text);
+  /* Dec 16 2026: a line he moved on to and never read isn't in the take. It used to be counted, so the line showed as recorded, and reading the lines before it again left this one in use too */
+  if((rm==='run'||rm==='scratch'||rm==='line')&&marks.length>1){const e=readEnd(data,sr);if(e>onset+0.3)while(marks.length>1&&Math.max(marks[marks.length-1].t,markIn(marks[marks.length-1])||0)>=e-0.05)marks.pop()}
   let a=null,b=null;for(const m of marks){if(a==null||m.i<a)a=m.i;if(b==null||m.i>b)b=m.i}
   const id=uid();addTake(id,data,sr);
   const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
@@ -1447,11 +1449,14 @@ async function stopRec(){
   /* a line take inside a straight read: the read is cut there, so the take sits between its neighbours
      (same character: that line of the read is set aside; another character: the read opens up for the line) */
   const before0=new Set(s.clips);
-  if(mode==='line'&&a!=null&&rm!=='dub')for(const x of s.clips.slice()){if(parts.includes(x)||x.muted||!x.marks||x.cue==null||isScr(s,x))continue;const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(xb<a||x.cue>b)continue;carveRun(s,x,a,b,x.trackId===tid)}
+  /* Dec 16 2026: the same when part of a straight read is read straight through again: the first read keeps only the lines the new one doesn't have. Both used to stay in use, on top of each other */
+  if((mode==='line'||mode==='run')&&a!=null&&rm!=='dub'&&rm!=='scratch')for(const x of s.clips.slice()){if(parts.includes(x)||x.muted||!x.marks||x.cue==null||isScr(s,x)||(mode==='run'&&x.trackId!==tid))continue;const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(xb<a||x.cue>b)continue;if(carveRun(s,x,a,b,x.trackId===tid)||x.trackId!==tid)continue;
+    const L=marksOf(x,R_si).filter(m=>m.t<x.out-0.05).map(m=>m.i);if(L.length&&L.every(i=>i>=a&&i<=b)){x.cue=Math.min(...L);x.cueEnd=Math.max(...L)}} /* every line it really has was read again: it's labelled with those, and set aside below */
   /* what these lines had in use until now: one take, or the first and last of several */
   const fresh=c=>!before0.has(c)&&c.muted,useA=scriptPlace&&rm!=='scratch'&&!onPlaces()?s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue===a&&(!c.muted||fresh(c))&&!isScr(s,c)&&endCue(c)<=b):null,useB=useA&&(endCue(useA)===b?useA:s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue!=null&&endCue(c)===b&&c.cue>=a&&(!c.muted||fresh(c))&&!isScr(s,c)));
   let dropped=0;const timeRule=rm==='dub'||a==null;
-  {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}}
+  {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}
+    if(scriptPlace&&rm!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr_)||[c.cue]));for(const c of s.clips)if(c.trackId===tid&&!c.muted&&!c.dub&&!c.imported&&c.cue!=null&&(clipLines(c,tr_)||[c.cue]).some(i=>mine.has(i))){c.muted=true;dropped++}}} /* and whatever else still has one of these lines: no line is in use twice */
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else if(useA&&useB&&kept.length){const f=kept[0];p0=Math.max(0,useA.start+voiceIn(useA).on-voiceIn(f).on)}else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
     if(split){let p=p0;const where={};for(const c of kept){if(c!==kept[0]&&rm!=='line')p+=c._g+c.in;c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0;
