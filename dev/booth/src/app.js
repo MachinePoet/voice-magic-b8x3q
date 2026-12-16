@@ -374,7 +374,7 @@ function inUse(s,tid,a,b){return s.clips.find(x=>!x.muted&&!x.dub&&!x.imported&&
 function tailBy(s,b,d){d=r3(d);if(Math.abs(d)<0.0005||onPlaces()||staysPut(s))return;
   const later=s.clips.filter(x=>x.cue!=null&&x.cue>b&&!isScr(s,x)),used=later.filter(x=>!x.muted);if(!used.length)return;
   const from=Math.min(...used.map(x=>x.start))-0.0005;for(const x of later)x.start=r3(Math.max(0,x.start+d));for(const q of s.mix&&s.mix.cues||[])if(q.line==null&&q.at>=from)q.at=r3(Math.max(0,q.at+d))}
-function takeOver(s,c,was){const v0=voiceIn(was),v1=voiceIn(c),end0=was.start+v0.off;c.start=r3(Math.max(0,was.start+v0.on-v1.on));tailBy(s,endCue(c),c.start+v1.off-end0)}
+function takeOver(s,c,was){const v0=voiceOf(was),v1=voiceOf(c),end0=was.start+v0.off;c.start=r3(Math.max(0,was.start+v0.on-v1.on));tailBy(s,endCue(c),c.start+v1.off-end0)}
 function clipLabel(c){
   if(c.imported||c.cue==null)return c.name;
   const a=c.cue,b=c.cueEnd!=null?c.cueEnd:c.cue,lines=a===b?'Line '+(a+1):'Lines '+(a+1)+'–'+(b+1);
@@ -459,7 +459,7 @@ async function stopRec(){
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
   }
-  const kept=parts.filter(c=>!c.muted).sort((x,y)=>x.cue-y.cue||x.in-y.in),keptLen=kept.reduce((x,c)=>x+c.out-c.in,0);
+  let kept=parts.filter(c=>!c.muted).sort((x,y)=>x.cue-y.cue||x.in-y.in),keptLen=kept.reduce((x,c)=>x+c.out-c.in,0);
   /* a line take inside a straight read: the read is cut there, so the take sits between its neighbours
      (same character: that line of the read is set aside; another character: the read opens up for the line) */
   const before0=new Set(s.clips);
@@ -476,12 +476,15 @@ async function stopRec(){
     if(split){let p=p0;const where={};for(const c of kept){if(c!==kept[0]&&rm!=='line')p+=c._g+c.in;c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0;
     for(const c of parts)c.start=r3(c.start);if(useA&&useB&&kept.length&&rm!=='scratch'){const z=kept[kept.length-1];tailBy(s,b,z.start+voiceIn(z).off-(useB.start+voiceIn(useB).off))}}
   for(const c of parts){delete c._o;delete c._g;stampLine(c,R_si);s.clips.push(c)}
+  /* a read that runs over another voice's line opens up for it now, inside this one step. It used to happen a moment later, or the next time the scene was opened, and lines moved by themselves */
+  const files=parts.slice(); /* the file in his folder keeps the read's own name */
+  if(mode==='run'&&S.story===R_story&&!isScr(s,parts[0])){let n=0;try{n=repairScene(s,R_si)}catch(e){console.warn('repair',e)}if(n){const now=c=>s.clips.includes(c)?[c]:s.clips.filter(x=>x.carvedFrom===(c.carvedFrom||c.id)&&x.takeId===c.takeId);kept=kept.flatMap(now);parts=parts.flatMap(now)}}
   if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
   if(b!=null&&picRec){S.cue=a}else if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
   markDirty();saveState();ui();renderLines();scrollCue(); /* a take goes into the saved session at once, not after the usual wait: if Chrome dies now, it's there */
-  if(FS.state==='ok'){let w=false;for(const c of parts)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
+  if(FS.state==='ok'){let w=false;for(const c of files)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
   const msgs=[],flubs=parts.filter(c=>c.muted);
   const lineTakes=(mode==='line'||mode==='dub')&&a!=null?s.clips.filter(c=>c.trackId===tid&&coversLine(c,a)).length:0;
   if((mode==='line'||mode==='dub')&&lineTakes>0){}
@@ -602,7 +605,7 @@ function restoreSnap(j){const o=JSON.parse(j);if(Array.isArray(o))sc().clips=o;e
   const s=sc();for(const c of s.clips)if(!s.tracks.some(t=>t.id===c.trackId)){const t=(S.goneTracks||{})[c.trackId];if(!t)continue;const now=s.tracks.find(x=>x.name===t.name&&x.role===t.role);if(now)c.trackId=now.id;else{t.armed=false;s.tracks.push(t)}}
   try{renderListen()}catch(e){}}
 function pushUndo(){S.undo.push(snapClips());if(S.undo.length>150)S.undo.shift();S.redo=[]}
-function undo(){if(!S.undo.length)return toast('Nothing to undo.',1800);S.redo.push(snapClips());restoreSnap(S.undo.pop());after()}
+function undo(){if(pickOff())return;if(!S.undo.length)return toast('Nothing to undo.',1800);S.redo.push(snapClips());restoreSnap(S.undo.pop());after()}
 function redo(){if(!S.redo.length)return toast('Nothing to redo.',1800);S.undo.push(snapClips());restoreSnap(S.redo.pop());after()}
 function after(){markDirty();layout();ui();renderLines()}
 const selClip=()=>sc().clips.find(c=>c.id===S.selClip);
@@ -679,7 +682,7 @@ function renderNow(){
   n.innerHTML=prev+cur+nxt;fitNow();try{renderFocus()}catch(e){}
   if(prefs.tscope==='line'&&!A.recording)renderTakes();
 }
-$('#lines').addEventListener('click',e=>{const st_=e.target.closest('.star');if(st_){const c=sc().clips.find(x=>x.id===st_.dataset.keep);if(c&&!A.recording)keepClip(c);return}const ch=e.target.closest('.chip');if(ch){playTake(ch.dataset.take,ch.dataset.line!=null?+ch.dataset.line:null);return}const d=e.target.closest('.ln');if(!d)return;if(A.recording){if(A.recMode==='line'||A.recMode==='dub'){toast('Recording line '+((A.recCue??0)+1)+'. Press R to stop before you pick another line.',3500);return}markAt(+d.dataset.i);return}S.cue=+d.dataset.i;if(!A.recording){const s=sc(),l=scenes()[S.scene].lines[S.cue];let tr=s.tracks.find(t=>t.armed);if(l&&l.speakers.length&&!(tr&&l.speakers.includes(tr.name))){const nt=s.tracks.find(t=>t.name===l.speakers[0]);if(nt){s.tracks.forEach(t=>t.armed=t===nt);S.selTrack=nt.id;tr=nt;renderHeads();markDirty()}}const ex=tr&&s.clips.filter(c=>c.cue===S.cue&&c.trackId===tr.id&&!c.muted).sort((a,b)=>(b.at||0)-(a.at||0))[0];if(ex){S.playhead=ex.start;ui()}}renderLines()});
+$('#lines').addEventListener('click',e=>{const st_=e.target.closest('.star');if(st_){const c=sc().clips.find(x=>x.id===st_.dataset.keep);if(c&&!A.recording)keepFor(c);return}const ch=e.target.closest('.chip');if(ch){playTake(ch.dataset.take,ch.dataset.line!=null?+ch.dataset.line:null);return}const d=e.target.closest('.ln');if(!d)return;if(A.recording){if(A.recMode==='line'||A.recMode==='dub'){toast('Recording line '+((A.recCue??0)+1)+'. Press R to stop before you pick another line.',3500);return}markAt(+d.dataset.i);return}S.cue=+d.dataset.i;if(!A.recording){const s=sc(),l=scenes()[S.scene].lines[S.cue];let tr=s.tracks.find(t=>t.armed);if(l&&l.speakers.length&&!(tr&&l.speakers.includes(tr.name))){const nt=s.tracks.find(t=>t.name===l.speakers[0]);if(nt){s.tracks.forEach(t=>t.armed=t===nt);S.selTrack=nt.id;tr=nt;renderHeads();markDirty()}}const ex=tr&&s.clips.filter(c=>c.cue===S.cue&&c.trackId===tr.id&&!c.muted).sort((a,b)=>(b.at||0)-(a.at||0))[0];if(ex){S.playhead=ex.start;ui()}}renderLines()});
 function moveCue(d){const ls=scenes()[S.scene].lines,armed=(sc().tracks.find(t=>t.armed)||{}).name,mode=curMode(),f=$('#follow').checked||mode==='run',lineMode=mode==='line'&&!f,spoken=l=>l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.length;let i=S.cue;for(let k=0;k<ls.length;k++){i+=d;if(i<0||i>=ls.length)return;if(lineMode){if(spoken(ls[i]))break;continue}if(!f||!armed||ls[i].speakers.includes(armed))break}S.cue=i;if(lineMode){const before=(sc().tracks.find(t=>t.armed)||{}).id;armFor(i);if((sc().tracks.find(t=>t.armed)||{}).id!==before)markDirty()}renderLines();scrollCue()}
 $('#follow').onchange=renderLines;
 
@@ -695,6 +698,7 @@ async function playTake(id,line){
   stopTake();if(A.playing)stopPlay();
   const f=findClip(id),c=f&&f.c;if(!c)return;if(!T.has(c.takeId))await loadTakes([c.takeId]);if(c.conv&&!T.has(c.conv.takeId))await loadTakes([c.conv.takeId]);const so=srcOf(c,prefs.hear==='conv'),tk=so.tk;if(!tk)return toast('That take\'s audio is missing from this browser.');
   const sp=markSpan(c,line,f.si);let a0=c.in,a1=c.out;if(sp){a0=Math.max(c.in,sp.from);if(sp.to!=null)a1=Math.min(c.out,sp.to)}
+  if(line!=null){const t=tidySpan(c,a0,a1);if(t){a0=t.in;a1=t.out}} /* what he hears on a line is what he gets when he stars it */
   const src=A.ctx.createBufferSource();src.buffer=audioBuf(tk);src.connect(A.master);const t0=A.ctx.currentTime+0.03;src.start(t0,Math.max(0,a0-so.base),Math.max(0.05,a1-a0));
   if(line!=null&&S.heard!==id){S.heard=id;document.querySelectorAll('.kpair.hear').forEach(e=>e.classList.remove('hear'));document.querySelectorAll('.kpair .chip[data-take="'+id+'"]').forEach(b=>b.parentNode.classList.add('hear'))}
   PB.id=id;PB.src=src;PB.t0=t0;PB.dur=Math.max(0.05,a1-a0);PB.line=sp?line:null;PB.a0=a0;
@@ -749,7 +753,7 @@ $('#pTakes').addEventListener('click',async e=>{
   if(f.si!==S.scene)await openScene(f.si);
   const s=sc();
   if(a==='use'){pushUndo();c.muted=!c.muted;after();return}
-  if(a==='keep'){keepClip(c);return}
+  if(a==='keep'){keepFor(c);return}
   if(a==='promote'){promoteScratch(c);return}
   if(a==='cutread'){cutReads(c);return}
   if(a==='del'){ask('Remove this take from the booth?','“'+c.name+'” leaves the list. Its WAV file stays in your folder, and Ctrl+Z brings it back.','Remove').then(ok=>{if(!ok)return;if(PB.id===c.id)stopTake();pushUndo();s.clips=s.clips.filter(x=>x!==c);if(S.lastTake===c.id)S.lastTake=null;S.selClip=null;after();toast('Take removed. Ctrl+Z brings it back.')});return}
@@ -985,7 +989,7 @@ addEventListener('keydown',e=>{
   else if(/^[1-9]$/.test(k)&&!A.recording&&document.body.classList.contains('read')){e.preventDefault();playTakeNo(+k)}
   else if(k==='v'||k==='V'){e.preventDefault();toggleFocus()}
   else if((k==='l'||k==='L')&&!A.recording){e.preventDefault();openLines()}
-  else if((k==='k'||k==='K')&&!A.recording){e.preventDefault();const h=S.heard&&sc().clips.find(x=>x.id===S.heard&&coversLine(x,S.cue));const c=h||sc().clips.find(x=>x.id===S.lastTake);if(c)keepClip(c);else toast('No take yet.')}
+  else if((k==='k'||k==='K')&&!A.recording){e.preventDefault();const h=S.heard&&sc().clips.find(x=>x.id===S.heard&&coversLine(x,S.cue));const c=h||sc().clips.find(x=>x.id===S.lastTake);if(c)keepFor(c);else toast('No take yet.')}
   else if(k==='?'&&!A.recording){e.preventDefault();openHelp()}
   else if(k==='Home'){e.preventDefault();$('#bHome').click()}
   else if(k==='End'){e.preventDefault();if(!A.recording)seek(sceneEnd())}
@@ -1468,7 +1472,7 @@ function v10Init(){
   document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#modal').hidden){$('#mNo').click();return}if(PK.open){closePick();return}if(LN.open){closeLines();return}if(FX.open){toggleFocus(false);return}if(document.body.classList.contains('setup'))setup(false)});
   document.addEventListener('mousedown',e=>{if(document.body.classList.contains('setup')&&!e.target.closest('#pMic')&&!e.target.closest('#bSetup')&&!e.target.closest('#checkPill')&&!e.target.closest('#modal'))setup(false)});
   $('#tsLine').onclick=()=>{prefs.tscope='line';savePrefs();renderTakes()};
-  $('#now').addEventListener('click',e=>{const st_=e.target.closest('.star');if(st_){const c=sc().clips.find(x=>x.id===st_.dataset.keep);if(c&&!A.recording)keepClip(c);return}const ch=e.target.closest('.chip');if(ch){playTake(ch.dataset.take,ch.dataset.line!=null?+ch.dataset.line:null);return}const b=e.target.closest('[data-tp]');if(!b)return;if(b.dataset.tp==='playin'){prefs.playIn=prefs.playIn===false;savePrefs();$('#playIn').checked=prefs.playIn;renderNow();L.key='';light()}else if(b.dataset.tp==='hear')tpHear()});
+  $('#now').addEventListener('click',e=>{const st_=e.target.closest('.star');if(st_){const c=sc().clips.find(x=>x.id===st_.dataset.keep);if(c&&!A.recording)keepFor(c);return}const ch=e.target.closest('.chip');if(ch){playTake(ch.dataset.take,ch.dataset.line!=null?+ch.dataset.line:null);return}const b=e.target.closest('[data-tp]');if(!b)return;if(b.dataset.tp==='playin'){prefs.playIn=prefs.playIn===false;savePrefs();$('#playIn').checked=prefs.playIn;renderNow();L.key='';light()}else if(b.dataset.tp==='hear')tpHear()});
   const _rc=renderCheck;renderCheck=function(show){_rc(show);pillCheck()};pillCheck();
   renderNow();renderTakes();
 }
@@ -1648,7 +1652,7 @@ function pickPlay(n){const c=PK.list[n];if(!c)return;PK.seq++;PK.sel=n;if(PB.id=
 async function pickPlayAll(){const my=++PK.seq;for(let n=0;n<PK.list.length;n++){if(!PK.open||PK.seq!==my)return;PK.sel=n;if(PB.id)stopTake();await playTake(PK.list[n].id,PK.line);renderPick();
   await new Promise(r=>{const iv=setInterval(()=>{if(!PB.id||PK.seq!==my||!PK.open){clearInterval(iv);r()}},80)});if(PK.seq!==my||!PK.open)return;renderPick();await new Promise(r=>setTimeout(r,300))}}
 function closePick(){if(!PK.open)return;PK.open=false;PK.seq++;const d=$('#pick');if(d)d.hidden=true;if(!LN.open)document.body.classList.remove('overlaid');if(PB.id){stopTake();renderTakes()}}
-function pickUse(n){const c=PK.list[n];if(!c)return;closePick();if(c.muted)keepClip(c);else toast('★ Take '+(n+1)+' stays the keeper.',1800);scrollCue()}
+function pickUse(n){const c=PK.list[n];if(!c)return;closePick();if(c.muted)keepFor(c);else toast('★ Take '+(n+1)+' stays the keeper.',1800);scrollCue()}
 function pickAgain(){const line=PK.line,tid=PK.track;closePick();const s_=sc();s_.tracks.forEach(t=>t.armed=t.id===tid);S.selTrack=tid;S.cue=line;renderHeads();renderLines();scrollCue();startRec()}
 function pickKey(e){const k=e.key;e.preventDefault();
   if(/^[1-9]$/.test(k)){if(+k<=PK.list.length)pickPlay(+k-1)}
@@ -1688,8 +1692,8 @@ $('#now').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(
 $('#now').addEventListener('click',e=>{const b=e.target.closest('[data-ptake],[data-pkeep],[data-pscr],[data-card]');if(!b||b.disabled)return;
   if(b.dataset.pscr){if(PB.id===b.dataset.pscr){stopTake();renderTakes()}else playTake(b.dataset.pscr,S.cue);return}
   if(b.dataset.ptake){if(PB.id===b.dataset.ptake){stopTake();renderTakes()}else playTake(b.dataset.ptake,S.cue);return}
-  if(b.dataset.pkeep){const c=sc().clips.find(x=>x.id===b.dataset.pkeep);if(c&&!A.recording&&c.muted)keepClip(c);return}
-  const a=b.dataset.card;if(a==='keep'){const c=S.heard&&sc().clips.find(x=>x.id===S.heard);if(c&&c.muted)keepClip(c)}else if(a==='pickup')pickupKey();else if(a==='flag')toggleFlag(S.cue);else if(a==='promote'){const x=scratchFor(S.cue);if(x)promoteScratch(x.c,false,S.cue)}});
+  if(b.dataset.pkeep){const c=sc().clips.find(x=>x.id===b.dataset.pkeep);if(c&&!A.recording&&c.muted)keepFor(c);return}
+  const a=b.dataset.card;if(a==='keep'){const c=S.heard&&sc().clips.find(x=>x.id===S.heard);if(c&&c.muted)keepFor(c)}else if(a==='pickup')pickupKey();else if(a==='flag')toggleFlag(S.cue);else if(a==='promote'){const x=scratchFor(S.cue);if(x)promoteScratch(x.c,false,S.cue)}});
 $('#prog').addEventListener('click',e=>{const b=e.target.closest('[data-prog]');if(!b)return;b.blur();if(b.dataset.prog==='lines')openLines();else if(b.dataset.prog==='promote')promoteScratch(null,true);else nextNeeded()});
 $('#bFocus').addEventListener('click',e=>{e.currentTarget.blur();toggleFocus(true)});
 {const pm=$('#pMic');if(pm){const row=document.createElement('div');row.className='row v13set';row.innerHTML='<label class="hint">Pick-up lead-in <select id="prerollSel" aria-label="Pick-up lead-in">'+[2,3,4,5,6,8].map(n=>'<option value="'+n+'">'+n+' seconds</option>').join('')+'</select></label><span class="grow"></span><label class="hint"><input type="checkbox" id="pickAskCb"> Ask which take after a line has more than one</label><label class="hint"><input type="checkbox" id="vfCb"> Full runs follow my voice</label><span class="hint" title="Chrome sends the sound to Google\'s speech service to turn it into words, so it needs the internet. The booth keeps none of it.">(uses Chrome\'s speech service)</span><span class="hint">Light or dark</span>';pm.appendChild(row);row.appendChild($('#bTheme'));const vc=$('#vfCb');vc.checked=vfOn();vc.disabled=!vfAvail();vc.onchange=()=>{prefs.voiceFollow=vc.checked;savePrefs();ui()};const pa=$('#pickAskCb');pa.checked=prefs.pickAsk!==false;pa.onchange=()=>{prefs.pickAsk=pa.checked;savePrefs()};const ps=$('#prerollSel');ps.value=String(prefs.preroll||4);ps.onchange=()=>{prefs.preroll=+ps.value;savePrefs()}}}
@@ -1777,11 +1781,12 @@ async function promoteScratch(c,all,only){
    (they stay in the take list to choose back), and the rest of the read stays in use. */
 function carveRun(s,x,lo,hi,cut=true,si=S.scene){
   if(!x.marks||x.marks.length<2)return null;
-  const ms=marksOf(x,si).slice().sort((p,q)=>p.t-q.t).filter(m=>m.t<x.out-0.05);if(ms.length<2)return null;
+  const ms=marksOf(x,si).slice().sort((p,q)=>p.t-q.t).filter(m=>m.t<x.out-0.05);if(!ms.length)return null;
   const key=i=>i<lo?0:i>hi?2:1,segs=ms.map((m,j)=>({i:m.i,k:key(m.i),m,from:j===0?x.in:Math.max(x.in,markIn(m)),to:j+1<ms.length?Math.max(x.in,markOut(ms[j+1])):x.out}));
   if(!cut&&segs.some(g=>g.k===1))return null;
   const groups=[];for(const g of segs){const last=groups[groups.length-1];if(last&&last.k===g.k)last.segs.push(g);else groups.push({k:g.k,segs:[g]})}
-  if(groups.length<2)return null;const k=s.clips.indexOf(x);if(k<0)return null;const out=[];
+  /* a line he skipped in the read has no sound in it, so there's nothing to cut out: the read just stops counting as having that line */
+  if(groups.length<2&&!(cut&&groups[0].k!==1&&x.cue<=hi&&endCue(x)>=lo))return null;const k=s.clips.indexOf(x);if(k<0)return null;const out=[];
   for(const gr of groups){const f=gr.segs[0].from,t=gr.segs[gr.segs.length-1].to;if(t-f<0.05)continue;const ls=gr.segs.map(g=>g.i);
     const c={...x,id:uid(),in:f,out:t,start:r3(x.start+(f-x.in)),cue:Math.min(...ls),cueEnd:Math.max(...ls),marks:gr.segs.length>1?gr.segs.map(g=>({...g.m})):undefined,muted:gr.k===1?true:!!x.muted,carvedFrom:x.carvedFrom||x.id};
     delete c.words;delete c.lineId;delete c.lineText;delete c.lineEndText;c.name=clipLabel(c);stampLine(c,si);out.push(c)} /* a piece carries its own line's words, not the read's first line's */
@@ -1789,16 +1794,17 @@ function carveRun(s,x,lo,hi,cut=true,si=S.scene){
 function keepClip(c){
   if(c.lost)return toast('Those words aren\'t in the script now, so there\'s no line to put it on. Put the line back in the script and the take comes back with it.',7000);
   const s=sc(),tr=s.tracks.find(t=>t.id===c.trackId);let ls=clipLines(c,tr);if((!ls||!ls.length)&&c.cue!=null)ls=[c.cue];const set=new Set(ls||[]);
-  pushUndo();
+  pushUndo();const lost_=tidyTake(c); /* dead air and clicks around the voice go as he chooses it. Undo brings them back */
   const tk_=c.muted&&!c.dub&&!isScr(s,c)&&c.cue!=null&&!onPlaces(),had=new Set(s.clips);let was=tk_?inUse(s,c.trackId,c.cue,endCue(c)):null;
   c.muted=false;
   if(set.size)for(const x of s.clips.slice()){if(x!==c&&x.trackId===c.trackId&&!x.muted&&!x.dub&&x.marks){const xl=clipLines(x,tr);if(xl.some(i=>set.has(i))&&xl.some(i=>!set.has(i)))carveRun(s,x,Math.min(...set),Math.max(...set))}}
   if(tk_&&!was)was=s.clips.find(x=>!had.has(x)&&x.muted&&x.trackId===c.trackId&&x.cue===c.cue&&endCue(x)===endCue(c))||null; /* the piece of a straight read it stands in for */
-  if(was)takeOver(s,c,was);
+  if(was){const hole=holeAfter(s,was);takeOver(s,c,was);if(hole)tailBy(s,endCue(c),-hole)}
   else if(tk_&&s.clips.some(x=>x!==c&&!x.muted&&x.cue!=null&&!isScr(s,x)&&(x.cue>endCue(c)?x.start<c.start+c.out-c.in-0.05:endCue(x)<c.cue&&x.start+x.out-x.in>c.start+0.05))){const i0=c.in;placeInScript(s,c);c.in=i0} /* the line had no take in use and its old spot is taken: it goes between its neighbours */
   for(const x of s.clips){if(x===c||x.trackId!==c.trackId||x.muted||x.dub)continue;let xl=clipLines(x,tr);if((!xl||!xl.length)&&x.cue!=null)xl=[x.cue];if((xl||[]).some(i=>set.has(i)))x.muted=true}
+  try{repairScene(s,S.scene)}catch(e){console.warn('repair',e)} /* a read that runs over another voice's line opens up for it now. It used to wait for the next time the scene was opened, and then lines moved by themselves */
   markDirty();bgDirty=true;ui();renderLines();renderTakes();
-  toast('★ '+(tr?tr.name+' · ':'')+c.name+' is the keeper.',2500);
+  toast('★ '+(tr?tr.name+' · ':'')+c.name+' is the keeper.'+(lost_>0.3?' '+lost_.toFixed(1)+' s of dead air trimmed off.':''),2800);
 }
 /* ---------- v8: next line, hear the line before, play through ---------- */
 function nextSpoken(i){const ls=scenes()[S.scene].lines,s=sc();for(let j=i;j<ls.length;j++){const l=ls[j];if(!l||l.note||l.sfx||!l.speakers||!l.speakers.length)continue;if(s.tracks.some(t=>t.role==='char'&&l.speakers.includes(t.name)))return j}return null}

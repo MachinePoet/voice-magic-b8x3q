@@ -14,8 +14,8 @@ function readVoice(d,sr,a,b){
   const hop=Math.round(sr*0.01),i0=Math.max(0,Math.floor((a||0)*sr)),i1=Math.min(d.length,Math.floor((b==null?1e9:b)*sr)),fr=[],t0=i0/sr;
   for(let i=i0;i+hop<=i1;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];fr.push(10*Math.log10(q/hop+1e-12))}
   const so=fr.filter(x=>x>-110).sort((x,y)=>x-y);if(!so.length)return{segs:[],clicks:[],fr,t0};
-  const floor=so[Math.floor(so.length*0.1)],mx=so[Math.floor((so.length-1)*0.995)],thr=Math.min(mx-12,Math.max(floor+9,mx-38,-62)),raw=[];let c=null;
-  fr.forEach((x,k)=>{const t=t0+k*0.01;if(x>thr){if(c&&t-c.e<CUT.JOIN-0.001){c.e=t+0.01;c.pk=Math.max(c.pk,x)}else{c={s:t,e:t+0.01,pk:x};raw.push(c)}}});
+  const mx=so[Math.floor((so.length-1)*0.995)],dead=fr.length-so.length>so.filter(x=>x<mx-20).length,floor=dead?-110:so[Math.floor(so.length*0.1)],thr=Math.min(mx-12,Math.max(floor+9,mx-38,-62)),raw=[];let c=null;
+  fr.forEach((x,k)=>{const t=t0+k*0.01;if(x>thr){if(c&&t-c.e<CUT.JOIN-0.001){c.run=t-c.e<0.005?c.run+0.01:0.01;c.e=t+0.01;c.pk=Math.max(c.pk,x);c.n+=0.01;c.one=Math.max(c.one,c.run)}else{c={s:t,e:t+0.01,pk:x,n:0.01,run:0.01,one:0.01};raw.push(c)}}}); /* n: how long it really sounds. one: the longest it goes without a gap */
   const segs=[],clicks=[];raw.forEach((g,k)=>{const p=raw[k-1],n=raw[k+1],len=g.e-g.s,apart=(!p||g.s-p.e>=CUT.CLEAR)&&(!n||n.s-g.e>=CUT.CLEAR);
     (apart&&(len<0.06||(len<0.18&&g.pk<mx-14))?clicks:segs).push(g)});
   return{segs,clicks,fr,t0}}
@@ -118,6 +118,45 @@ async function cutReads(only){
 function readBar(){const el=$('#mxReads');if(!el||!S.story||!st())return;const r=openReads();el.hidden=!r.length;if(!r.length){el.innerHTML='';return}
   const c=r[0];el.innerHTML='<span>'+(r.length>1?r.length+' straight reads are':'Lines '+(c.cue+1)+'–'+(c.cueEnd+1)+' are')+' one long piece here.</span> <button class="primary" id="mxCutReads" title="Every line becomes its own piece, cut at your breaths. Clicks between lines drop out. The read stays whole in Takes.">✂ Cut into lines</button>';
   $('#mxCutReads').onclick=()=>cutReads()}
+
+/* ---------- the take he picks loses its dead air (Dec 16 2026) ----------
+   A take he liked could carry seconds of silence and clicks around the voice: one line, in use for 6.9 s, had 2.6 s of voice in it. It goes as he stars the take. The recording is never changed, and Undo puts it back. */
+/* where the voice is in a take, with a little air. null: nothing worth losing. Only ever narrower, so a trim he made himself stays. Pauses inside the line are his */
+function voiceEnds(d,sr,a0,z0){
+  const G=readVoice(d,sr,a0,z0).segs;if(!G.length)return null;
+  /* half a second or more away from the voice, a thump far quieter than it isn't him, and neither is a double click, however loud */
+  const B=[];for(const g of G){const l=B[B.length-1];if(l&&g.s-l.e<0.5){l.e=g.e;l.n+=g.n;l.pk=Math.max(l.pk,g.pk);l.one=Math.max(l.one,g.one)}else B.push({...g})}
+  const mx=Math.max(...B.map(g=>g.pk)),knock=g=>g.n<0.35&&g.pk<mx-20||g.one<0.06&&g.n<0.12;while(B.length>1&&knock(B[B.length-1]))B.pop();while(B.length>1&&knock(B[0]))B.shift();
+  return{s:B[0].s,e:B[B.length-1].e}}
+/* the same for a take, counted from where the take starts. Clicks in the dead air aren't his voice, so they don't set the pause to the next line */
+function voiceOf(c){const tk=T.get(c.takeId),v=tk&&!c.imported&&voiceEnds(tk.data,tk.sr,c.in,Math.min(c.out,tk.data.length/tk.sr));return v?{on:Math.max(0,v.s-c.in),off:Math.min(c.out-c.in,v.e-c.in)}:voiceIn(c)}
+function tidySpan(c,from,to){
+  const tk=T.get(c.takeId);if(!tk||c.dub||c.imported)return null;const d=tk.data,sr=tk.sr,a0=from==null?c.in:from,z0=Math.min(to==null?c.out:to,d.length/sr),B=voiceEnds(d,sr,a0,z0);if(!B)return null;
+  const s=B.s,e=B.e,a=+Math.max(a0,clearOf(d,sr,Math.max(a0,s-CUT.LEAD),s)).toFixed(3),z=+Math.min(z0,clearOf(d,sr,e,Math.min(z0,e+CUT.TAIL),true)).toFixed(3);
+  return a-a0>0.2||z0-z>0.2?{in:a-a0>0.2?a:a0,out:z0-z>0.2?z:z0}:null}
+/* the take loses its dead air. It stays in its place: the voice starts at the same moment */
+function tidyTake(c){const t=tidySpan(c);if(!t)return 0;const was=c.out-c.in;c.start=r3(c.start+t.in-c.in);c.in=t.in;c.out=t.out;return was-(c.out-c.in)}
+/* lines recorded one at a time are laid end to end, so the dead air at the end of a take is also a hole before the next line. How much of it the booth left there itself:
+   0 when the next line is from the same read (that pause is his), or sits anywhere but right after this take (someone put it there) */
+function holeAfter(s,c){
+  const t=tidySpan(c),air=t?c.out-t.out:0;if(air<0.2)return 0;const end=c.start+c.out-c.in,n=s.clips.filter(x=>x!==c&&!x.muted&&x.cue!=null&&x.cue>endCue(c)&&!isScr(s,x)).sort((x,y)=>x.start-y.start)[0];
+  return n&&n.takeId!==c.takeId&&n.start>=end-0.05&&n.start<=end+GAPV()+0.1?air:0}
+/* the star on a take that's already in use: nothing to swap, but its dead air goes */
+function tidyKept(c,what){
+  const s=sc(),t=tidySpan(c);if(!t)return toast('★ '+what+' is already in use.',2000);
+  pushUndo();const hole=holeAfter(s,c),n=tidyTake(c);if(hole)tailBy(s,endCue(c),-hole);markDirty();bgDirty=true;ui();renderLines();renderTakes();toast('★ '+what+' is already in use. '+n.toFixed(1)+' s of dead air trimmed off.',3000)}
+/* the star: the sound of this take, and of the one it stands in for, has to be at hand to know where the voice is */
+const PICKS=[]; /* choices still waiting for a sound to load. They land in the order he made them, where he made them; Undo takes back the last one */
+async function keepFor(c){
+  if(A.recording||A.saving||!c)return;const s=sc(),need=[...new Set([c,...s.clips.filter(x=>!x.muted&&x.trackId===c.trackId&&x.cue===c.cue)].map(x=>x.takeId))].filter(id=>!T.has(id));
+  const land=()=>{const x=sc().clips.find(x=>x.id===c.id);if(!x)return;if(!x.muted)tidyKept(x,x.name);else keepClip(x)};
+  if(!need.length&&!PICKS.length)return land();
+  const me={story:S.story,si:S.scene,off:false,before:PICKS[PICKS.length-1]};PICKS.push(me);me.done=(async()=>{try{await loadTakes(need);if(me.before)await me.before.done}catch(e){console.warn('pick',e)}
+    while(A.recording||A.saving)await new Promise(r=>setTimeout(r,120));
+    const k=PICKS.indexOf(me);if(k>=0)PICKS.splice(k,1);if(me.off||!S.stories[me.story]||!S.stories[me.story].scenes[me.si])return;
+    if(S.story===me.story&&S.scene===me.si)land();else{const u=S.undo,r=S.redo;S.undo=[];S.redo=[];try{inScene(me.story,me.si,land)}finally{S.undo=u;S.redo=r}ui();renderLines();renderTakes()}})();return me.done}
+/* Undo while a choice is still on its way: that's the one he means */
+function pickOff(){const m=PICKS.filter(m=>!m.off&&m.story===S.story&&m.si===S.scene).pop();if(!m)return false;m.off=true;toast('Taken back.',1500);return true}
 
 /* ---------- phone quality (Dec 15 2026) ----------
    A headset in its call mode sends nothing above about 8 kHz, whatever the file says. In 25 of his takes the full-range ones fell 6 to 11 dB from 3–7 kHz to 9–12 kHz
