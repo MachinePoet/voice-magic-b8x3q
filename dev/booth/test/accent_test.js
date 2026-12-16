@@ -1,0 +1,39 @@
+// Dec 15: "it again lost all the pirate." Translate used ElevenLabs' first voice model, which has no accent control. Each role can now carry Accent and Melody,
+// and a role that does goes to the new model. A role he hasn't touched keeps its voice, its model and its finished translations exactly as they are.
+// The stand-in ElevenLabs here hands the sound straight back and writes down what it was asked for. Nothing is charged.
+const { chromium } = require('playwright');
+(async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const ctx=await b.newContext({viewport:{width:1600,height:1000}}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));let bad=0;const ok=(w,c,x)=>{console.log((c?'ok   ':'FAIL ')+w+(c||x===undefined?'':'  '+JSON.stringify(x)));if(!c)bad++};
+const asked=[];let refuse=false;await ctx.route('https://api.elevenlabs.io/**',async r=>{const u=r.request().url();
+ if(u.includes('/speech-to-speech/')){const buf=r.request().postDataBuffer(),txt=buf.toString('latin1'),f={};for(const m of txt.matchAll(/name="([a-z_]+)"\r\n\r\n([^\r]*)\r\n/g))f[m[1]]=m[2];f._voice=u.split('/speech-to-speech/')[1].split('?')[0];asked.push(f);
+  if(refuse)return r.fulfill({status:422,json:{detail:{status:'model_not_available',message:'This model is not available on your plan.'}}});const i=buf.indexOf('RIFF');return r.fulfill({status:200,contentType:'audio/wav',body:buf.subarray(i,i+buf.readUInt32LE(i+4)+8)})}
+ if(u.includes('/user/subscription'))return r.fulfill({json:{character_limit:100000,character_count:500,tier:'creator'}});if(u.includes('/speech-to-text'))return r.fulfill({json:{text:'',words:[]}});
+ if(/\/v1\/voices(\?|$)/.test(u))return r.fulfill({json:{voices:[{voice_id:'CaptainVoice000001x',name:'Harbor Captain',category:'premade'},{voice_id:'BakerVoice00000001x',name:'Quiet Baker',category:'premade'}]}});return r.fulfill({json:{voices:[]}})});
+await p.addInitScript(()=>localStorage.setItem('mpbooth.xi','made-up'));
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(400);await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+await p.click('#bEditScript');await p.fill('#scriptTa','## One\nNARRATOR: Nine small ovens woke.\nBAKER: Flour here.\nNARRATOR: And the bread rose.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+await p.evaluate(()=>{const X=window.__T,s=X.sc(),sr=48000;Object.assign(X.castOf('NARRATOR'),{voiceName:'Harbor Captain',voiceId:'CaptainVoice000001x',denoise:false});Object.assign(X.castOf('BAKER'),{voiceName:'Quiet Baker',voiceId:'BakerVoice00000001x'});
+ [['NARRATOR',0,0],['BAKER',1,2.5],['NARRATOR',2,5]].forEach(([n,i,st])=>{const d=new Float32Array(sr*2);for(let k=sr*0.3;k<sr*1.6;k++)d[k|0]=0.3*Math.sin(k/20)*(0.6+0.4*Math.cos(k/4000));X.addTake('t'+i,d,sr);s.clips.push({id:'c'+i,trackId:s.tracks.find(t=>t.name===n).id,takeId:'t'+i,cue:i,cueEnd:i,in:0.1,out:1.9,start:st,muted:false,mode:'line',takeNo:1,name:'Line '+(i+1)+' · take 1',at:1,peak:0.3})});X.markDirty();X.go('voices')});await p.waitForTimeout(400);
+const go=async pg=>{await p.click('#nav button[data-page="'+pg+'"]');await p.waitForTimeout(350)};
+const state=()=>p.evaluate(()=>window.__T.trState()),clips=()=>p.evaluate(()=>window.__T.sc().clips.map(c=>({id:c.id,in:c.in,out:c.out,start:c.start,muted:c.muted,take:c.takeId,conv:c.conv&&c.conv.takeId,sig:c.conv&&c.conv.sig})));
+const translate=async()=>{await go('record');await p.click('#bTranslate');await p.waitForTimeout(700);if(await p.evaluate(()=>!document.getElementById('modal').hidden&&!document.getElementById('mYes').hidden))await p.click('#mYes');await p.waitForTimeout(1800)};
+// 1. roles he hasn't touched: the request is what it always was
+await translate();const one=await clips();
+ok('both roles are translated the way they always were',asked.length===2&&asked.every(f=>f.model_id==='eleven_multilingual_sts_v2'&&!('accent_strength' in f)&&!('melody_strength' in f)),asked);ok('their settings are remembered in the same words as before',one.find(c=>c.id==='c1').sig==='quiet baker|0.5|0.8|0|1',one.map(c=>c.sig));
+// 2. Accent and Melody on the Voices page, 0 to 100%
+await go('voices');const row=n=>'#castTable tr[data-n="'+n+'"] ';
+const there=await p.isVisible(row('NARRATOR')+'[data-k=accent]').catch(()=>false)&&await p.isVisible(row('NARRATOR')+'[data-k=melody]').catch(()=>false);ok('each role has Accent and Melody',there);
+if(there){ok('empty until he sets them',await p.inputValue(row('NARRATOR')+'[data-k=accent]')===''&&await p.inputValue(row('NARRATOR')+'[data-k=melody]')==='');
+ await p.fill(row('NARRATOR')+'[data-k=accent]','100');await p.press(row('NARRATOR')+'[data-k=accent]','Tab');await p.fill(row('NARRATOR')+'[data-k=melody]','100');await p.press(row('NARRATOR')+'[data-k=melody]','Tab');await p.waitForTimeout(200);
+ const t=await state();ok('his narrator\'s lines want translating again; the baker\'s don\'t',t.keep===3&&t.conv===1,t);await go('record');ok('the button says so',/^Translate/.test(await p.textContent('#bTranslate')),await p.textContent('#bTranslate'));
+ asked.length=0;await translate();const two=await clips(),f=asked[0]||{};
+ ok('only the narrator is sent, once',asked.length===1&&f._voice==='CaptainVoice000001x',asked.map(x=>x._voice));ok('to the new model, accent and melody full, his own timing',f.model_id==='eleven_voice_changer_v2'&&+f.accent_strength===1&&+f.melody_strength===1&&!('cadence_strength' in f)&&!('target_accent' in f),f);
+ ok('with the noise setting he chose',f.remove_background_noise==='false',f.remove_background_noise);ok('his own takes and edits haven\'t moved',JSON.stringify(two.map(({conv,sig,...c})=>c))===JSON.stringify(one.map(({conv,sig,...c})=>c)));
+ ok('the baker keeps the voice she had',two.find(c=>c.id==='c1').conv===one.find(c=>c.id==='c1').conv);ok('the narrator has the new one',two.filter(c=>c.id!=='c1').every((c,i)=>c.conv&&c.conv!==one.find(x=>x.id===c.id).conv));ok('everything is translated',(await state()).conv===3);
+ const log=await p.evaluate(()=>window.__T.st().convLog.slice(-1)[0]);ok('the log names the model and the settings',log.model==='eleven_voice_changer_v2'&&log.accent===1&&log.melody===1,log);
+ // 3. ElevenLabs says no: he's told, and nothing is lost
+ await go('voices');await p.fill(row('NARRATOR')+'[data-k=accent]','60');await p.press(row('NARRATOR')+'[data-k=accent]','Tab');await p.waitForTimeout(150);refuse=true;const pre=await clips();await translate();refuse=false;ok('a refusal changes nothing',JSON.stringify(await clips())===JSON.stringify(pre));ok('and he\'s told what ElevenLabs said',/not available on your plan/.test(await p.evaluate(()=>document.body.innerText)));
+ // 4. one of the two, a number past the end, and back to how it was
+ await go('voices');await p.fill(row('NARRATOR')+'[data-k=accent]','140');await p.press(row('NARRATOR')+'[data-k=accent]','Tab');ok('140 becomes 100',await p.inputValue(row('NARRATOR')+'[data-k=accent]')==='100');await p.fill(row('NARRATOR')+'[data-k=melody]','');await p.press(row('NARRATOR')+'[data-k=melody]','Tab');await p.waitForTimeout(150);asked.length=0;await translate();
+ ok('accent alone sends accent alone',asked.length===1&&+asked[0].accent_strength===1&&!('melody_strength' in asked[0])&&asked[0].model_id==='eleven_voice_changer_v2',asked[0]);
+ await go('voices');await p.fill(row('NARRATOR')+'[data-k=accent]','');await p.press(row('NARRATOR')+'[data-k=accent]','Tab');await p.waitForTimeout(150);asked.length=0;await translate();ok('both empty is the voice he had before',asked.length===1&&asked[0].model_id==='eleven_multilingual_sts_v2'&&!('accent_strength' in asked[0]),asked[0])}
+ok('no errors on the page',!errs.length,errs);console.log('ERR',errs.join(' | ')||'none');console.log(bad?'FAIL':'PASS');await b.close()})();

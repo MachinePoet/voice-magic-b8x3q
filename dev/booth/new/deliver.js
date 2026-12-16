@@ -14,7 +14,7 @@ function sceneStats(id,si){
   const s=S.stories[id],P=(S.parsed[id]||[])[si],scn=s&&s.scenes[si];if(!P||!scn)return null;
   const trk=new Map((scn.tracks||[]).map(t=>[t.id,t]));let total=0,kept=0,conv=0,live=0;
   P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=scn.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(trk.get(c.trackId)||{}).role==='char');
-    if(ks.length){kept++;const ar=c=>asRecorded(id,(trk.get(c.trackId)||{}).name);if(ks.every(c=>c.fromGuff||ar(c)||convDone(c)))conv++;if(ks.some(c=>c.fromGuff||ar(c)))live++}});
+    if(ks.length){kept++;const ar=c=>asRecorded(id,(trk.get(c.trackId)||{}).name);if(ks.every(c=>c.fromGuff||ar(c)||convNow(c,(s.cast||{})[(trk.get(c.trackId)||{}).name])))conv++;if(ks.some(c=>c.fromGuff||ar(c)))live++}});
   const m=scn.mix||{},cues=(m.cues||[]).length,notes=(m.notes||[]).filter(n=>!n.done).length,pic=!!(m.picture&&m.picture.dur);
   const st_={script:total>0,recorded:total>0&&kept===total,translated:total>0&&kept===total&&conv===total,picture:pic,mixed:cues>0&&notes===0&&!!m.lastExport,handed:!!m.handoff};
   let next='Record the lines';if(st_.recorded&&!st_.translated)next='Translate';else if(st_.translated&&!pic)next='Load the cut';else if(st_.translated&&pic&&!cues)next='Lay in the sound';else if(cues&&notes)next=notes+' note'+(notes>1?'s':'')+' open';else if(cues&&!m.lastExport)next='Export the mix';else if(m.lastExport&&!m.handoff)next='Hand off';else if(m.handoff)next='Done';if(!total)next='No lines yet';

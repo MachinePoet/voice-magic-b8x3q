@@ -61,7 +61,7 @@ function shortsInit(){
 function asRecorded(storyId,name){const c=((S.stories[storyId]||{}).cast||{})[name];if(!c)return false;const tv=troupeFind(c.voiceName);return!!(tv&&tv.live)||c.convert===false}
 function trState(){
   const s=sc(),P=scenes()[S.scene],need=[];let keep=0,conv=0,total=0;const trN=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name;
-  P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=s.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char');if(ks.length){keep++;if(ks.every(c=>convDone(c)||asRecorded(S.story,trN(c))))conv++}else need.push(i+1)});
+  P.lines.forEach((l,i)=>{if(!l.speakers.length)return;total++;const ks=s.clips.filter(c=>!c.muted&&c.cue!=null&&i>=c.cue&&i<=(c.cueEnd!=null?c.cueEnd:c.cue)&&(s.tracks.find(t=>t.id===c.trackId)||{}).role==='char');if(ks.length){keep++;if(ks.every(c=>convNow(c,(st().cast||{})[trN(c)])||asRecorded(S.story,trN(c))))conv++}else need.push(i+1)});
   const voices=[...new Set(s.tracks.filter(t=>t.role==='char'&&!asRecorded(S.story,t.name)&&s.clips.some(c=>c.trackId===t.id&&!c.muted)).map(t=>castOf(t.name).voiceName).filter(Boolean))];
   return{total,keep,conv,need,voices};
 }
