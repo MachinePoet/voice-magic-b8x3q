@@ -1,5 +1,5 @@
 // Dec 15 (found by the gate): picking an earlier take that's longer than the one in use ran it into the next line. Recording a longer take makes room; choosing one didn't.
-// What follows moves later only as far as it must, so his tight joins stay tight. On a scene with places on the picture nothing else moves.
+// The pause after the line stays as he set it, longer take or shorter. On a scene with places on the picture nothing else moves.
 const { chromium } = require('playwright');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1500,height:1000}}),errs=[];p.on('pageerror',e=>errs.push(e.message));let bad=0;const ok=(w,c,x)=>{console.log((c?'ok   ':'FAIL ')+w+(c||x===undefined?'':'  '+JSON.stringify(x)));if(!c)bad++};
 await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(400);await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
@@ -12,7 +12,7 @@ await set(0.4);await pick('a1');let r=await at();ok('a longer take makes room: t
 await p.evaluate(()=>document.activeElement&&document.activeElement.blur());await p.keyboard.press('Control+z');await p.waitForTimeout(250);r=await at();ok('Ctrl+Z puts it all back',near(r.b1,1.6)&&near(r.c1,3.0)&&await p.evaluate(()=>window.__T.sc().clips.find(c=>c.id==='a1').muted===true),r);
 await set(0.1);await pick('a1');r=await at();ok('a join he made tight stays tight',near(r.b1,2.3)&&near(r.c1,3.4),r);
 await set(-0.2);await pick('a1');r=await at();ok('lines he laid over each other stay laid over by the same amount',near(r.b1,2.0),r);
-await set(3);await pick('a1');r=await at();ok('with room already there, nothing moves',near(r.b1,4.2),r);
-await set(0.4,true);await pick('a1');r=await at();ok('a shorter take moves nothing',near(r.b1,1.6)&&near(r.c1,3.0),r);
+await set(3);await pick('a1');r=await at();ok('a long pause he left after the line stays just as long',near(r.b1,5.2)&&near(r.c1,9.2),r);
+await set(0.4,true);await pick('a1');r=await at();ok('a shorter take leaves no hole: the pause after it stays 0.4 s',near(r.b1,1.0)&&near(r.c1,2.4),r);await pick('a2');r=await at();ok('and the first one again puts every line back where it was',near(r.b1,1.6)&&near(r.c1,3.0),r);
 await set(0.4);await p.evaluate(()=>{const X=window.__T;X.TP.key=X.S.story+':0';X.TP.noAccess=false;X.TP.places=[{line:1,start:0,end:1.2,text:'Nine small ovens.'},{line:2,start:1.6,end:2.6,text:'Flour here.'},{line:3,start:3,end:4,text:'And the bread rose.'}];X.TP.sig='keep';X.TP.scanAt=performance.now()});await pick('a1');r=await at();ok('with places on the picture, the other lines stay on theirs',near(r.b1,1.6)&&near(r.c1,3.0),r);
 ok('no errors on the page',!errs.length,errs);console.log('ERR',errs.join(' | ')||'none');console.log(bad?'FAIL':'PASS');await b.close()})();

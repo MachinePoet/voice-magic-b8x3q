@@ -167,9 +167,12 @@ function dlgItems(si){
   return out.sort((a,b)=>a.start-b.start||(a.line||0)-(b.line||0));
 }
 function dlgEnd(items){let e=0;for(const it of items)e=Math.max(e,it.end);return e}
+/* Dec 15 2026: word times are measured from where the clip began when they were found (words._in). Until then a trim left every word pointing at the wrong sound.
+   Words trimmed away don't show; n is the word's number in the line, and stays the same */
+function wordsOf(c,all){const w=c&&c.words;if(!w||!w.list||!w.list.length)return null;const d=(w._in!=null?w._in:c.in)-c.in,len=c.out-c.in,o=w.list.map((x,i)=>({...x,n:i+1,s:r3(x.s+d),e:r3(x.e+d)}));return all?o:o.filter(x=>x.e>0.03&&x.s<len-0.03).map(x=>({...x,s:Math.max(0,x.s),e:Math.min(len,x.e)}))}
 function cueAt(q,items){
   if(q._drag!=null)return q._drag;
-  if(q.line!=null){const its=items.filter(x=>x.line!=null);const it=its.find(x=>q.line>=x.line&&q.line<=x.lineEnd);if(it){const W=q.word&&it.c.words&&it.c.words.list,w=W&&W[q.word-1];return Math.max(-0.5,it.start+(w?w.s:0)+(q.offset||0))}
+  if(q.line!=null){const its=items.filter(x=>x.line!=null);const it=its.find(x=>q.line>=x.line&&q.line<=x.lineEnd);if(it){const W=q.word&&wordsOf(it.c,true),w=W&&W[q.word-1];return Math.max(-0.5,it.start+(w?Math.max(0,Math.min(it.end-it.start,w.s)):0)+(q.offset||0))}
     const prev=its.filter(x=>x.lineEnd<q.line).pop();if(prev)return Math.max(-0.5,prev.end+0.25+(q.offset||0));const next=its.find(x=>x.line>q.line);if(next)return Math.max(-0.5,next.start-0.25+(q.offset||0))}
   return q.at||0;
 }
@@ -183,7 +186,7 @@ function anchor(q,t,items){
   t=r3(Math.max(-0.5,t));q.at=t;const its=items.filter(x=>x.line!=null);
   let it=null;for(const x of its)if(x.start<=t+0.0005)it=x;if(!it)it=its[0];
   delete q.word;
-  if(it){q.line=it.line;q.offset=r3(t-it.start);const W=it.c.words&&it.c.words.list;if(W&&it.line===it.lineEnd){let k=-1;for(let i=0;i<W.length;i++)if(it.start+W[i].s<=t+0.02)k=i;if(k>=0&&t-(it.start+W[k].s)<=0.6){q.word=k+1;q.offset=r3(t-(it.start+W[k].s))}}}else{q.line=null;q.offset=0}
+  if(it){q.line=it.line;q.offset=r3(t-it.start);const W=wordsOf(it.c);if(W&&it.line===it.lineEnd){let k=-1;for(let i=0;i<W.length;i++)if(it.start+W[i].s<=t+0.02)k=i;if(k>=0&&t-(it.start+W[k].s)<=0.6){q.word=W[k].n;q.offset=r3(t-(it.start+W[k].s))}}}else{q.line=null;q.offset=0}
 }
 
 function speech(items){const iv=items.filter(x=>!x.off).map(x=>[x.start,x.end]).sort((a,b)=>a[0]-b[0]),out=[];for(const v of iv){const l=out[out.length-1];if(l&&v[0]-l[1]<1.3)l[1]=Math.max(l[1],v[1]);else out.push(v.slice())}return out}
@@ -320,7 +323,7 @@ function planObj(si){
     voice:m.translated?{translated:new Date(m.translated.at).toISOString(),voices:m.translated.voices||[]}:null,
     settings:{levelDialogue:!!m.level,duckMusicDb:m.duck.mus,duckAmbienceDb:m.duck.amb},
     lines,
-    cues:m.cues.map(q=>{const o={id:q.id,lane:LANE_JSON[q.lane]};if(q.sound)o.sound=q.sound;else o.file=q.file;o.name=q.name||q.sound||q.file;o.line=q.line==null?null:q.line;if(q.word)o.word=q.word;o.offset=r3(q.offset||0);o.at=r3(cueAt(q,items));o.gain=q.gain||0;o.fadeIn=q.fadeIn||0;o.fadeOut=q.fadeOut||0;o.loop=!!q.loop;o.length=q.length>0?q.length:null;if(q.lane!=='fx')o.duck=q.duck!==false;if(q.note)o.note=q.note;return o})};
+    cues:m.cues.map(q=>{const o={id:q.id,lane:LANE_JSON[q.lane]};if(q.sound)o.sound=q.sound;else o.file=q.file;o.name=q.name||q.sound||q.file;o.line=q.line==null?null:q.line;if(q.word){const it=items.find(x=>x.line===q.line),W=it&&wordsOf(it.c),k=W?W.findIndex(x=>x.n===q.word):-1;if(k>=0)o.word=k+1}o.offset=r3(q.offset||0);o.at=r3(cueAt(q,items));o.gain=q.gain||0;o.fadeIn=q.fadeIn||0;o.fadeOut=q.fadeOut||0;o.loop=!!q.loop;o.length=q.length>0?q.length:null;if(q.lane!=='fx')o.duck=q.duck!==false;if(q.note)o.note=q.note;return o})};
 }
 function normCue(c){
   if(!c||typeof c!=='object')return null;const lane=laneFromJson(c.lane)||(c.sound&&LIB.byId.has(c.sound)?LIB.laneFor(LIB.byId.get(c.sound)):'fx');
@@ -332,13 +335,14 @@ function normCue(c){
   q.gain=Math.round(num(c.gain,-60,12,0)*10)/10;q.fadeIn=r3(num(c.fadeIn,0,30,0));q.fadeOut=r3(num(c.fadeOut,0,30,0));q.loop=!!c.loop;q.length=c.length==null||c.length===''?null:r3(num(c.length,0.05,3600,null));
   if(lane!=='fx')q.duck=c.duck!==false;if(typeof c.note==='string')q.note=c.note.slice(0,300);if(c.mute)q.mute=true;return q;
 }
-function planKey(o){return JSON.stringify({s:o.settings,c:(o.cues||[]).map(c=>[c.id,c.lane,c.sound||c.file,c.line,c.offset,c.line==null?c.at:0,c.gain,c.fadeIn,c.fadeOut,c.loop,c.length,c.duck,c.name]),l:(o.lines||[]).map(l=>[l.line,l.start]),p:o.picture&&o.picture.file?[o.picture.file,+o.picture.startsAt||0]:null})}
+function planKey(o){return JSON.stringify({s:o.settings,c:(o.cues||[]).map(c=>[c.id,c.lane,c.sound||c.file,c.line,c.offset,c.line==null?c.at:0,c.gain,c.fadeIn,c.fadeOut,c.loop,c.length,c.duck,c.name]),l:(o.lines||[]).map(l=>[l.line,l.start]),p:o.picture&&o.picture.file?[o.picture.file,+o.picture.startsAt||0]:null,n:(o.notes||[]).map(n=>[n.id,n.reply||null,!!n.done])})}
 function applyPlan(o,si,by){
   si=si==null?S.scene:si;const s=sceneOf(si),m=mixOf(s),moved=[];
   if(!o||!Array.isArray(o.cues))throw new Error('No cues list');
   if(si===S.scene)MX.push();
   if(o.settings){const t=o.settings;if(t.levelDialogue!=null)m.level=!!t.levelDialogue;if(isFinite(+t.duckMusicDb))m.duck.mus=Math.max(-40,Math.min(0,+t.duckMusicDb));if(isFinite(+t.duckAmbienceDb))m.duck.amb=Math.max(-40,Math.min(0,+t.duckAmbienceDb))}
   m.cues=o.cues.map(normCue).filter(Boolean);
+  {const its=dlgItems(si);for(const q of m.cues)if(q.word){const it=its.find(x=>x.line===q.line),W=it&&wordsOf(it.c);if(W&&W[q.word-1])q.word=W[q.word-1].n}} /* the plan counts the words it lists; inside, a word keeps its own number */
   /* Dec 13 2026: the Hub can hand the booth a picture: a video already in <title>\mix\picture, named in the plan */
   let picChanged=false;if(o.picture&&typeof o.picture.file==='string'&&/^mix\/picture\/[^\/]+\.(mp4|mov|webm|m4v)$/i.test(o.picture.file)&&isFinite(+o.picture.duration)&&+o.picture.duration>0){const was=m.picture;
     if(!was||was.path!==o.picture.file||Math.abs((was.offset||0)-(+o.picture.startsAt||0))>0.001){m.picture={name:String(o.picture.name||o.picture.file.split('/').pop()).slice(0,120),path:o.picture.file,offset:+o.picture.startsAt||0,dur:r3(+o.picture.duration),sound:false,at:Date.now()};picChanged=true}}
@@ -350,7 +354,7 @@ function applyPlan(o,si,by){
 }
 
 /* ---------- the Mix page ---------- */
-const MX={on:false,live:null,pos:0,sel:null,seam:0,undo:[],redo:[],known:{},wt:null,poll:null,pullBusy:false,raf:0};
+const MX={on:false,live:null,pos:0,sel:null,seam:0,undo:[],redo:[],known:{},bad:{},wt:null,poll:null,pullBusy:false,raf:0};
 MX.at=q=>cueAt(q,dlgItems());
 MX.init=function(){
   if(!this.poll)this.poll=setInterval(()=>{if(!this.on&&!this.dragging&&!document.hidden)this.pull()},4000); // the folder is checked on every page
@@ -533,7 +537,7 @@ MX.down=function(e){
   const q=this.cue(b.dataset.q);if(!q)return;e.preventDefault();
   if(this.sel!==q.id){this.sel=q.id;inner_sel(q.id);this.renderInsp()}
   const items=dlgItems(),pps=this.pps(),x0=e.clientX,t0=cueAt(q,items),len0=cueLen(q,items),rz=!!e.target.closest('.rz');
-  const snaps=[];for(const it of items){snaps.push(it.start,it.end);const W=it.c.words&&it.c.words.list;if(W)for(const w of W)snaps.push(it.start+w.s)}
+  const snaps=[];for(const it of items){snaps.push(it.start,it.end);const W=wordsOf(it.c);if(W)for(const w of W)snaps.push(it.start+w.s)}
   let moved=false;this.dragging=true;b.setPointerCapture(e.pointerId);
   const move=ev=>{const dx=ev.clientX-x0;if(!moved&&Math.abs(dx)<3)return;if(!moved){moved=true;this.push()}
     if(rz){let L=Math.max(0.1,len0+dx/pps);if(!q.loop){const nat=q.dur||(cueBufNow(q)||{}).duration;if(nat)L=Math.min(L,nat)}q.length=r3(L);b.style.width=Math.max(10,L*pps)+'px'}
@@ -641,20 +645,34 @@ MX.stop=function(){
 };
 
 /* saving the plan file */
-MX.dirty=function(){const m=mixOf();m.updatedAt=Date.now();m.by='booth';markDirty();clearTimeout(this.wt);const si=S.scene,story=S.story;this.wt=setTimeout(()=>{if(S.story===story)writePlan(si)},1200);this.planTxt()};
+MX.dirty=function(){const m=mixOf();m.updatedAt=Date.now();m.by='booth';markDirty();clearTimeout(this.wt);const si=S.scene,story=S.story;PLANS_DUE.add(story+'|'+si);this.wt=setTimeout(plansOut,1200);this.planTxt()};
 MX.planTxt=function(){const e=$('#mxPlan');if(!e||!S.story||!st())return;const m=mixOf();
   e.textContent=FS.state==='ok'?'Plan: '+fsName()+'\\'+planPath().replace(/\//g,'\\')+(this.savedAt?' · saved '+new Date(this.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):'')+(m.by&&m.by!=='booth'?' · last change by '+m.by:''):'Choose a recordings folder in Settings so Claude and GPT can read and edit this mix.'};
+/* Dec 15 2026: every plan with a change waiting goes out, whichever title is open by then. The timer used to give up if he'd moved on to another title */
+async function plansOut(){for(const k of [...PLANS_DUE]){if(FS.state!=='ok')return;const i=k.lastIndexOf('|'),story=k.slice(0,i),si=+k.slice(i+1);PLANS_DUE.delete(k);if(story===S.story)await writePlan(si);else if(S.stories[story]&&storyDef(story))await writePlanAway(story,si)}}
+/* the plan of a title that isn't open: written only if the file is still the one Voice Magic last saw. If somebody else changed it, theirs is taken in when he opens the title */
+async function writePlanAway(story,si){
+  if(FS.state!=='ok'||window.__lvmSecond)return false;const prev=S.story;let obj,path;S.story=story;try{if(!S.parsed[story])S.parsed[story]=parseScript(st().script||'');if(!scenes()[si]||!sceneOf(si))return false;path=planPath(si);obj=planObj(si)}finally{S.story=prev}
+  try{FS.busy++;const f=await planFile(path);if(f&&MX.known[path]!==f.lastModified)return false;await fsWrite(path,JSON.stringify(obj,null,2));MX.known[path]=(await fsReadFile(path)).lastModified;await phAdd(path,obj);return true}
+  catch(e){PLANS_DUE.add(story+'|'+si);fsFail(e);return false}finally{FS.busy--}}
+/* "It isn't there" and "it can't be read just now" are different: only the first means a new file may be written */
+async function planFile(path){try{return await fsReadFile(path)}catch(e){if(e&&e.name==='NotFoundError')return null;throw e}}
 async function writePlan(si,force){
-  if(FS.state!=='ok'||window.__lvmSecond)return false;si=si==null?S.scene:si;const path=planPath(si),story=S.story;
+  si=si==null?S.scene:si;if(FS.state==='err'||FS.state==='need')PLANS_DUE.add(S.story+'|'+si);
+  if(FS.state!=='ok'||window.__lvmSecond)return false;const path=planPath(si),story=S.story;
   try{FS.busy++;
-    let f=null;try{f=await fsReadFile(path)}catch(e){}
+    const f=await planFile(path);
     if(f&&!force){if(await pullPlan(si,f))return false} // someone else changed it first: theirs wins
-    if(S.story!==story)return false;
+    if(S.story!==story){PLANS_DUE.add(story+'|'+si);clearTimeout(MX.wt);MX.wt=setTimeout(plansOut,1200);return false}
+    if(f){const t=await f.text();let bad=false;try{JSON.parse(t)}catch(e){bad=!!t.trim()} /* a plan that can't be read is never written over: somebody may still be saving it. If it's still broken half a minute later it's kept beside the new one */
+      if(bad){if(!MX.bad[path]||MX.bad[path].t!==t){MX.bad[path]={t,at:Date.now()};planLater(story,si);return false}if(Date.now()-MX.bad[path].at<30000){planLater(story,si);return false}
+        const d=new Date(),p=n=>String(n).padStart(2,'0'),keep=path.replace(/\.mix\.json$/,'')+'.couldnt-read_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.txt';await fsWrite(keep,t);delete MX.bad[path];toast('The mix plan in the folder couldn\'t be read, so Voice Magic wrote a fresh one and kept the old file beside it.',9000)}else delete MX.bad[path]}
     const obj=planObj(si),txt=JSON.stringify(obj,null,2);
-    if(f&&!force){try{if(planKey(JSON.parse(await f.text()))===planKey(obj)){MX.known[path]=f.lastModified;return true}}catch(e){}}
-    await fsWrite(path,txt);const g=await fsReadFile(path);MX.known[path]=g.lastModified;if(si===S.scene){MX.savedAt=Date.now();MX.planTxt()}return true}
-  catch(e){fsFail(e);return false}finally{FS.busy--}
+    if(f&&!force){try{const old=JSON.parse(await f.text());if(planKey(old)===planKey(obj)&&JSON.stringify(old.check||null)===JSON.stringify(obj.check||null)){MX.known[path]=f.lastModified;return true}}catch(e){}}
+    await fsWrite(path,txt);const g=await fsReadFile(path);MX.known[path]=g.lastModified;await phAdd(path,obj);if(si===S.scene){MX.savedAt=Date.now();MX.planTxt()}return true}
+  catch(e){PLANS_DUE.add(story+'|'+si);fsFail(e);return false}finally{FS.busy--}
 }
+function planLater(story,si){PLANS_DUE.add(story+'|'+si);clearTimeout(MX.wt);MX.wt=setTimeout(plansOut,10000)}
 async function pullProposal(si){
   si=si==null?S.scene:si;const story=S.story,path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
   let d;try{d=FS.dir;for(const p of dirp.split('/'))d=await d.getDirectoryHandle(p)}catch(e){return false}
@@ -665,7 +683,8 @@ async function pullProposal(si){
   if(S.story!==story){delete MX.known[key];return false}
   const m=mixOf(sceneOf(si));if(m.fromFile===best.name+'@'+best.f.lastModified)return false;
   if(best.f.lastModified<=(m.updatedAt||0)&&m.fromFile)return false;
-  try{const r=applyPlan(o,si,o.updatedBy||best.name.replace(/^.*\.from-/,'').replace(/\.json$/i,''));m.fromFile=best.name+'@'+best.f.lastModified;toast('New sound plan from '+(o.updatedBy||'GPT')+' ('+best.name+'): '+r.cues+' sound'+(r.cues===1?'':'s')+'. Undo puts it back.',8000);await writePlan(si,true);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
+  o=await mergePlan(o,si,path);if(S.story!==story||A.recording||A.saving){delete MX.known[key];return false}
+  try{const r=applyPlan(o,si,o.updatedBy||best.name.replace(/^.*\.from-/,'').replace(/\.json$/i,''));m.fromFile=best.name+'@'+best.f.lastModified;toast('New sound plan from '+(o.updatedBy||'GPT')+' ('+best.name+'): '+r.cues+' sound'+(r.cues===1?'':'s')+'.'+(o.both?' Where you\'d both changed something, yours stayed.':'')+' Undo puts it back.',8000);await writePlan(si,true);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use '+best.name+': '+(e.message||e),8000);return false}
 }
 async function pullPlan(si,f){
@@ -678,11 +697,12 @@ async function pullPlan(si,f){
   {const mine=planObj(si);if(!o.picture&&mine.picture)o.picture=mine.picture; // a plan that doesn't name a picture leaves the picture alone
   if(planKey(o)===planKey(mine))return false}
   if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own file, older than what's on screen: the screen wins
-  try{const r=applyPlan(o,si);markDirty();toast('Mix plan updated by '+o.updatedBy+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+(r.picture?', and the picture':'')+'. Undo puts it back.',7000);
+  o=await mergePlan(o,si,path);if(S.story!==story||A.recording||A.saving){delete MX.known[path+'#txt'];return false}
+  try{const r=applyPlan(o,si);markDirty();toast('Mix plan updated by '+o.updatedBy+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+(r.picture?', and the picture':'')+'.'+(o.both?' Where you\'d both changed something, yours stayed.':'')+' Undo puts it back.',7000);
     setTimeout(()=>writePlan(si,true),0);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use the mix plan file: '+(e.message||e),8000);return false}
 }
-MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story)return;this.pullBusy=true;try{const got=(await pullProposal())||(await pullPlan());if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
+MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story||A.recording||A.saving||jobOn())return;this.pullBusy=true;try{const got=(await pullProposal())||(await pullPlan());if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
 async function writeMissingPlans(){if(FS.state!=='ok')return;const s=st();for(let si=0;si<s.scenes.length;si++){if(si===S.scene)continue;const path=planPath(si);let f=null;try{f=await fsReadFile(path)}catch(e){}if(!f&&(s.scenes[si].clips.length||(s.scenes[si].mix&&s.scenes[si].mix.cues.length)))await writePlan(si,true)}}
 
 /* ---------- files for Claude and GPT ---------- */

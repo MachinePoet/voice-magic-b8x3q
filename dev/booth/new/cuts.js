@@ -109,7 +109,7 @@ async function cutReads(only){
   for(const {c,p} of todo){for(const g of p){const a=g.lines[0],b=g.lines[g.lines.length-1],d=g.in-c.in,keep=c.conv&&g.in>=c.conv.cin-0.02&&g.out<=c.conv.cout+0.02;
       const x={...c,id:uid(),cue:a,cueEnd:b,in:g.in,out:g.out,start:r3(c.start+d),marks:undefined,conv:keep?c.conv:undefined,lineId:undefined,lineText:undefined,lineEndText:undefined,muted:false,fromRun:c.id,name:(g.lines.length>1?'Lines '+(a+1)+'–'+(b+1):'Line '+(a+1))+' · from a straight read'};
       if(g.lines.length>1){joined.push((a+1)+' and '+(b+1));const m=marksOf(c)||[],own=m.filter(y=>g.lines.includes(y.i));if(own.length===g.lines.length)x.marks=own.map(y=>({...y}))}
-      const W=c.words&&c.words.list;if(W&&keep!==false)x.words={...c.words,list:W.filter(w=>w.s>=d-0.05&&w.s<g.out-c.in).map(w=>({...w,s:r3(Math.max(0,w.s-d)),e:r3(Math.min(g.out-g.in,w.e-d))}))};else delete x.words;
+      const W=wordsOf(c);if(W&&keep!==false)x.words={...c.words,_in:g.in,list:W.filter(w=>w.s>=d-0.05&&w.s<g.out-c.in).map(w=>({w:w.w,s:r3(Math.max(0,w.s-d)),e:r3(Math.min(g.out-g.in,w.e-d))}))};else delete x.words;
       stampLine(x,S.scene);s.clips.push(x);n++}
     c.muted=true}
   const now=dlgItems();for(const [q,t] of at)if(t!=null)anchor(q,t,now);

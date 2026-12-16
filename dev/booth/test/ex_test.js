@@ -32,9 +32,12 @@ console.log('notes',await p.evaluate(()=>JSON.stringify(window.__T.notesOf().map
 await p.evaluate(()=>{const X=window.__T,L=X.LIB,sr=48000,bf=new OfflineAudioContext(2,1,sr).createBuffer(2,sr*8,sr);for(let c=0;c<2;c++){const d=bf.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=0.5*Math.sin(i/30)}L.set([{id:'loud-music',cat:'Music',path:'x/Music - loud-music.flac',ext:'flac'}]);L.state='ok';L.root={name:'Shared Sound Effects'};L.bufs.set('loud-music',bf);X.MX.add({sound:'loud-music',lane:'mus'},0);const q=X.mixOf().cues[0];q.gain=0;q.duck=false;X.CK.last=null;X.MX.dirty()});
 await p.waitForFunction(()=>window.__T.CK.last,null,{timeout:30000});
 console.log('check',await p.evaluate(()=>JSON.stringify({lufs:window.__T.CK.last.lufs,peak:window.__T.CK.last.peakDb,w:window.__T.CK.last.warnings.map(w=>w.text).slice(0,3),file:Object.keys(window.__store).find(k=>k.endsWith('.check.json'))})));
-await p.waitForTimeout(1500);
+await p.waitForFunction(()=>{const k=Object.keys(window.__store).find(k=>k.endsWith('scene-01.mix.json'));try{return JSON.parse(window.__store[k].data).check.lufs===window.__T.CK.last.lufs}catch(e){return false}},null,{timeout:12000}).catch(()=>{}); // the plan has to end up with this loudness, however slow the machine
 const plan=await p.evaluate(()=>{const k=Object.keys(window.__store).find(k=>k.endsWith('scene-01.mix.json'));return k?window.__store[k].data:null});
 const pj=typeof plan==='string'?JSON.parse(plan):null;console.log('plan has', pj?Object.keys(pj).join(','):'none', pj&&pj.picture&&pj.picture.shots?pj.picture.shots.length+' shots':'', pj?pj.notes.length+' notes':'');
 await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(300);await p.screenshot({path:'shots/ex_mix_top.png'});
 await p.evaluate(()=>document.querySelector('[aria-label=Notes]').scrollIntoView({block:'center'}));await p.waitForTimeout(300);await p.screenshot({path:'shots/ex_mix_notes.png'});
+// Dec 16: finding the shots takes a while; he opens another title meanwhile. The frames go to the title the picture is in
+const other=await p.evaluate(async()=>{const X=window.__T,sel=document.getElementById('storySel'),was=X.S.story,tid=X.storyDef(was).titleId;for(const k of Object.keys(window.__store))if(k.includes('/shots/'))delete window.__store[k];const job=X.findShots();await new Promise(r=>setTimeout(r,150));const o=[...sel.options].map(x=>x.value).find(v=>v&&v!==was&&X.storyDef(v));sel.value=o;sel.dispatchEvent(new Event('change'));await job;const ks=Object.keys(window.__store).filter(k=>k.includes('/shots/'));return{moved:X.S.story!==was,n:ks.length,right:ks.every(k=>k.startsWith(tid+'/'))}});
+console.log('away',JSON.stringify(other));
 console.log('ERR',errs.join('\n')||'none');await b.close()})();

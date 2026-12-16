@@ -135,7 +135,7 @@ async function importGuff(){
     const data=buf.getChannelData(0).slice(),sr=buf.sampleRate,id=uid();addTake(id,data,sr);await saveTake(id,data,sr);
     const old=scn.clips.filter(c=>!c.muted&&c.cue===li&&c.trackId===tr.id);const start=old.length?Math.min(...old.map(c=>c.start)):null,oldEnd=old.length?Math.max(...old.map(c=>c.start+c.out-c.in)):null;for(const c of old)c.muted=true;
     const dur=data.length/sr;
-    if(start!=null){const shift=(start+dur)-oldEnd;if(Math.abs(shift)>0.01)for(const c of scn.clips)if(!old.includes(c)&&c.start>=oldEnd-0.01)c.start=Math.max(0,+(c.start+shift).toFixed(3))} // later lines move with his length
+    if(start!=null&&!staysPut(scn)){const shift=(start+dur)-oldEnd;if(Math.abs(shift)>0.01)for(const c of scn.clips)if(!old.includes(c)&&c.start>=oldEnd-0.01)c.start=Math.max(0,+(c.start+shift).toFixed(3))} // later lines move with his length
     scn.clips.push({id:uid(),trackId:tr.id,takeId:id,start:start!=null?start:0,in:0,out:+dur.toFixed(3),muted:false,cue:li,name:'Lucky Guff · line '+it.line,peak:0,fromGuff:true,guffKey:gk,at:Date.now()});
     if(FS.state==='ok'){S.story=it.storyId;const path=takePath(it.storyId,si,it.char,'lucky-guff-line-'+it.line,Date.now());S.story=cur;try{FS.busy++;await fsWrite(path,wav24(data,sr));S.files[id]=path}catch(e){}finally{FS.busy--}}
     touched.add(it.storyId+'|'+si+'|'+(start==null?'x':''));placed++}

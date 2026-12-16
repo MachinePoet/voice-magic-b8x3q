@@ -30,7 +30,8 @@ ex(){const s=j('shots')||[],n=j('notes')||[],c=j('check')||{w:[]},w=j('words')||
   ok('the typed note is kept at the playhead',!!n[0]&&n[0][0]===0&&n[0][1]==='The beep should hit on "bakery".');
   ok('the spoken note is kept, with its sound',n.length===2&&n[1][0]===4&&has(n[1][2],/^mix\/notes\/.*\.webm$/)&&n[1][3]>0.5);
   ok('loud music over every line is called out',c.w.length===3&&c.w.every((t,i)=>t.startsWith('Line '+(i+1)+': the music sits'))&&has(c.file,/\.check\.json$/));
-  ok('the plan file carries the shots and the notes',p[2]==='3 shots'&&p[3]==='2 notes'&&/picture.*lines.*cues.*notes.*check/.test(p[1]))},
+  ok('the plan file carries the shots and the notes',p[2]==='3 shots'&&p[3]==='2 notes'&&/picture.*lines.*cues.*notes.*check/.test(p[1]));
+  const aw=j('away');ok('shots found while he is in another title go to the title the picture is in',aw&&aw.moved&&aw.right&&aw.n>=4)},
 gpt(){const o=at(0)||{groups:[],cues:[]};
   ok('scripts in the works come first, in their order',o.groups[1]==='Shorts · in the works: Harbor · Note 112 | Bakery · Note 236');
   ok('the rest are listed and the README is not a story',o.groups[2]==='Shorts: Lamp Tree · Note 305 | Weathervane · Note 318'&&!/readme|made-up/i.test(o.groups.join()));

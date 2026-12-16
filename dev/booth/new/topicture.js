@@ -11,7 +11,9 @@ const tpOn=()=>curMode()==='pic';
 /* v27: a place that carries its line's words follows the line, so adding a line to the script doesn't shift every place after it */
 const tpNorm=x=>String(x||'').toLowerCase().replace(/\[[^\]]*\]/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
 function tpPlace(i){if(!TP.places||i==null)return null;const ln=scenes()[S.scene]&&scenes()[S.scene].lines[i];
-  if(ln){const w=tpNorm(ln.text),byText=TP.places.filter(p=>p.text&&tpNorm(p.text)===w);if(byText.length===1)return byText[0];if(byText.length>1)return byText.find(p=>p.line===i+1)||byText[0]}
+  /* Dec 15 2026: two lines that say the same thing take their places in order (both used to land on the first one's spot), and a reworded line keeps the place it had */
+  if(ln){const say=l=>{const w=tpNorm(l.text),o=sc()._said&&sc()._said[w];return o!=null&&!TP.places.some(p=>p.text&&tpNorm(p.text)===w)?o:w},w=say(ln),byText=TP.places.filter(p=>p.text&&tpNorm(p.text)===w).sort((a,b)=>a.line-b.line);
+    if(byText.length){const same=scenes()[S.scene].lines.map((l,j)=>say(l)===w?j:-1).filter(j=>j>=0);if(byText.length===1&&same.length===1)return byText[0];if(same.length!==byText.length){const x=byText.find(p=>p.line===i+1);if(x)return x}return byText[same.indexOf(i)]||null}}
   return TP.places.find(p=>!p.text&&p.line===i+1)||null}
 async function tpScan(force,ask){
   const def=S.story&&storyDef(S.story);if(!def||!def.titleId){TP.places=null;TP.key='';return}
@@ -22,13 +24,20 @@ async function tpScan(force,ask){
   if(FS.state==='ok'&&FS.dir)roots.push([FS.dir,def.titleId+'/board']);
   if(!roots.length){TP.noAccess=true;if(TP.key!==k){TP.places=null;TP.sig=''}TP.key=k;tpRender(true);return}
   TP.noAccess=false;let best=null;
-  for(const [root,path] of roots){let d=root;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){continue}
-    for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!best||+m[1]>best.ver))best={name:n,ver:+m[1],fh}}}
-  if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;tpRender(true);return}
-  try{const f=await best.fh.getFile(),sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig)return;
-    const o=JSON.parse(await f.text());TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
+  /* Dec 15 2026: "it can't be read just now" isn't "there are none". If Drive is away or the file is half saved, what was known stays, and nothing on this scene is moved along.
+     And when two folders each hold places, the ones saved last are used: the highest number used to win, so the Hub's old version 10 beat the version 1 he'd just made in Eye Magic. */
+  const here=()=>k===S.story+':'+S.scene,alive=async r=>{try{for await(const x of r.entries())break;return true}catch(e){return false}},dontKnow=()=>{if(TP.key!==k){TP.places=null;TP.sig='';TP.key=k}TP.unsure=true;tpRender(true)};let unsure=false;
+  for(const [root,path] of roots){let d=root,top=null;try{for(const part of path.split('/'))d=await d.getDirectoryHandle(part)}catch(e){if(!e||e.name!=='NotFoundError'||!await alive(root))unsure=true;continue}
+    try{for await(const [n,fh] of d.entries()){const m=n.match(/_board_v(\d+)\.board\.json$/i);if(fh.kind==='file'&&m&&(!top||+m[1]>top.ver))top={name:n,ver:+m[1],fh}}if(top){top.f=await top.fh.getFile();if(!best||top.f.lastModified>best.f.lastModified)best=top}}catch(e){unsure=true}}
+  if(!here())return;if(unsure)return dontKnow();const scn=sc();
+  if(!best){TP.places=null;TP.sig='';TP.file=null;TP.ver=0;TP.key=k;TP.unsure=false;delete scn._places;scn._noPlaces=true;tpRender(true);return}
+  try{const f=best.f,sig=best.name+'|'+f.lastModified+'|'+k;if(sig===TP.sig){TP.unsure=false;return}
+    const o=JSON.parse(await f.text());if(!here())return;TP.unsure=false;TP.sig=sig;TP.file=best.name;TP.ver=best.ver;TP.key=k;
     TP.places=Array.isArray(o.place)?o.place.filter(p=>p&&(+p.scene||1)===S.scene+1&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({line:+p.line,start:+p.start,end:Math.max(+p.start,+p.end),text:p.text||''})):null;
-    if(TP.places&&!TP.places.length)TP.places=null}catch(e){TP.places=null;TP.key=k}
+    if(TP.places&&!TP.places.length)TP.places=null;
+    if(!TP.places){delete scn._places;scn._noPlaces=true}else{delete scn._noPlaces;/* places saved by number only (Eye Magic's): the words each number meant when they came in are kept, so they follow the line */
+      const id=best.name+'|'+f.lastModified,had=scn._places&&scn._places.id===id?scn._places.words:null,words={},L=scenes()[S.scene].lines;
+      for(const p of TP.places)if(!p.text){const t=had?had[p.line]:L[p.line-1]&&L[p.line-1].text;if(t){p.text=t;words[p.line]=t}}scn._places={id,words}}}catch(e){return dontKnow()}
   tpRender(true);
 }
 /* the picture: the same file the Mix page plays */
@@ -69,13 +78,13 @@ async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('
   if(!ks.length){if(!quiet)toast(miss.length?'Couldn\'t hear separate lines in the straight read (lines '+miss.join(', ')+'). Leave a clear breath between lines.':'No keepers on lines with places yet.',7000);return 0}
   for(const [c,pl] of ks){const tk=T.get(c.takeId);if(!tk)continue;const dur=tk.data.length/tk.sr,lo=Math.max(0,c.in||0),hi=Math.min(dur,c.out||dur); /* Dec 13 2026: trim inside the clip's own range. It used to search the whole take, so a piece of a straight read grew back over the other lines (David's last line played the read from the top). */
     const sl=tk.data.subarray(Math.floor(lo*tk.sr),Math.floor(hi*tk.sr)),inn=lo+Math.min(onsetOf(sl,tk.sr),Math.max(0,hi-lo-0.3)),out=Math.max(inn+0.3,lo+voiceEndOf(sl,tk.sr));
-    const st0=c.spaced?c.start:r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
+    if(!quiet)delete c.hand;const st0=c.spaced||c.hand?c.start:r3(pl.start+off);if(Math.abs(c.in-inn)>0.005||Math.abs(c.out-out)>0.005||Math.abs(c.start-st0)>0.005){c.in=r3(inn);c.out=r3(out);c.start=st0;n++}}
   if(n||cut||fixed){if(typeof DLGBUF!=='undefined')DLGBUF.clear();markDirty();renderLines();if(MX.renderTl)MX.renderTl()}
   if(!quiet)toast((fixed?'Re-cut '+fixed+' line'+(fixed>1?'s':'')+' of the straight read at the right pauses. ':'')+(cut?'Cut '+(cut>1?cut+' straight reads':'the straight read')+' into lines. ':'')+(n?'Put '+n+' keeper'+(n>1?'s':'')+' on '+(n>1?'their places':'its place')+', trimmed to the voice.':'Every keeper is already on its place.')+(miss.length?' Couldn\'t split lines '+miss.join(', ')+'.':''),8000);return n}
 async function tpGo(rec){
   if(A.recording||A.saving)return;
   const tr=recTrackFor('pic');if(!tr){toast('Pick who you\'re recording at the top first.');return}
-  if(rec){if(!A.stream&&!await connectMic())return}else await ensureCtx();
+  if(rec){if(!await micReady())return}else await ensureCtx();
   if(A.playing)stopPlay();stopTake();
   const cue=findLine(Math.max(0,S.cue),1,tr,'pic');if(cue==null){toast('No '+tr.name+' lines from here in this scene. Click a line to pick it.');return}
   await tpScan(false);await tpLoadPic();

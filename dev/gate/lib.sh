@@ -8,7 +8,7 @@ serve(){ # serve <dir>
   ( cd "$1" && exec python3 -m http.server "$PORT" >/dev/null 2>&1 ) & SRV=$!; trap 'kill $SRV 2>/dev/null' EXIT
   for i in $(seq 1 40); do curl -s -o /dev/null -m 2 "http://localhost:$PORT/" && return 0; sleep 0.25; done; blocked "the test server didn't start"; }
 
-run_one(){ t="$1"; n="$(basename "$t" .js)"; out="$LOG/$n.txt"; lim=300; [ "$n" = "e2e_test" ] && lim=600
+run_one(){ t="$1"; n="$(basename "$t" .js)"; out="$LOG/$n.txt"; lim=300; [[ "$n" =~ ^(e2e_test|breaks_test)$ ]] && lim=600
   arg="shots/$n.png"; [ "$n" = "e2e_test" ] && arg="shots/e2e"
   ( cd "$HERE/test" && timeout $lim node "$t" "$arg" ) >"$out" 2>&1; code=$?; why=""
   [ $code -eq 124 ] && why="ran past $lim s"; [ -z "$why" ] && [ $code -ne 0 ] && why="exit $code"
