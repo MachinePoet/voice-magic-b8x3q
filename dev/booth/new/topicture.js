@@ -46,11 +46,10 @@ function tpSegs(d,sr,a,b){const hop=Math.round(sr*0.01),i0=Math.floor(a*sr),i1=M
   const so=fr.filter(x=>x>-110).sort((x,y)=>x-y);if(!so.length)return[];const floor=so[Math.floor(so.length*0.1)],mx=so[so.length-1],thr=Math.max(floor+10,mx-30,-60);
   let segs=[],cur=null;fr.forEach((db,k)=>{const t=a+k*0.01;if(db>thr){if(!cur)cur={s:t,e:t+0.01,pk:db};else{cur.e=t+0.01;cur.pk=Math.max(cur.pk,db)}}else if(cur&&t-cur.e>0.25){segs.push(cur);cur=null}});if(cur)segs.push(cur);
   return segs.filter(g=>g.e-g.s>=0.15&&g.pk>=thr+8)}
-function tpSplitRun(c,tk,lines,exact){const dur=tk.data.length/tk.sr;let segs=tpSegs(tk.data,tk.sr,c.in||0,Math.min(dur,c.out||dur));const n=lines.length;
-  if(exact&&segs.length!==n)return null; /* Dec 13 2026: re-cutting a read that's already in pieces only when the air matches the lines exactly. After a line was cut from the script, guessing merged two lines into one piece. */
-  while(segs.length>n){let k=0,g=1e9;for(let i=0;i<segs.length-1;i++){const gap=segs[i+1].s-segs[i].e;if(gap<g){g=gap;k=i}}segs.splice(k,2,{s:segs[k].s,e:segs[k+1].e})}
-  if(segs.length<n)return null;
-  return segs.map((g,j)=>{const nx=segs[j+1],pv=segs[j-1];return{line:lines[j],in:r3(Math.max(pv?pv.e+0.05:0,g.s-0.15)),out:r3(Math.min(nx?nx.s-0.05:dur,g.e+0.3))}})}
+function tpSplitRun(c,tk,lines,exact){const n=lines.length;
+  if(exact&&tpSegs(tk.data,tk.sr,c.in||0,Math.min(tk.data.length/tk.sr,c.out||1e9)).length!==n)return null; /* Dec 13 2026: re-cutting a read that's already in pieces only when the air matches the lines exactly. After a line was cut from the script, guessing merged two lines into one piece. */
+  /* Dec 15 2026: which breath ends a line is decided by readCuts(), the same as everywhere else. Joining up the shortest gaps put 34 of 115 cuts in the wrong place. */
+  const p=readPieces(c,tk,lines);return p&&p.length===n?p.map((g,j)=>({line:lines[j],in:r3(g.in),out:r3(g.out)})):null}
 async function tpTidy(quiet){await tpScan(true);if(!TP.places){if(!quiet)toast('No places for this scene, so there\'s nothing to line up.',5000);return 0}
   const s=sc(),pic=picOf(),off=pic?pic.offset||0:0,P=scenes()[S.scene],isChar=c=>(s.tracks.find(x=>x.id===c.trackId)||{}).role==='char';let n=0,cut=0;const miss=[];
   const runs=s.clips.filter(c=>!c.muted&&isChar(c)&&c.cue!=null&&c.cueEnd!=null&&c.cueEnd>c.cue);

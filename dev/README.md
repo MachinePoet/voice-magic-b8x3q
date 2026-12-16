@@ -11,6 +11,15 @@ Every app is one self-contained HTML page, built from these sources.
 | `progress/` | Progress | `/progress/` | `eye/release.sh` |
 | `gate/` | What both gates share: the runner, the leak check, the build stamp | | |
 
+## Where a line starts and ends (Voice Magic)
+
+`booth/new/cuts.js` is the only place that decides where a straight read is cut. Recording, playing one line, retakes, scratch reads, "Cut into lines" and "Put every keeper on its place" all ask it.
+
+- The moment the card moved is a hint, never a cut. The cutter picks one real pause for every line at once, from how long each pause is, how long each line takes to say, and when the card moved.
+- A mark saved on a take: `t` where its voice starts, `z` where the line before stops being heard, `a` where this line starts being heard, `h` the raw moment the card moved, `v` 1 if it moved by itself.
+- Marks saved before Dec 15 2026 have only `i` and `t`. `marksOf()` works the rest out when they're used, and never saves it.
+- To change it: run `reads_test.js` (made up) and the private replay of his real reads, `reads_replay_test.js`. Both must hold.
+
 ## Releasing
 
 1. Unzip the private fixtures from Drive: `test-fixtures-private.zip` into `booth/`, `eye-fixtures-private.zip` into `eye/`. The gates don't run without them.

@@ -1,0 +1,12 @@
+// Dec 15: the first Play of a session could be silent, with the playhead stuck, until it was pressed again. The booth was re-choosing the speakers it already had
+// while Chrome's sound engine was starting, and Chrome sometimes leaves the engine paused after that. Here it always does, for any change of speakers.
+const { chromium } = require('playwright');
+(async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});const errs=[];let bad=0;const ok=(w,c,x)=>{console.log((c?'ok   ':'FAIL ')+w+(c?'':'  '+JSON.stringify(x)));if(!c)bad++};
+for(const [name,out] of [['the Windows default',''],['headphones he chose','phones-1']]){const p=await b.newPage();p.on('pageerror',e=>errs.push(e.message));
+ await p.addInitScript(out=>{window.__sinks=0;AudioContext.prototype.setSinkId=async function(id){window.__sinks++;await new Promise(r=>setTimeout(r,40));this.__id=id;await this.suspend()};Object.defineProperty(AudioContext.prototype,'sinkId',{get(){return this.__id||''}});if(out){const k='mpbooth.prefs';let o={};try{o=JSON.parse(localStorage.getItem(k)||'{}')}catch(e){}o.outDev=out;localStorage.setItem(k,JSON.stringify(o))}},out);
+ await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(300);await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+ await p.evaluate(out=>{const X=window.__T;X.prefs.outDev=out;X.S.lastTake=null},out);await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: Nine small ovens.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+ await p.evaluate(()=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MP'),d=new Float32Array(48000*6).map((_,k)=>0.2*Math.sin(k/20));X.addTake('a',d,48000);s.clips.push({id:'a1',trackId:tr.id,takeId:'a',start:0,in:0,out:6,muted:false,cue:0,cueEnd:0,name:'Line 1',mode:'line'});X.go('mix')});await p.waitForTimeout(400);
+ await p.click('#mxPlay');await p.waitForTimeout(1600);const r=await p.evaluate(()=>({pos:+window.__T.MX.pos.toFixed(2),state:window.__T.A.ctx.state,sinks:window.__sinks}));
+ ok('the first Play of a session plays, on '+name,r.state==='running'&&r.pos>0.5,r);if(!out)ok('and speakers that are already right are left alone',r.sinks===0,r);else ok('and it did switch to them',r.sinks>=1,r);await p.close()}
+ok('no errors on the page',!errs.length,errs);console.log('ERR',errs.join(' | ')||'none');console.log(bad?'FAIL':'PASS');await b.close()})();

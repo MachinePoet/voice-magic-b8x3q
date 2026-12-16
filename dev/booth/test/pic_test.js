@@ -10,7 +10,7 @@ await p.click('#nav button[data-page="mix"]');await p.waitForTimeout(400);
 await p.screenshot({path:'shots/desk_mix_nopic.png'});
 await p.setInputFiles('#mxPicFile','made-up/cut-12s.webm');await p.waitForTimeout(1500);
 const st=await p.evaluate(()=>({pic:window.__T.picOf(),plan:window.__T.planObj().picture,end:document.getElementById('mxLen').textContent,lane:document.querySelector('#mxInner .mx-lane[data-lane=pic]').innerHTML.slice(0,80)}));console.log(JSON.stringify(st));
-await p.click('#mxPlay');await p.waitForTimeout(1500);
+await p.click('#mxPlay');await p.waitForFunction(()=>window.__T.MX.pos>0.8,null,{timeout:8000}).catch(()=>{});
 console.log(JSON.stringify(await p.evaluate(()=>({pos:window.__T.MX.pos.toFixed(2),vid:document.getElementById('mxVideo').currentTime.toFixed(2),paused:document.getElementById('mxVideo').paused}))));
 await p.click('#mxPlay');await p.waitForTimeout(200);
 await p.screenshot({path:'shots/desk_mix_pic.png'});

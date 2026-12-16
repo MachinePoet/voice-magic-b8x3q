@@ -374,6 +374,7 @@ MX.init=function(){
   '</div>'+
   '<div class="mx-grid"><div>'+
     '<section class="panel" aria-label="Mix timeline">'+
+      '<div class="mx-reads" id="mxReads" hidden></div>'+
       '<div class="mx-tl"><div class="mx-heads" id="mxHeads"><div class="mx-rh">Time</div><div>Dialogue<span id="mxDlgN"></span></div>'+LANES.map(l=>'<div>'+l[1]+'<span id="mxN-'+l[0]+'"></span></div>').join('')+'</div>'+
       '<div class="mx-lanes" id="mxLanes"><div class="mx-inner" id="mxInner"><div class="mx-ruler" id="mxRuler" aria-label="Timeline: click to move the playhead"></div>'+
         '<div class="mx-lane" data-lane="dlg" aria-label="Dialogue lane"></div>'+LANES.map(l=>'<div class="mx-lane" data-lane="'+l[0]+'" aria-label="'+l[1]+' lane"></div>').join('')+
@@ -464,6 +465,7 @@ MX.renderTl=function(){
 MX.ph=function(){const p=$('#mxPh');if(p)p.style.left=(this.pos*this.pps())+'px';const t=$('#mxTc');if(t)t.textContent=fmt(this.pos)};
 MX.setPos=function(t){this.pos=Math.max(0,t);this.ph()};
 MX.renderSeams=function(){
+  readBar();
   const items=dlgItems(),P=scenes()[S.scene],box=$('#mxSeams');if(!box)return;
   if(!items.length){box.innerHTML='<p class="mx-empty">Record some lines and their timing shows up here.</p>';return}
   this.seam=Math.max(0,Math.min(items.length-2,this.seam));
@@ -564,11 +566,11 @@ MX.addFile=async function(f,lane,t){
 MX.delSel=function(){const m=mixOf(),i=m.cues.findIndex(q=>q.id===this.sel);if(i<0)return;this.push();m.cues.splice(i,1);this.sel=null;this.dirty();this.renderTl();this.renderInsp()};
 
 /* undo for the mix: cues and line timing together */
-MX.snap=()=>JSON.stringify({starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
+MX.snap=whole=>JSON.stringify({whole:whole?snapClips():undefined,starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
 MX.push=function(){this.undo.push(this.snap());if(this.undo.length>120)this.undo.shift();this.redo=[]};
-MX.restore=function(j){const o=JSON.parse(j),m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
-MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);this.redo.push(this.snap());this.restore(this.undo.pop())};
-MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);this.undo.push(this.snap());this.restore(this.redo.pop())};
+MX.restore=function(j){const o=JSON.parse(j);if(o.whole)restoreSnap(o.whole);const m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
+MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);const j=this.undo.pop();this.redo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
+MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);const j=this.redo.pop();this.undo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
 
 /* inspector and settings */
 MX.renderInsp=function(){

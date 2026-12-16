@@ -173,13 +173,13 @@ process(inputs){const ch=inputs[0]&&inputs[0][0];if(!ch)return true;let p=this.p
 if(this.on){const t0=currentTime;if(t0+ch.length/sampleRate>this.start){let i0=0;if(this.first){i0=Math.max(0,Math.round((this.start-t0)*sampleRate));this.first=false;this.port.postMessage({type:'first',t:t0+i0/sampleRate})}for(let i=i0;i<ch.length;i++){this.buf[this.n++]=ch[i];if(this.n===4096){this.port.postMessage({type:'data',buf:this.buf});this.buf=new Float32Array(4096);this.n=0}}}}return true}}
 registerProcessor('mp-rec',MPRec);`;
 async function ensureCtx(){
-  if(!A.ctx){const C=window.AudioContext||window.webkitAudioContext;A.ctx=new C({sampleRate:48000,latencyHint:'interactive'});A.master=A.ctx.createGain();A.master.connect(A.ctx.destination);showLatency();applyOut()}
+  if(!A.ctx){const C=window.AudioContext||window.webkitAudioContext;A.ctx=new C({sampleRate:48000,latencyHint:'interactive'});A.master=A.ctx.createGain();A.master.connect(A.ctx.destination);showLatency();await applyOut()}
   if(A.ctx.state==='suspended')await A.ctx.resume();return A.ctx;
 }
 function onRecMsg(d){if(d.type==='meter')meterIn(d.peak);else if(d.type==='first')A.first=d.t;else if(d.type==='data'){if(A.capture)A.bufs.push(d.buf)}else if(d.type==='end'){A.endRes&&A.endRes();A.endRes=null}}
 function spProcess(e){const ch=e.inputBuffer.getChannelData(0);let p=0;for(let i=0;i<ch.length;i++){const a=Math.abs(ch[i]);if(a>p)p=a}meterIn(p);if(A.spOn){const t0=A.ctx.currentTime-ch.length/A.ctx.sampleRate;if(t0+ch.length/A.ctx.sampleRate>A.spStart){let i0=0;if(A.first===null){i0=Math.max(0,Math.round((A.spStart-t0)*A.ctx.sampleRate));A.first=t0+i0/A.ctx.sampleRate}A.bufs.push(ch.slice(i0))}}}
 function capStart(at){A.bufs=[];A.first=null;if(A.mode==='worklet')A.node.port.postMessage({cmd:'start',at});else{A.spOn=true;A.spStart=at}}
-function capStop(){return new Promise(res=>{if(A.mode==='worklet'){A.endRes=res;A.node.port.postMessage({cmd:'stop'});setTimeout(()=>{if(A.endRes){A.endRes=null;res()}},1500)}else{A.spOn=false;res()}})}
+function capStop(){return new Promise(res=>{if(A.mode==='worklet'){A.endRes=res;A.node.port.postMessage({cmd:'stop'});setTimeout(()=>{if(A.endRes===res){A.endRes=null;res()}},1500)}else{A.spOn=false;res()}})}
 function capJoin(){const n=A.bufs.reduce((a,b)=>a+b.length,0),o=new Float32Array(n);let k=0;for(const b of A.bufs){o.set(b,k);k+=b.length}A.bufs=[];return o}
 /* Dec 12 2026: the mic is remembered. His pick (the Sennheiser) is used every time, found by its id or its name;
    with no pick, a Bluetooth / hands-free mic is never chosen while any other mic is plugged in. */
@@ -404,8 +404,8 @@ async function stopRec(){
   const lat=latMs()/1000,first=A.first??A.recT0;
   let start=A.recPos+(first-A.recT0)-lat,inPt=0;if(start<0){inPt=-start;start=0}
   let pk=0;for(let i=0;i<data.length;i++){const v=Math.abs(data[i]);if(v>pk)pk=v}
-  const onset=(()=>{const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=data.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=data[j]*data[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),k=fr.findIndex(x=>x>thr);return k<0?0:Math.max(0,k*0.01-0.25)})();
-  const marks=(A.marks||[]).map(m=>({i:m.i,t:+Math.max(0,m.v?vfSnap(data,sr,m.at-first):m.at-first).toFixed(3)}));
+  const onset=onsetOf(data,sr);
+  const marks=cutMarks(data,sr,(A.marks||[]).map(m=>({i:m.i,t:m.at-first,v:m.v})),i=>(scenes()[R_si].lines[i]||{}).text);
   let a=null,b=null;for(const m of marks){if(a==null||m.i<a)a=m.i;if(b==null||m.i>b)b=m.i}
   const id=uid();addTake(id,data,sr);
   const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
@@ -419,14 +419,14 @@ async function stopRec(){
   const grpName=a!=null?clipLabel({cue:a,cueEnd:b,mode,takeNo:k}):null;
   let parts;
   if(split){
-    const ms=marks.slice().sort((x,y)=>x.t-y.t),cuts=ms.map((m,j)=>j===0?(scriptPlace?Math.min(onset,ms.length>1?Math.max(0,ms[1].t-0.3):onset):inPt):Math.max(0,m.t-0.15)),lastJ={},tryNo={};ms.forEach((m,j)=>{lastJ[m.i]=j});
-    parts=ms.map((m,j)=>{const from=cuts[j],to=Math.max(from+0.05,j+1<ms.length?cuts[j+1]:dur);tryNo[m.i]=(tryNo[m.i]||0)+1;
-      const c={...base,id:uid(),grp:id,grpName,start:0,in:from,out:to,cue:m.i,cueEnd:m.i,muted:lastJ[m.i]!==j,peak:peakOf(from,to),tryNo:tryNo[m.i],tries:seen[m.i]};
+    const ms=marks.slice().sort((x,y)=>x.t-y.t),cuts=ms.map((m,j)=>j===0?(scriptPlace?Math.min(onset,ms.length>1?Math.max(0,ms[1].t-0.3):onset):inPt):Math.max(0,markIn(m))),ends=ms.map((m,j)=>j+1<ms.length?markOut(ms[j+1]):rm==='dub'?dur:readEnd(data,sr,cuts[j])),lastJ={},tryNo={};ms.forEach((m,j)=>{lastJ[m.i]=j});
+    parts=ms.map((m,j)=>{const from=cuts[j],to=Math.max(from+0.05,ends[j]);tryNo[m.i]=(tryNo[m.i]||0)+1;
+      const c={...base,id:uid(),grp:id,grpName,_g:j?Math.max(0,from-Math.max(cuts[j-1]+0.05,ends[j-1])):0,start:0,in:from,out:to,cue:m.i,cueEnd:m.i,muted:lastJ[m.i]!==j,peak:peakOf(from,to),tryNo:tryNo[m.i],tries:seen[m.i]};
       {const base0=Math.max(0,...s.clips.filter(x=>x.trackId===tid&&!x.imported&&(x.mode||'line')===mode&&x.cue===m.i).map(x=>x.takeNo||0));c.takeNo=base0+tryNo[m.i];c.name=(mode==='run'?'Run · ':'')+'Line '+(m.i+1)+' · take '+c.takeNo}return c}).filter(c=>!c.muted||c.out-c.in>0.1);
     let pj_=0;for(const c of parts){c.at=(c.at||Date.now())+(pj_++);const from0=c.in,d=sliceTake(data,sr,c.in,c.out),nid=uid();addTake(nid,d,sr);c.local=!!(await saveTake(nid,d,sr));c.takeId=nid;c._o=from0;c.out=d.length/sr;c.in=Math.min(onsetOf(d,sr),Math.max(0,c.out-0.3))}
     T.delete(id);
   }else{
-    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:(picRec||rm==='line'||rm==='dub')&&marks.length<2?Math.max(Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3))+0.3,voiceEndOf(data,sr)):dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
+    const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:(picRec||rm==='line'||rm==='dub')&&marks.length<2?Math.max(Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3))+0.3,voiceEndOf(data,sr)):(rm==='run'||rm==='scratch')?Math.max(Math.min(dur,Math.max(inPt,onset)+0.3),readEnd(data,sr)):dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
     if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec&&picS0!=null&&prefs.tpSnap!==false)clip.start=r3(picS0);if(picRec)clip.toPic=true;
     clip.name=a!=null?clipLabel(clip):'Take '+(s.clips.filter(c=>c.trackId===tid&&!c.imported).length+1);
     parts=[clip];
@@ -439,8 +439,8 @@ async function stopRec(){
   {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}}
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
-    if(split){let p=p0;const where={};for(const c of kept){c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0}
-  for(const c of parts){delete c._o;stampLine(c,R_si);s.clips.push(c)}
+    if(split){let p=p0;const where={};for(const c of kept){if(c!==kept[0]&&rm!=='line')p+=c._g+c.in;c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0}
+  for(const c of parts){delete c._o;delete c._g;stampLine(c,R_si);s.clips.push(c)}
   if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
@@ -646,16 +646,16 @@ $('#follow').onchange=renderLines;
 
 const PB={id:null,src:null,t0:0,dur:1};
 function stopTake(){const was=PB.id;if(PB.src)try{PB.src.stop()}catch(e){}if(PB.srcs)for(const x of PB.srcs)try{x.stop()}catch(e){}PB.id=null;PB.src=null;PB.srcs=null;PB.grp=null;if(was){const b=document.querySelector('.tk[data-id="'+was+'"] .play');if(b)b.textContent='▶'}}
-function markSpan(c,i){
-  if(i==null||!c.marks||!c.marks.length)return null;const ms=c.marks.slice().sort((x,y)=>x.t-y.t);let k=-1;for(let j=0;j<ms.length;j++)if(ms[j].i===i)k=j;if(k<0)return null;
-  return{from:ms[k].t,to:k+1<ms.length?ms[k+1].t:null};
+function markSpan(c,i,si){
+  if(i==null||!c.marks||!c.marks.length)return null;const ms=marksOf(c,si).slice().sort((x,y)=>x.t-y.t);let k=-1;for(let j=0;j<ms.length;j++)if(ms[j].i===i)k=j;if(k<0)return null;
+  return{from:markIn(ms[k]),to:k+1<ms.length?markOut(ms[k+1]):null};
 }
 async function playTake(id,line){
   if(A.recording)return;await ensureCtx();
   if(PB.id===id&&(line==null||PB.line===line)){stopTake();renderTakes();return}
   stopTake();if(A.playing)stopPlay();
   const f=findClip(id),c=f&&f.c;if(!c)return;if(!T.has(c.takeId))await loadTakes([c.takeId]);if(c.conv&&!T.has(c.conv.takeId))await loadTakes([c.conv.takeId]);const so=srcOf(c,prefs.hear==='conv'),tk=so.tk;if(!tk)return toast('That take\'s audio is missing from this browser.');
-  const sp=markSpan(c,line);let a0=c.in,a1=c.out;if(sp){a0=Math.max(c.in,sp.from-0.25);if(sp.to!=null)a1=Math.min(c.out,sp.to+0.1)}
+  const sp=markSpan(c,line,f.si);let a0=c.in,a1=c.out;if(sp){a0=Math.max(c.in,sp.from);if(sp.to!=null)a1=Math.min(c.out,sp.to)}
   const src=A.ctx.createBufferSource();src.buffer=audioBuf(tk);src.connect(A.master);const t0=A.ctx.currentTime+0.03;src.start(t0,Math.max(0,a0-so.base),Math.max(0.05,a1-a0));
   if(line!=null&&S.heard!==id){S.heard=id;document.querySelectorAll('.kpair.hear').forEach(e=>e.classList.remove('hear'));document.querySelectorAll('.kpair .chip[data-take="'+id+'"]').forEach(b=>b.parentNode.classList.add('hear'))}
   PB.id=id;PB.src=src;PB.t0=t0;PB.dur=Math.max(0.05,a1-a0);PB.line=sp?line:null;PB.a0=a0;
@@ -680,7 +680,7 @@ function takeRow(c,s,p){
   const lvl=pk==null?'':pk>=0.989?'<span class="lv bad">clipped</span>':dbfs(pk)<-16?'<span class="lv warn" title="Peaked under −16 dB. Turn the mic up.">quiet</span>':'<span class="lv ok">level ok</span>';
   const sv=(c.local===false?'<span class="sv bad">not saved in Chrome</span>':'<span class="sv ok">✓ saved</span>')+(S.files[c.takeId]?'<span class="sv ok" title="'+esc(S.files[c.takeId])+'">✓ in folder</span>':'')+(c.conv?'<span class="sv ok" title="Converted to '+esc(c.conv.voiceName)+'">✓ '+esc(c.conv.voiceName.split(/ - |,/)[0])+'</span>':'');
   const fresh=c.id===S.lastTake?'<div class="fresh-row">Just recorded <button data-a="play">▶ Play it</button><button data-a="redo" title="Records it again. Every take is kept.">'+(c.mode==='run'?'● Record this run again':c.mode==='scratch'?'● Read it again':'● Another take')+'</button></div>':'';
-  return'<div class="tk'+(c.muted?' dropped':'')+(c.id===S.lastTake?' fresh':'')+(c.id===S.selClip?' sel':'')+'" data-id="'+esc(c.id)+'" style="--c:'+colorOf(tr)+'">'+fresh+'<button class="play" data-a="play" aria-label="Play '+esc(tr.name+' '+c.name)+'">'+(PB.id===c.id?'■':'▶')+'</button><div><div class="t1"><b>'+esc(tr.name)+'</b> · '+esc(c.name)+(c.muted?' · <i>set aside</i>':'')+'</div><div class="t2">'+(line?esc(line.text):'At '+fmt(c.start)+' in the scene')+'</div>'+(c.marks&&c.marks.length>1?'<div class="tl"><span class="lab">Play a line:</span>'+[...new Set(c.marks.map(m=>m.i))].sort((x,y)=>x-y).map(i=>'<button data-a="pline" data-line="'+i+'" title="Play line '+(i+1)+' from this take">'+(i+1)+'</button>').join('')+'</div>':'')+'<div class="t3row"><div class="t3"><span class="len">'+fmt(len)+'</span>'+lvl+sv+'<span class="when">'+esc(timeOf(c.at))+'</span></div><div class="acts">'+(c.muted?'<button data-a="keep" title="Make this the keeper. The other takes of this line are set aside.">☆ Make keeper</button>':'<button data-a="use" class="keeper" title="The keeper: it goes to the export and to ElevenLabs. Click to set it aside.">★ Keeper</button>')+''+(tr.role==='scratch'&&c.cue!=null&&!c.muted?'<button data-a="promote" class="promote" title="Cut this scratch read at its line marks and make each line the keeper on its character\'s track, at the moment you read it. The scratch read stays.">⇢ Use as keepers</button>':'')+'<button data-a="dl" title="Download this take as a WAV">⤓</button><button data-a="del" title="Delete this take">×</button></div></div><div class="prog"><i></i></div></div></div>';
+  return'<div class="tk'+(c.muted?' dropped':'')+(c.id===S.lastTake?' fresh':'')+(c.id===S.selClip?' sel':'')+'" data-id="'+esc(c.id)+'" style="--c:'+colorOf(tr)+'">'+fresh+'<button class="play" data-a="play" aria-label="Play '+esc(tr.name+' '+c.name)+'">'+(PB.id===c.id?'■':'▶')+'</button><div><div class="t1"><b>'+esc(tr.name)+'</b> · '+esc(c.name)+(c.muted?' · <i>set aside</i>':'')+'</div><div class="t2">'+(line?esc(line.text):'At '+fmt(c.start)+' in the scene')+'</div>'+(c.marks&&c.marks.length>1?'<div class="tl"><span class="lab">Play a line:</span>'+[...new Set(c.marks.map(m=>m.i))].sort((x,y)=>x-y).map(i=>'<button data-a="pline" data-line="'+i+'" title="Play line '+(i+1)+' from this take">'+(i+1)+'</button>').join('')+'</div>':'')+'<div class="t3row"><div class="t3"><span class="len">'+fmt(len)+'</span>'+lvl+sv+'<span class="when">'+esc(timeOf(c.at))+'</span></div><div class="acts">'+(c.muted?'<button data-a="keep" title="Make this the keeper. The other takes of this line are set aside.">☆ Make keeper</button>':'<button data-a="use" class="keeper" title="The keeper: it goes to the export and to ElevenLabs. Click to set it aside.">★ Keeper</button>')+''+(tr.role==='char'&&!c.muted&&!c.dub&&c.marks&&c.marks.length>1?'<button data-a="cutread" title="Every line becomes its own piece, cut at your breaths. The read stays whole here.">✂ Cut into lines</button>':'')+(tr.role==='scratch'&&c.cue!=null&&!c.muted?'<button data-a="promote" class="promote" title="Cut this scratch read at its line marks and make each line the keeper on its character\'s track, at the moment you read it. The scratch read stays.">⇢ Use as keepers</button>':'')+'<button data-a="dl" title="Download this take as a WAV">⤓</button><button data-a="del" title="Delete this take">×</button></div></div><div class="prog"><i></i></div></div></div>';
 }
 function renderTakes(){
   if(!S.story||!st())return;
@@ -712,6 +712,7 @@ $('#pTakes').addEventListener('click',async e=>{
   if(a==='use'){pushUndo();c.muted=!c.muted;after();return}
   if(a==='keep'){keepClip(c);return}
   if(a==='promote'){promoteScratch(c);return}
+  if(a==='cutread'){cutReads(c);return}
   if(a==='del'){ask('Remove this take from the booth?','“'+c.name+'” leaves the list. Its WAV file stays in your folder, and Ctrl+Z brings it back.','Remove').then(ok=>{if(!ok)return;if(PB.id===c.id)stopTake();pushUndo();s.clips=s.clips.filter(x=>x!==c);if(S.lastTake===c.id)S.lastTake=null;S.selClip=null;after();toast('Take removed. Ctrl+Z brings it back.')});return}
   if(a==='redo'){redoTake(c);return}
   S.selClip=c.id;S.selTrack=c.trackId;S.playhead=c.start;if(c.cue!=null){S.cue=c.cue;renderLines();scrollCue()}ui();
@@ -1116,8 +1117,8 @@ function lineAudio(si,i){
   for(const c of scn.clips){
     if(c.muted||c.cue==null)continue;const tr=scn.tracks.find(t=>t.id===c.trackId);if(!tr)continue;
     const b=c.cueEnd!=null?c.cueEnd:c.cue;if(i<c.cue||i>b)continue;
-    let from=c.in,to=c.out;const sp=markSpan(c,i);
-    if(sp){from=Math.max(c.in,sp.from-0.1);to=sp.to!=null?Math.min(c.out,sp.to):c.out}else if(c.cue!==b)continue;
+    let from=c.in,to=c.out;const sp=markSpan(c,i,si);
+    if(sp){from=Math.max(c.in,sp.from);to=sp.to!=null?Math.min(c.out,sp.to):c.out}else if(c.cue!==b)continue;
     if(to-from<0.15)continue;cands.push({c,from,to,scr:tr.role==='scratch'?1:0});
   }
   cands.sort((x,y)=>(x.scr-y.scr)||((y.c.at||0)-(x.c.at||0)));
@@ -1133,7 +1134,7 @@ function lineAt(t){
   for(const c of s.clips){
     if(c.muted||c.cue==null)continue;const tr=s.tracks.find(x=>x.id===c.trackId);if(!tr||tr.role!=='char')continue;
     const len=c.out-c.in;if(t<c.start-0.05||t>c.start+len+0.3)continue;
-    let i=c.cue;if(c.marks&&c.marks.length){const x=t-c.start+c.in;for(const m of c.marks.slice().sort((a,b)=>a.t-b.t))if(m.t<=x+0.05)i=m.i}
+    let i=c.cue;if(c.marks&&c.marks.length){const x=t-c.start+c.in;for(const m of marksOf(c).slice().sort((a,b)=>a.t-b.t))if(m.t<=x+0.05)i=m.i}
     if(!best||c.start>best.start)best={i,start:c.start};
   }
   return best?best.i:null;
@@ -1400,8 +1401,8 @@ function sliceTake(d,sr,from,to){const a=Math.max(0,Math.floor(from*sr)),b=Math.
 function voiceFrames(d,sr){const hop=Math.round(sr*0.01),fr=[];let mx=-200;for(let i=0;i+hop<=d.length;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];const db=10*Math.log10(q/hop+1e-12);fr.push(db);if(db>mx)mx=db}const thr=Math.max(-50,mx-35),on=fr.map(x=>x>thr);
   /* v26: a voice is sound that lasts; a click or a beep (under ~150 ms) isn't */
   const sus=i=>{let n=0;for(let j=i;j<Math.min(on.length,i+20);j++)if(on[j])n++;return n>=15};return{on,sus}}
-function onsetOf(d,sr){const {on,sus}=voiceFrames(d,sr);let k=-1;for(let i=0;i<on.length;i++)if(on[i]&&sus(i)){k=i;break}if(k<0)k=on.findIndex(x=>x);return k<0?0:Math.max(0,k*0.01-0.25)}
-function voiceEndOf(d,sr){const {on,sus}=voiceFrames(d,sr),dur=d.length/sr;let k=-1;for(let i=on.length-1;i>=0;i--)if(on[i]&&sus(Math.max(0,i-19))){k=i;break}return k<0?dur:Math.min(dur,(k+1)*0.01+0.3)}
+function onsetOf(d,sr){const {on,sus}=voiceFrames(d,sr);let k=-1;for(let i=0;i<on.length;i++)if(on[i]&&sus(i)){k=i;break}if(k<0)k=on.findIndex(x=>x);return k<0?0:clearOf(d,sr,Math.max(0,k*0.01-0.25),k*0.01)}
+function voiceEndOf(d,sr){const {on,sus}=voiceFrames(d,sr),dur=d.length/sr;let k=-1;for(let i=on.length-1;i>=0;i--)if(on[i]&&sus(Math.max(0,i-19))){k=i;break}return k<0?dur:clearOf(d,sr,(k+1)*0.01,Math.min(dur,(k+1)*0.01+0.3),true)}
 function takesCsv(){
   const s=st();if(!s)return'';const P=scenes(),rows=[['scene','scene_title','line','character','take','keeper','flagged','file','length_s','recorded','line_id','line_text','pickup_at_s','converted']];
   s.scenes.forEach((scn,si)=>{const p=P[si];if(!p)return;
@@ -1550,10 +1551,6 @@ function vfOpen(){const SR=vfSR();if(!SR||!VF.want)return;let r;try{r=new SR()}c
   try{if(tk){VF.clone=tk;r.start(tk)}else r.start()}catch(e){if(VF.clone){VF.clone.stop();VF.clone=null}try{r.start()}catch(e2){VF.rec=null;VF.want=false}}
   ui()}
 function vfStop(){VF.want=false;const r=VF.rec;VF.rec=null;if(r)try{r.abort()}catch(e){}if(VF.clone){try{VF.clone.stop()}catch(e){}VF.clone=null}}
-function vfSnap(d,sr,t){const hop=Math.round(sr*0.01),a=Math.max(0,Math.round((t-1.6)*sr)),b=Math.min(d.length,Math.round((t+0.1)*sr));if(b-a<hop*20)return t;
-  const fr=[];let mx=0;for(let i=a;i+hop<=b;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];q=Math.sqrt(q/hop);fr.push(q);if(q>mx)mx=q}
-  const thr=Math.max(mx*0.06,1e-4);let best=null,run=0;for(let k=0;k<=fr.length;k++){if(k<fr.length&&fr[k]<thr){run++;continue}if(run>=10&&(!best||run>=best.len))best={end:k,len:run};run=0}
-  if(!best)return t;if(best.end>=fr.length)return t;return Math.max(0,(a+best.end*hop)/sr-0.08)}
 
 /* ---------- v13.2: which take? ---------- */
 const PK={open:false,line:null,track:null,sel:0,list:[],seq:0};
@@ -1634,8 +1631,8 @@ function takeStep(d){
 function scratchSegs(c){
   if(c.cue==null)return[];
   if(!c.marks||!c.marks.length)return(c.cueEnd==null||c.cueEnd===c.cue)?[{i:c.cue,from:c.in,to:c.out}]:[];
-  const ms=c.marks.slice().sort((x,y)=>x.t-y.t),o=[];
-  for(let j=0;j<ms.length;j++){const from=j===0?c.in:Math.max(c.in,ms[j].t-0.15),to=Math.min(c.out,j+1<ms.length?Math.max(from+0.05,ms[j+1].t-0.15):c.out);if(to-from>=0.15)o.push({i:ms[j].i,from,to})}
+  const ms=marksOf(c).slice().sort((x,y)=>x.t-y.t),o=[];
+  for(let j=0;j<ms.length;j++){const from=j===0?c.in:Math.max(c.in,markIn(ms[j])),to=Math.min(c.out,j+1<ms.length?Math.max(from+0.05,markOut(ms[j+1])):c.out);if(to-from>=0.15)o.push({i:ms[j].i,from,to})}
   return o;
 }
 function askPromote(lo,hi,info){return new Promise(res=>{
@@ -1697,8 +1694,8 @@ async function promoteScratch(c,all,only){
    (they stay in the take list to choose back), and the rest of the read stays in use. */
 function carveRun(s,x,lo,hi,cut=true){
   if(!x.marks||x.marks.length<2)return null;
-  const ms=x.marks.slice().sort((p,q)=>p.t-q.t).filter(m=>m.t<x.out-0.05);if(ms.length<2)return null;
-  const key=i=>i<lo?0:i>hi?2:1,segs=ms.map((m,j)=>({i:m.i,k:key(m.i),m,from:j===0?x.in:Math.max(x.in,m.t-0.15),to:j+1<ms.length?Math.max(x.in,ms[j+1].t-0.15):x.out}));
+  const ms=marksOf(x).slice().sort((p,q)=>p.t-q.t).filter(m=>m.t<x.out-0.05);if(ms.length<2)return null;
+  const key=i=>i<lo?0:i>hi?2:1,segs=ms.map((m,j)=>({i:m.i,k:key(m.i),m,from:j===0?x.in:Math.max(x.in,markIn(m)),to:j+1<ms.length?Math.max(x.in,markOut(ms[j+1])):x.out}));
   if(!cut&&segs.some(g=>g.k===1))return null;
   const groups=[];for(const g of segs){const last=groups[groups.length-1];if(last&&last.k===g.k)last.segs.push(g);else groups.push({k:g.k,segs:[g]})}
   if(groups.length<2)return null;const k=s.clips.indexOf(x);if(k<0)return null;const out=[];
@@ -1708,7 +1705,12 @@ function carveRun(s,x,lo,hi,cut=true){
   if(!out.length)return null;s.clips.splice(k,1,...out);return out}
 function keepClip(c){
   const s=sc(),tr=s.tracks.find(t=>t.id===c.trackId);let ls=clipLines(c,tr);if((!ls||!ls.length)&&c.cue!=null)ls=[c.cue];const set=new Set(ls||[]);
-  pushUndo();c.muted=false;
+  pushUndo();
+  /* Dec 15 2026: a longer take makes room for itself, the way recording one does. What follows keeps the air it had after the old take, up to the usual gap, and moves only if it must */
+  const was=s.clips.find(x=>x!==c&&!x.muted&&!x.dub&&x.trackId===c.trackId&&x.cue===c.cue&&(x.cueEnd!=null?x.cueEnd:x.cue)===(c.cueEnd!=null?c.cueEnd:c.cue)&&Math.abs(x.start-c.start)<0.02);
+  if(was&&c.muted&&!c.dub&&!isScr(s,c)&&!(TP.places&&TP.places.length&&TP.key===S.story+':'+S.scene)){const last=c.cueEnd!=null?c.cueEnd:c.cue,later=s.clips.filter(x=>x.cue!=null&&x.cue>last&&!isScr(s,x)),used=later.filter(x=>!x.muted);
+    if(used.length){const nx=Math.min(...used.map(x=>x.start)),air=nx-(was.start+was.out-was.in),need=c.start+c.out-c.in+Math.min(air,GAPV())-nx;if(need>0.0005&&was.out-was.in<c.out-c.in)for(const x of later)x.start=r3(x.start+need)}}
+  c.muted=false;
   if(set.size)for(const x of s.clips.slice()){if(x!==c&&x.trackId===c.trackId&&!x.muted&&!x.dub&&x.marks){const xl=clipLines(x,tr);if(xl.some(i=>set.has(i))&&xl.some(i=>!set.has(i)))carveRun(s,x,Math.min(...set),Math.max(...set))}}
   for(const x of s.clips){if(x===c||x.trackId!==c.trackId||x.muted||x.dub)continue;let xl=clipLines(x,tr);if((!xl||!xl.length)&&x.cue!=null)xl=[x.cue];if((xl||[]).some(i=>set.has(i)))x.muted=true}
   markDirty();bgDirty=true;ui();renderLines();renderTakes();
@@ -1734,7 +1736,9 @@ async function fillOutputs(){
 }
 async function applyOut(){
   const id=prefs.outDev||'';
-  try{if(A.ctx&&A.ctx.setSinkId)await A.ctx.setSinkId(id)}catch(e){toast('Couldn\'t switch to that output. Playing through the Windows default.',6000);prefs.outDev='';savePrefs();const sel=$('#outSel');if(sel)sel.value=''}
+  /* Dec 15 2026: choosing the speakers that are already chosen, while the sound engine starts, can leave Chrome's engine paused for good: the first Play of a session was silent, with the playhead stuck.
+     So: leave them alone if they're right, and wake the engine after a change. */
+  try{if(A.ctx&&A.ctx.setSinkId&&A.ctx.sinkId!==id){await A.ctx.setSinkId(id);if(A.ctx.state==='suspended')await A.ctx.resume()}}catch(e){toast('Couldn\'t switch to that output. Playing through the Windows default.',6000);prefs.outDev='';savePrefs();const sel=$('#outSel');if(sel)sel.value=''}
   try{if(XI.audio&&XI.audio.setSinkId)await XI.audio.setSinkId(prefs.outDev||'')}catch(e){}
 }
 /* ---------- v7: wiring ---------- */

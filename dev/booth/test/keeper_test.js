@@ -1,0 +1,18 @@
+// Dec 15 (found by the gate): picking an earlier take that's longer than the one in use ran it into the next line. Recording a longer take makes room; choosing one didn't.
+// What follows moves later only as far as it must, so his tight joins stay tight. On a scene with places on the picture nothing else moves.
+const { chromium } = require('playwright');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1500,height:1000}}),errs=[];p.on('pageerror',e=>errs.push(e.message));let bad=0;const ok=(w,c,x)=>{console.log((c?'ok   ':'FAIL ')+w+(c||x===undefined?'':'  '+JSON.stringify(x)));if(!c)bad++};
+await p.goto('http://localhost:8765/index.html');await p.waitForFunction(()=>window.__T&&window.LVM);await p.waitForTimeout(400);await p.evaluate(()=>{const h=document.getElementById('help');if(!h.hidden)document.getElementById('hClose').click()});
+await p.click('#bEditScript');await p.fill('#scriptTa','## One\nMP: Nine small ovens.\nMP: Flour here.\nMP: And the bread rose.');await p.click('#bScriptApply');await p.waitForTimeout(300);
+const set=(air,short)=>p.evaluate(([air,short])=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MP');s.clips.length=0;const add=(id,cue,len,start,muted,no)=>{const d=new Float32Array(48000*len).map((_,k)=>0.2*Math.sin(k/20));X.addTake(id,d,48000);s.clips.push({id,trackId:tr.id,takeId:id,cue,cueEnd:cue,in:0,out:len,start,muted,mode:'line',takeNo:no,name:'Line '+(cue+1)+' · take '+no,at:no,peak:0.2})};
+  add('a1',0,short?0.6:2.2,0,true,1);add('a2',0,1.2,0,false,2);add('b1',1,1,1.2+air,false,1);add('b0',1,0.8,1.2+air,true,0);add('c1',2,1,1.2+air+1+air,false,1);window.__T.S.cue=0;X.S.scene=0;X.markDirty()},[air,!!short]);
+const pick=async id=>{await p.evaluate(()=>window.LVM.go('tracks'));await p.evaluate(()=>{window.__T.prefs.tscope='scene';document.getElementById('tsScene').click()});await p.waitForTimeout(150);await p.click('#takes .tk[data-id="'+id+'"] [data-a=keep]');await p.waitForTimeout(250)};
+const at=()=>p.evaluate(()=>Object.fromEntries(window.__T.sc().clips.map(c=>[c.id,+c.start.toFixed(3)])));const near=(a,b)=>Math.abs(a-b)<0.002;
+await set(0.4);await pick('a1');let r=await at();ok('a longer take makes room: the next line keeps its 0.4 s of air',near(r.b1,2.6)&&near(r.c1,4.0),r);ok('takes set aside move with their line',near(r.b0,2.6),r);
+await p.evaluate(()=>document.activeElement&&document.activeElement.blur());await p.keyboard.press('Control+z');await p.waitForTimeout(250);r=await at();ok('Ctrl+Z puts it all back',near(r.b1,1.6)&&near(r.c1,3.0)&&await p.evaluate(()=>window.__T.sc().clips.find(c=>c.id==='a1').muted===true),r);
+await set(0.1);await pick('a1');r=await at();ok('a join he made tight stays tight',near(r.b1,2.3)&&near(r.c1,3.4),r);
+await set(-0.2);await pick('a1');r=await at();ok('lines he laid over each other stay laid over by the same amount',near(r.b1,2.0),r);
+await set(3);await pick('a1');r=await at();ok('with room already there, nothing moves',near(r.b1,4.2),r);
+await set(0.4,true);await pick('a1');r=await at();ok('a shorter take moves nothing',near(r.b1,1.6)&&near(r.c1,3.0),r);
+await set(0.4);await p.evaluate(()=>{const X=window.__T;X.TP.key=X.S.story+':0';X.TP.noAccess=false;X.TP.places=[{line:1,start:0,end:1.2,text:'Nine small ovens.'},{line:2,start:1.6,end:2.6,text:'Flour here.'},{line:3,start:3,end:4,text:'And the bread rose.'}];X.TP.sig='keep';X.TP.scanAt=performance.now()});await pick('a1');r=await at();ok('with places on the picture, the other lines stay on theirs',near(r.b1,1.6)&&near(r.c1,3.0),r);
+ok('no errors on the page',!errs.length,errs);console.log('ERR',errs.join(' | ')||'none');console.log(bad?'FAIL':'PASS');await b.close()})();

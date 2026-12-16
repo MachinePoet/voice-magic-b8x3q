@@ -70,7 +70,9 @@ log('6 the read\'s line 3 can be chosen back',await ev(()=>window.__T.sc().clips
 const tl=await ev(()=>window.__T.dlgItems().filter(x=>!x.c.muted).map(x=>({line:x.line,end:x.lineEnd,tr:x.tr.name,s:+x.start.toFixed(2),e:+x.end.toFixed(2)})));
 log('6 dialogue in use, in order',tl.map(x=>x.tr.split(' ')[0]+' '+x.line+(x.end!==x.line?'-'+x.end:'')+' '+x.s+'-'+x.e).join(' | '));
 log('6 lines play in script order with no overlap',tl.every((x,i)=>i===0||(x.line>tl[i-1].end&&x.s>=tl[i-1].e-0.01)));
-log('6 no gap longer than 2 s',tl.every((x,i)=>i===0||x.s-tl[i-1].e<2));
+/* Dec 15: measured from the last sound of one line to the first sound of the next, which is what he hears. Takes used to carry dead air on their ends, so the space between clips looked smaller than it was */
+const heard=await ev(()=>{const X=window.__T,edge=c=>{const tk=X.T.get(c.takeId),sr=tk.sr,hop=Math.round(sr*0.01),fr=[];for(let i=Math.floor(c.in*sr);i+hop<=Math.min(tk.data.length,c.out*sr);i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=tk.data[j]*tk.data[j];fr.push(10*Math.log10(q/hop+1e-12))}const thr=Math.max(Math.max(...fr)-35,-62),a=fr.findIndex(x=>x>thr);let b=fr.length-1;while(b>0&&fr[b]<=thr)b--;return[c.start+a*0.01,c.start+(b+1)*0.01]};const e=X.dlgItems().filter(x=>!x.c.muted).map(x=>edge(x.c));return e.slice(1).map((x,i)=>+(x[0]-e[i][1]).toFixed(2))});
+log('6 silence heard between the lines',heard);log('6 no silence longer than 3 s between the lines',heard.every(x=>x<3));
 await shot('06_retake');
 
 // 7. Play back (Space), stop
