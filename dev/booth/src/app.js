@@ -13,8 +13,12 @@ const dbfs=p=>p>0?20*Math.log10(p):-Infinity;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let toastT;
 function toast(msg,ms=4200){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,ms)}
-function ask(title,body,yes='OK'){return new Promise(res=>{$('#mTitle').textContent=title;$('#mBody').textContent=body;$('#mYes').textContent=yes;$('#modal').hidden=false;const done=v=>{$('#modal').hidden=true;$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
-function askText(title,label){return new Promise(res=>{$('#mTitle').textContent=title;$('#mBody').innerHTML='<label class="hint">'+esc(label)+'<br><input type="text" id="mIn" style="width:100%;margin-top:6px"></label>';$('#mYes').textContent='Add';$('#modal').hidden=false;const i=$('#mIn');i.focus();const done=v=>{$('#modal').hidden=true;res(v)};$('#mYes').onclick=()=>done(i.value.trim());$('#mNo').onclick=()=>done('');i.onkeydown=e=>{if(e.key==='Enter')done(i.value.trim())}})}
+/* Dec 16 2026: one question at a time. They share a window, and a second one took the place of the first: the first never got an answer, so Translate stayed locked until he reloaded,
+   and the window could change under his mouse from one question to another, one of which costs money. Now the next one waits until he has answered, and a moment longer */
+const ASKQ={on:false,next:[]};
+function inTurn(show){return new Promise(res=>{const go=()=>{let once=false;ASKQ.on=true;show(v=>{if(once)return;once=true;res(v);const n=ASKQ.next.shift();if(n)setTimeout(n,350);else ASKQ.on=false})};if(ASKQ.on)ASKQ.next.push(go);else go()})}
+function ask(title,body,yes='OK'){return inTurn(res=>{$('#mYes').hidden=false;$('#mNo').textContent='Cancel';$('#mTitle').textContent=title;$('#mBody').textContent=body;$('#mYes').textContent=yes;$('#modal').hidden=false;const done=v=>{$('#modal').hidden=true;$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
+function askText(title,label){return inTurn(res=>{$('#mYes').hidden=false;$('#mNo').textContent='Cancel';$('#mTitle').textContent=title;$('#mBody').innerHTML='<label class="hint">'+esc(label)+'<br><input type="text" id="mIn" style="width:100%;margin-top:6px"></label>';$('#mYes').textContent='Add';$('#modal').hidden=false;const i=$('#mIn');i.focus();const done=v=>{$('#modal').hidden=true;res(v)};$('#mYes').onclick=()=>done(i.value.trim());$('#mNo').onclick=()=>done('');i.onkeydown=e=>{if(e.key==='Enter')done(i.value.trim())}})}
 
 /* ---------- script ---------- */
 function parseScript(text){
@@ -325,17 +329,21 @@ function scriptPos(s,a,skip){let p=0;for(const c of s.clips){if(c===skip||c.mute
 /* true only when this scene can't have places on the picture: no picture, and the place scan has finished and found none */
 function placesSettled(s,si){const m=s&&s.mix;if(m&&m.picture||s&&s._places)return false;if(typeof TP==='undefined')return true;
   const def=S.story&&storyDef(S.story);if(!def||!def.titleId)return true;return TP.key===S.story+':'+si&&!TP.noAccess&&!TP.unsure&&!(TP.places&&TP.places.length)}
+/* two pieces of one recording, in use next to each other, don't both play the bit between them. It goes to the line whose voice is in it, and the voices stay where they are in the scene */
+function apartTakes(s){let n=0;const by={};for(const c of s.clips){if(c.muted||c.cue==null||c.dub||isScr(s,c))continue;(by[c.takeId+'|'+c.trackId]=by[c.takeId+'|'+c.trackId]||[]).push(c)}
+  for(const k in by){const cs=by[k].sort((x,y)=>x.cue-y.cue||x.in-y.in);for(let j=1;j<cs.length;j++){const p=cs[j-1],c=cs[j];if(c.cue<=endCue(p)||!(c.in<p.out-0.05&&c.out>p.out+0.3))continue;
+    if(c.in<p.in+0.1){c.in=r3(p.out);n++;continue} /* it had grown back over the lines before it (Dec 13): its place in the scene was right, its window wasn't */
+    const on=c.in+voiceOf(c).on;if(on<p.out-0.02&&c.in>p.in+voiceOf(p).on+0.15)p.out=r3(Math.max(p.in+0.1,Math.min(p.out,Math.max(c.in,on-0.15))));const d=r3(p.out-c.in);if(d>0){c.in=r3(c.in+d);c.start=r3(c.start+d)}n++}}return n}
 function repairScene(s,si){
   const P=scenes()[si];if(!P||!s||!s.clips)return 0;let fixed=0;const nameOf=c=>(s.tracks.find(t=>t.id===c.trackId)||{}).name;
   const speaks=(i,n)=>{const l=P.lines[i];return !!(l&&l.speakers&&l.speakers.includes(n))};
-  for(const c of s.clips){if(!c.marks||c.marks.length<2||c.cue==null||isScr(s,c))continue;const n=nameOf(c);if(!n||c.marks.every(m=>speaks(m.i,n)))continue;
+  /* only for reads from before the marks followed the script (Dec 12 2026). On a newer one, a mark on somebody else's line means the line was given to them after he read it, and re-pointing the marks put every word on the wrong line */
+  for(const c of s.clips){if(!c.marks||c.marks.length<2||c.cue==null||isScr(s,c)||c.at>=Date.UTC(2026,11,13,8))continue;const n=nameOf(c);if(!n||c.marks.every(m=>speaks(m.i,n)))continue;
     const own=[];const b=c.cueEnd!=null?c.cueEnd:c.cue;for(let i=c.cue;i<=b;i++)if(speaks(i,n))own.push(i);
     const ms=c.marks.slice().sort((x,y)=>x.t-y.t);if(own.length!==ms.length)continue;c.marks=ms.map((m,k)=>({...m,i:own[k]}));fixed++}
   /* 3. Two lines in use never play the same stretch of the same take (a piece of a straight read that grew back over
         the lines before it): the later line starts where the line before it ends. */
-  {const byTake={};for(const c of s.clips){if(c.muted||c.cue==null||isScr(s,c))continue;(byTake[c.takeId+'|'+c.trackId]=byTake[c.takeId+'|'+c.trackId]||[]).push(c)}
-   for(const k in byTake){const cs=byTake[k].sort((x,y)=>x.cue-y.cue);for(let j=1;j<cs.length;j++){const pv=cs[j-1],c=cs[j];if(c.cue<=(pv.cueEnd!=null?pv.cueEnd:pv.cue))continue;
-     if(c.in<pv.out-0.05&&c.out>pv.out+0.3){c.in=r3(pv.out);fixed++}}}}
+  fixed+=apartTakes(s);
   /* Dec 13 2026: rule 2 shuffles lines into script order, so it must never touch a scene that has places on the picture.
      It used to run the moment a scene opened, before the places had loaded, and pushed David's lines 4 and 8 off their places. */
   if(!placesSettled(s,si))return fixed;
@@ -353,6 +361,8 @@ function repairScene(s,si){
     if(s.clips.length!==n0||JSON.stringify(s.clips.map(c=>[+c.start.toFixed(3),+c.in.toFixed(3),+c.out.toFixed(3),!!c.muted]))!==sig0)fixed++}
   if(fixed){try{if(typeof DLGBUF!=='undefined')DLGBUF.clear()}catch(e){}markDirty()}
   return fixed}
+/* a take whose line came back: between its neighbours, in a scene that may not be the open one */
+function placeInScript2(s,c){if(staysPut(s))return;const p=scriptPos(s,c.cue,c),later=s.clips.filter(x=>x!==c&&!x.muted&&x.cue!=null&&x.cue>endCue(c)&&!isScr(s,x)),need=later.length?p+c.out-c.in+GAPV()-Math.min(...later.map(x=>x.start)):0;c.start=r3(p);if(need>0)tailBy(s,endCue(c),need)}
 function placeInScript(s,clip){
   /* v28: on a scene with places on the picture, a take goes to its line's place and nothing else moves */
   if(typeof TP!=='undefined'&&TP.places&&TP.places.length&&TP.key===S.story+':'+S.scene){const pl=tpPlace(clip.cue);if(pl){const pic=picOf(),off=pic?pic.offset||0:0;clip.start=r3(pl.start+off);return}
@@ -373,7 +383,7 @@ const endCue=c=>c.cueEnd!=null?c.cueEnd:c.cue;
 function inUse(s,tid,a,b){return s.clips.find(x=>!x.muted&&!x.dub&&!x.imported&&x.trackId===tid&&x.cue===a&&endCue(x)===b&&!isScr(s,x))||null}
 function tailBy(s,b,d){d=r3(d);if(Math.abs(d)<0.0005||onPlaces()||staysPut(s))return;
   const later=s.clips.filter(x=>x.cue!=null&&x.cue>b&&!isScr(s,x)),used=later.filter(x=>!x.muted);if(!used.length)return;
-  const from=Math.min(...used.map(x=>x.start))-0.0005;for(const x of later)x.start=r3(Math.max(0,x.start+d));for(const q of s.mix&&s.mix.cues||[])if(q.line==null&&q.at>=from)q.at=r3(Math.max(0,q.at+d))}
+  const from=Math.min(...used.map(x=>x.start))-0.0005;for(const x of later)x.start=r3(Math.max(0,x.start+d));for(const q of s.mix&&s.mix.cues||[])if(q.line==null&&q.at>=from)freeBy(s,q,d)}
 function takeOver(s,c,was){const v0=voiceOf(was),v1=voiceOf(c),end0=was.start+v0.off;c.start=r3(Math.max(0,was.start+v0.on-v1.on));tailBy(s,endCue(c),c.start+v1.off-end0)}
 function clipLabel(c){
   if(c.imported||c.cue==null)return c.name;
@@ -381,6 +391,8 @@ function clipLabel(c){
   return(c.mode==='run'?'Run · ':'')+lines+' · take '+(c.takeNo||1);
 }
 function clipLines(c,tr){if(c.cue==null)return[];const ls=scenes()[S.scene].lines,b=c.cueEnd!=null?c.cueEnd:c.cue,o=[];for(let i=c.cue;i<=b&&i<ls.length;i++)if(i===c.cue||lineFits(ls[i],tr,c.mode||'line'))o.push(i);return o}
+/* every line a take says. A line that was given to somebody else after he read it is still in the read */
+function saidLines(c,tr){const o=(clipLines(c,tr)||[]).slice();for(const m of c.marks||[])if(!o.includes(m.i))o.push(m.i);if(!o.length&&c.cue!=null)o.push(c.cue);return o}
 function doubled(s,tr){const seen={},dup=new Set();for(const c of s.clips){if(c.trackId!==tr.id||c.muted)continue;for(const i of clipLines(c,tr)){const k=seen[i]||(seen[i]=new Set());k.add(c.takeId);if(k.size>1)dup.add(i)}}return[...dup].sort((x,y)=>x-y)}
 function migrateClips(){
   const s=st();if(!s)return;
@@ -439,7 +451,7 @@ async function stopRec(){
   const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
   const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
-  pushUndo();
+  const R_lay=S.story===R_story?layPairs(s):{};pushUndo();
   const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok,...micNote(data,sr)};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
   const split=a!=null&&marks.some(m=>seen[m.i]>1),scriptPlace=a!=null&&rm!=='dub';
@@ -470,7 +482,7 @@ async function stopRec(){
   const fresh=c=>!before0.has(c)&&c.muted,useA=scriptPlace&&rm!=='scratch'&&!onPlaces()?s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue===a&&(!c.muted||fresh(c))&&!isScr(s,c)&&endCue(c)<=b):null,useB=useA&&(endCue(useA)===b?useA:s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue!=null&&endCue(c)===b&&c.cue>=a&&(!c.muted||fresh(c))&&!isScr(s,c)));
   let dropped=0;const timeRule=rm==='dub'||a==null;
   {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}
-    if(scriptPlace&&rm!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr_)||[c.cue]));for(const c of s.clips)if(c.trackId===tid&&!c.muted&&!c.dub&&!c.imported&&c.cue!=null&&(clipLines(c,tr_)||[c.cue]).some(i=>mine.has(i))){c.muted=true;dropped++}}} /* and whatever else still has one of these lines: no line is in use twice */
+    if(scriptPlace&&rm!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>saidLines(c,tr_)));for(const c of s.clips)if(c.trackId===tid&&!c.muted&&!c.dub&&!c.imported&&c.cue!=null&&saidLines(c,tr_).some(i=>mine.has(i))){c.muted=true;dropped++}}} /* and whatever else still has one of these lines: no line is in use twice */
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else if(useA&&useB&&kept.length){const f=kept[0];p0=Math.max(0,useA.start+voiceIn(useA).on-voiceIn(f).on)}else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
     if(split){let p=p0;const where={};for(const c of kept){if(c!==kept[0]&&rm!=='line')p+=c._g+c.in;c.start=p;where[c.cue]=p;p+=c.out-c.in}for(const c of parts)if(c.muted)c.start=where[c.cue]!=null?where[c.cue]:p0}else parts[0].start=p0;
@@ -478,7 +490,7 @@ async function stopRec(){
   for(const c of parts){delete c._o;delete c._g;stampLine(c,R_si);s.clips.push(c)}
   /* a read that runs over another voice's line opens up for it now, inside this one step. It used to happen a moment later, or the next time the scene was opened, and lines moved by themselves */
   const files=parts.slice(); /* the file in his folder keeps the read's own name */
-  if(mode==='run'&&S.story===R_story&&!isScr(s,parts[0])){let n=0;try{n=repairScene(s,R_si)}catch(e){console.warn('repair',e)}if(n){const now=c=>s.clips.includes(c)?[c]:s.clips.filter(x=>x.carvedFrom===(c.carvedFrom||c.id)&&x.takeId===c.takeId);kept=kept.flatMap(now);parts=parts.flatMap(now)}}
+  if((mode==='run'||mode==='line')&&S.story===R_story&&!isScr(s,parts[0])){let n=0;try{n=layFix(s,R_si,R_lay)}catch(e){console.warn('lay',e)}if(n){const now=c=>s.clips.includes(c)?[c]:s.clips.filter(x=>x.carvedFrom===(c.carvedFrom||c.id)&&x.takeId===c.takeId);kept=kept.flatMap(now);parts=parts.flatMap(now)}}
   if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
@@ -600,13 +612,15 @@ lanes.addEventListener('scroll',()=>{bgDirty=true;draw()});
 new ResizeObserver(()=>{if(S.story&&st()){layout();draw()}}).observe(lanes);
 
 const snapClips=()=>JSON.stringify({clips:sc().clips,pk:(st()&&st().pickups)||[]});
-function restoreSnap(j){const o=JSON.parse(j);if(Array.isArray(o))sc().clips=o;else{sc().clips=o.clips;const s_=st();if(s_)s_.pickups=(s_.pickups||[]).filter(p=>p.si!==S.scene).concat((o.pk||[]).filter(p=>p.si===S.scene))}
+function restoreSnap(j){const o=JSON.parse(j);if(o.ties&&sc().mix)for(const [id,was,now] of o.ties){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q&&tieSame(tieOf(q),now))tieSet(q,was)}if(o.free&&sc().mix)for(const [id,d] of o.free){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q)q.at=r3(Math.max(0,q.at-d))}if(Array.isArray(o))sc().clips=o;else{sc().clips=o.clips;const s_=st();if(s_)s_.pickups=(s_.pickups||[]).filter(p=>p.si!==S.scene).concat((o.pk||[]).filter(p=>p.si===S.scene))}
   /* Dec 15 2026: Undo after removing a track brought its takes back without the track, where nothing could see them. The track comes back too */
   const s=sc();for(const c of s.clips)if(!s.tracks.some(t=>t.id===c.trackId)){const t=(S.goneTracks||{})[c.trackId];if(!t)continue;const now=s.tracks.find(x=>x.name===t.name&&x.role===t.role);if(now)c.trackId=now.id;else{t.armed=false;s.tracks.push(t)}}
   try{renderListen()}catch(e){}}
 function pushUndo(){S.undo.push(snapClips());if(S.undo.length>150)S.undo.shift();S.redo=[]}
-function undo(){if(pickOff())return;if(!S.undo.length)return toast('Nothing to undo.',1800);S.redo.push(snapClips());restoreSnap(S.undo.pop());after()}
-function redo(){if(!S.redo.length)return toast('Nothing to redo.',1800);S.undo.push(snapClips());restoreSnap(S.redo.pop());after()}
+/* the snapshot that brings back what is here now, sounds that moved along with the lines included */
+function snapBack(j){const o=JSON.parse(j),n=snapClips();if(!o.free&&!o.ties)return n;const x=JSON.parse(n);if(o.free)x.free=o.free.map(([id,d])=>[id,-d]);if(o.ties)x.ties=o.ties.map(([id,a,b])=>[id,b,a]);return JSON.stringify(x)}
+function undo(){if(pickOff())return;if(!S.undo.length)return toast('Nothing to undo.',1800);const j=S.undo.pop();S.redo.push(snapBack(j));restoreSnap(j);after()}
+function redo(){if(!S.redo.length)return toast('Nothing to redo.',1800);const j=S.redo.pop();S.undo.push(snapBack(j));restoreSnap(j);after()}
 function after(){markDirty();layout();ui();renderLines()}
 const selClip=()=>sc().clips.find(c=>c.id===S.selClip);
 const within=(c,p)=>p>c.start+0.01&&p<c.start+c.out-c.in-0.01;
@@ -790,41 +804,44 @@ $('#bScriptCancel').onclick=closeEdit;
 function closeEdit(){$('#lines').hidden=false;$('#now').hidden=false;$('#editBox').hidden=true;$('#bEditScript').disabled=false}
 /* Dec 15 2026: which new line each old line became, worked out over the whole scene at once. Until then each take looked for the nearest line with its words,
    so with two lines that say the same thing ("Yes.") a line added above sent the second one's take to the first. Lines whose words changed are paired by where they sit. */
-function lineMap(O,N){const n=O.length,m=N.length,to=Array(n).fill(null),same=Array(n).fill(false),used=new Set(),who=l=>(l.speakers||[]).join('&'),w=(a,b)=>a.text!==b.text?0:who(a)===who(b)?1:0.9;
-  const D=Array.from({length:n+1},()=>new Float64Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){const x=w(O[i],N[j]);D[i][j]=Math.max(D[i+1][j],D[i][j+1],x?x+D[i+1][j+1]:0)}
-  for(let i=0,j=0;i<n&&j<m;){const x=w(O[i],N[j]);if(x&&D[i][j]===x+D[i+1][j+1]){to[i]=j;same[i]=true;used.add(j);i++;j++}else if(D[i+1][j]>=D[i][j+1])i++;else j++}
-  for(let i=0;i<n;i++)if(to[i]==null){let b=-1;for(let j=0;j<m;j++)if(!used.has(j)&&N[j].text===O[i].text&&(b<0||Math.abs(j-i)<Math.abs(b-i)))b=j;if(b>=0){to[i]=b;same[i]=true;used.add(b)}}
-  for(let i=0;i<n;i++)if(to[i]==null){let k=i;while(k<n&&to[k]==null)k++;const a=i?to[i-1]:-1,z=k<n?to[k]:m,free=[];for(let j=a+1;j<z;j++)if(!used.has(j))free.push(j);if(free.length===k-i)for(let q=i;q<k;q++){to[q]=free[q-i];used.add(to[q])}i=k}
+/* exact: only lines whose words are the same. out, in_: lines that went to another page, and lines that came from one: they aren't a rewording of anything here */
+function lineMap(O,N,exact,out,in_){const n=O.length,m=N.length,to=Array(n).fill(null),same=Array(n).fill(false),used=new Set(in_||[]),who=l=>(l.speakers||[]).join('&'),w0=(a,b)=>a.text!==b.text?0:who(a)===who(b)?1:0.9,w=(i,j)=>out&&out.has(i)||in_&&in_.has(j)?0:w0(O[i],N[j]);
+  const D=Array.from({length:n+1},()=>new Float64Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){const x=w(i,j);D[i][j]=Math.max(D[i+1][j],D[i][j+1],x?x+D[i+1][j+1]:0)}
+  for(let i=0,j=0;i<n&&j<m;){const x=w(i,j);if(x&&D[i][j]===x+D[i+1][j+1]){to[i]=j;same[i]=true;used.add(j);i++;j++}else if(D[i+1][j]>=D[i][j+1])i++;else j++}
+  for(let i=0;i<n;i++)if(to[i]==null&&!(out&&out.has(i))){let b=-1;for(let j=0;j<m;j++)if(!used.has(j)&&N[j].text===O[i].text&&(b<0||Math.abs(j-i)<Math.abs(b-i)))b=j;if(b>=0){to[i]=b;same[i]=true;used.add(b)}}
+  if(!exact)for(let i=0;i<n;i++)if(to[i]==null){let k=i;while(k<n&&to[k]==null)k++;const a=i?to[i-1]:-1,z=k<n?to[k]:m,free=[],mine=[];for(let j=a+1;j<z;j++)if(!used.has(j))free.push(j);for(let q=i;q<k;q++)if(!(out&&out.has(q)))mine.push(q);if(free.length===mine.length)mine.forEach((q,x)=>{to[q]=free[x];used.add(to[q])});i=k}
   return{to,same}}
 /* Dec 12 2026: one routine applies a new script to any story, from the editor or from the folder.
    Takes follow their words to the new line; takes on words that changed stay put and are reported. */
 function applyScriptText(id,txt){
-  const prev=S.story;S.story=id;let moved=0,lostT=0,aside=0;const p=parseScript(txt);
+  const prev=S.story;S.story=id;let moved=0,lostT=0,aside=0,at_=i=>i;const p=parseScript(txt);
   try{const s=st();
-  const was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&P.lines[c.cue])c.lineText=P.lines[c.cue].text; /* Dec 13 2026: always from the script the line numbers belong to. A piece cut from a straight read kept the read's first line, so David's last line turned into line 1 when a line was cut. */if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
+  let was=S.parsed[id]||parseScript(s.script||'');s.scenes.forEach((sc_,i)=>{const P=was[i];if(P)for(const c of sc_.clips){if(c.cue!=null&&P.lines[c.cue])c.lineText=P.lines[c.cue].text; /* Dec 13 2026: always from the script the line numbers belong to. A piece cut from a straight read kept the read's first line, so David's last line turned into line 1 when a line was cut. */if(c.cueEnd!=null&&c.cueEnd!==c.cue&&P.lines[c.cueEnd])c.lineEndText=P.lines[c.cueEnd].text}});
+  const lays=new Map();s.scenes.forEach(x=>{for(const [k,v] of Object.entries(layPairs(x)))if(k[0]!=='L')lays.set(k,v)});
+  const R=rescene(s,was,p);was=S.parsed[id]=R.was;const cur=prev===id?R.to[S.scene]:null;if(prev===id&&cur!=null&&cur!==S.scene){if(typeof TP!=='undefined'&&TP.key===id+':'+S.scene)TP.key=id+':'+cur;S.scene=cur}
   /* a take none of whose lines survive in the new script is set aside (still in the take list), so the mix never plays words that are gone */
   /* Dec 12 2026: a straight read's line marks follow their words too (they were left on old line numbers, so a line added
      before them put another voice's line on top of the read) */
-  const maps=s.scenes.map((x,i)=>was[i]&&p[i]?lineMap(was[i].lines,p[i].lines):null);
+  const maps=s.scenes.map((x,i)=>was[i]&&p[i]?R.maps[i]||lineMap(was[i].lines,p[i].lines):null);
   s.scenes.forEach((x,i)=>{const M=maps[i];if(M)M.to.forEach((j,k)=>{if(j==null||M.same[k])return;const a=tpNorm(was[i].lines[k].text),b=tpNorm(p[i].lines[j].text);if(a&&b&&a!==b){const t=x._said||(x._said={});t[b]=t[a]||a}})}); /* what a reworded line used to say, so its place on the picture still finds it */
   const sounds=s.scenes.map((x,i)=>{if(!maps[i]||!x.mix||!(x.mix.cues||[]).length)return null;const its=dlgItems(i);return x.mix.cues.filter(c=>c.line!=null).map(c=>({c,t:cueAt(c,its)}))}); /* where every sound is before anything moves */
   /* Dec 15 2026: a line that's gone from the script leaves a straight read too. It stayed in the read's sound, on the end of the line before it */
   const gone=s.scenes.map(()=>[]);s.scenes.forEach((x,i)=>{const M=maps[i];if(!M)return;M.to.forEach((j,k)=>{if(j!=null)return;for(const c of x.clips.slice())if(!c.muted&&c.marks&&c.marks.some(m=>m.i===k)&&c.marks.some(m=>m.i!==k))carveRun(x,c,k,k,true,i);
-    for(const c of x.clips)if(c.cue===k&&endCue(c)===k&&!c.dub&&!c.imported&&!isScr(x,c)&&(!c.muted||c.carvedFrom&&!gone[i].includes(c)&&x.clips.some(y=>!y.muted&&y.carvedFrom===c.carvedFrom)))gone[i].push(c)})});
+    for(const c of x.clips)if(c.cue===k&&endCue(c)===k&&!c.dub&&!c.imported&&!isScr(x,c)&&(!c.muted||c.carvedFrom&&!gone[i].includes(c)&&!x.clips.some(y=>!y.muted&&y.cue===k&&endCue(y)===k&&!y.dub&&!y.imported&&!isScr(x,y))&&x.clips.some(y=>!y.muted&&y.carvedFrom===c.carvedFrom)))gone[i].push(c)})}); /* one hole for each line: the take in use, or the piece of the read that stood there. Counting both closed it twice, and the next lines ran into each other */
   p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i],M=maps[i];if(!sc_||!P)return;for(const c of sc_.clips){if(!c.marks||!c.marks.length)continue;
     const out=[];for(const m of c.marks){if(!P.lines[m.i])out.push(m);else if(M.same[m.i])out.push(M.to[m.i]===m.i?m:{...m,i:M.to[m.i]})}
     c.marks=out.length?out.sort((x,y)=>x.t-y.t):undefined}});
-  p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i];if(!sc_||!P)return;const now=new Set(q.lines.map(l=>l.text));for(const c of sc_.clips){if(c.cue==null||c.muted)continue;const b=c.cueEnd!=null?c.cueEnd:c.cue;let any=false;for(let k=c.cue;k<=b;k++){const l=P.lines[k];if(!l||!l.speakers.length||now.has(l.text)){any=true;break}}if(!any){c.muted=true;aside++}}});
+  p.forEach((q,i)=>{const sc_=s.scenes[i],P=was[i];if(!sc_||!P)return;const now=new Set(q.lines.map(l=>l.text));for(const c of sc_.clips){if(c.cue==null||c.muted)continue;const b=c.cueEnd!=null?c.cueEnd:c.cue;let any=false;for(let k=c.cue;k<=b;k++){const l=P.lines[k];if(!l||!l.speakers.length||now.has(l.text)){any=true;break}}if(!any){c.muted=true;c._used=1;aside++}}});
   p.forEach((q,i)=>{const sc_=s.scenes[i],M=maps[i];if(!sc_)return;for(const c of sc_.clips){if(c.cue==null||!c.lineText)continue;
       if(M&&M.to[c.cue]!=null){const a=c.cue,b=c.cueEnd,j=M.to[a];if(j!==a){c.cue=j;if(b!=null)c.cueEnd=b+j-a;delete c.lineId}if(b!=null&&b!==a&&M.same[b]&&M.to[b]>=j)c.cueEnd=M.to[b];if(!M.same[a]){if(!c.muted)lostT++}else if(j!==a)moved++;continue}
       if(M&&c.cueEnd!=null&&c.cueEnd>c.cue){let k=c.cue;while(k<=c.cueEnd&&M.to[k]==null)k++;if(k<=c.cueEnd){const b=c.cueEnd;c.cue=M.to[k];c.lineText=q.lines[c.cue].text;let z=b;while(z>k&&M.to[z]==null)z--;c.cueEnd=Math.max(c.cue,M.to[z]);c.lineEndText=q.lines[c.cueEnd].text;delete c.lineId;moved++;continue}} /* its first line is gone: it belongs to the first one that's left */
       /* Dec 15 2026: none of its lines are in the script any more. Its line number is let go and its words are kept, so it comes back if they do. It used to keep the number, and became a take of whatever line came next */
-      if(M&&c.cue<M.to.length&&!c.imported){const was_=c.name;c.lost={text:c.lineText,end:c.cueEnd!=null&&c.cueEnd!==c.cue?c.lineEndText:undefined,cue:c.cue,name:was_};c.cue=null;c.cueEnd=null;c.marks=undefined;delete c.lineId;c.muted=true;c.name=was_+' · its line isn\'t in the script';continue}
+      if(M&&c.cue<M.to.length&&!c.imported){const was_=c.name;c.lost={text:c.lineText,end:c.cueEnd!=null&&c.cueEnd!==c.cue?c.lineEndText:undefined,cue:c.cue,name:was_,used:!c.muted||c._used?1:undefined};delete c._used;c.cue=null;c.cueEnd=null;c.marks=undefined;delete c.lineId;c.muted=true;c.name=was_+' · its line isn\'t in the script';continue}
       if(q.lines[c.cue]&&q.lines[c.cue].text===c.lineText)continue;
       let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lineText&&(best<0||Math.abs(j-c.cue)<Math.abs(best-c.cue)))best=j});
       if(best>=0){const d=best-c.cue;c.cue=best;if(c.cueEnd!=null)c.cueEnd+=d;delete c.lineId;moved++}else if(!c.muted)lostT++}});
   p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(!c.lost||c.cue!=null)continue;const who=(sc_.tracks||[]).find(t=>t.id===c.trackId);let best=-1;q.lines.forEach((l,j)=>{if(l.text===c.lost.text&&(!who||who.role!=='char'||(l.speakers||[]).includes(who.name))&&(best<0||Math.abs(j-c.lost.cue)<Math.abs(best-c.lost.cue)))best=j});if(best<0)continue;
-      c.cue=best;c.cueEnd=best;if(c.lost.end){const z=q.lines.findIndex((l,j)=>j>best&&l.text===c.lost.end);if(z>0)c.cueEnd=z}c.lineText=c.lost.text;c.name=c.lost.name;delete c.lost;delete c.lineId}});
+      c.cue=best;c.cueEnd=best;if(c.lost.end){const z=q.lines.findIndex((l,j)=>j>best&&l.text===c.lost.end);if(z>0)c.cueEnd=z}c.lineText=c.lost.text;c.name=c.lost.name;if(c.lost.used&&!sc_.clips.some(y=>y!==c&&!y.muted&&y.trackId===c.trackId&&y.cue!=null&&y.cue<=c.cueEnd&&endCue(y)>=c.cue)){c.muted=false;placeInScript2(sc_,c)}delete c.lost;delete c.lineId}});
   /* v28: a take over several lines (a straight read) keeps its last line too, so a line added in the middle falls inside it */
   p.forEach((q,i)=>{const sc_=s.scenes[i];if(!sc_)return;for(const c of sc_.clips){if(c.cueEnd==null||!c.lineEndText)continue;if(q.lines[c.cueEnd]&&q.lines[c.cueEnd].text===c.lineEndText&&c.cueEnd>=c.cue)continue;
       let best=-1;q.lines.forEach((l,j)=>{if(j>=c.cue&&l.text===c.lineEndText&&(best<0||Math.abs(j-c.cueEnd)<Math.abs(best-c.cueEnd)))best=j});if(best>=0)c.cueEnd=best;else c.cueEnd=Math.min(c.cueEnd,(p[i]?p[i].lines.length:1)-1)}});
@@ -832,19 +849,24 @@ function applyScriptText(id,txt){
   /* a sound stays with its line, and stays at its moment: if its line is gone, it's tied to whatever is playing there now */
   sounds.forEach((list,i)=>{if(!list)return;const its=dlgItems(i);for(const {c,t} of list){const j=maps[i].to[c.line-1];if(j!=null)c.line=j+1;if(Math.abs(cueAt(c,its)-t)>0.02)anchor(c,t,its)}});
   /* and the hole it would leave is closed: the next line starts where the one that's gone did. A scene with places on the picture stays put */
-  gone.forEach((list,i)=>{const x=s.scenes[i];if(!list.length||staysPut(x)||(S.scene===i&&prev===id&&onPlaces()))return;for(const g of list.filter(c=>c.muted).sort((a,b)=>b.start-a.start)){const at=g.start+voiceIn(g).on,nx=x.clips.filter(c=>!c.muted&&c.cue!=null&&!isScr(x,c)&&c.start>=g.start+(g.out-g.in)*0.5).sort((a,b)=>a.start-b.start)[0];if(!nx)continue;
+  gone.forEach((list,i)=>{const x=s.scenes[i];if(!list.length&&!(R.holes[i]||[]).length||staysPut(x)||(S.scene===i&&prev===id&&onPlaces()))return;for(const g of list.filter(c=>c.muted).map(g=>({at:g.start+voiceIn(g).on,mid:g.start+(g.out-g.in)*0.5})).concat(R.holes[i]||[]).sort((a,b)=>b.at-a.at)){const at=g.at,nx=x.clips.filter(c=>!c.muted&&c.cue!=null&&!isScr(x,c)&&c.start>=g.mid).sort((a,b)=>a.start-b.start)[0];if(!nx)continue;
     const d=nx.start+voiceIn(nx).on-at;if(d>0.01)tailBy(x,nx.cue-1,-d)}});
   while(s.scenes.length<p.length)s.scenes.push({tracks:null,clips:[],exports:0});p.forEach((q,i)=>ensureTracks(s,i,q));
+  R.incoming.forEach((list,i)=>{if(list.length){comeIn(s,i,list);for(const b of list){moved+=b.clips.filter(c=>!c.muted).length;for(const c of b.clips)stampLine(c,i)}}});
+  p.forEach((q,i)=>layFix(s.scenes[i]&&s.scenes[i],i,Object.fromEntries(lays),false));
+  /* every plan file in the folder is named by the page's number, so each page that has a new number writes its own */
+  if(R.moved)p.forEach((q,i)=>PLANS_DUE.add(id+'|'+i)),clearTimeout(MX.wt),MX.wt=setTimeout(plansOut,900);
+  at_=i=>R.to[i]!=null?R.to[i]:Math.min(i,p.length-1);
   }finally{S.story=prev}
   try{markDirty()}catch(e){}
-  return {moved,lostT,aside,scenes:p.length}}
+  return {moved,lostT,aside,scenes:p.length,at:at_}}
 function scriptToast(title,r,fromFolder){const bits=[];if(fromFolder)bits.push(title+': the new script from the folder is in.');if(r.moved)bits.push(r.moved+' take'+(r.moved>1?'s':'')+' followed '+(r.moved>1?'their lines':'its line')+' to the new place.');if(r.aside)bits.push(r.aside+' take'+(r.aside>1?'s':'')+' of words that are gone '+(r.aside>1?'were':'was')+' set aside.');if(r.lostT>0)bits.push(r.lostT+' take'+(r.lostT>1?'s are':' is')+' on lines whose words changed: check Tracks.');if(bits.length)setTimeout(()=>toast(bits.join(' '),10000),300)}
 $('#bScriptApply').onclick=async()=>{
   if(A.recording||A.saving)return toast('Stop recording first.');
   const txt=$('#scriptTa').value;const p=parseScript(txt);const s=st();
-  const lost=s.scenes.slice(p.length).filter(x=>x.clips.length).length;
-  if(lost&&!await ask('Scenes with audio would drop off','The new script has fewer scenes. '+lost+' scene'+(lost>1?'s':'')+' with recorded clips at the end would be hidden (the audio stays in storage).','Apply anyway'))return;
-  const r=applyScriptText(S.story,txt);S.scene=Math.min(S.scene,p.length-1);S.cue=0;scriptToast('',r,false);
+  const out=scenesLeaving(s,scenes(),p);
+  if(out.length&&!await ask(out.length>1?out.length+' scenes with recordings aren\'t in the new script':'A scene with recordings isn\'t in the new script',out.slice(0,6).map(P=>P.title).join(', ')+'. '+(out.length>1?'They\'re':'It\'s')+' put away whole, and '+(out.length>1?'come':'comes')+' back if you put '+(out.length>1?'them':'it')+' back in the script.','Apply'))return;
+  const r=applyScriptText(S.story,txt);S.scene=Math.max(0,Math.min(S.scene,p.length-1));S.cue=0;scriptToast('',r,false);
   closeEdit();openScene(Math.min(S.scene,p.length-1));
 };
 
@@ -1128,7 +1150,7 @@ const GAPV=()=>{const g=+prefs.gap;return isFinite(g)&&g>=0&&g<=3?g:0.4};
 function convDone(c){return!!(c&&c.conv&&c.in>=c.conv.cin-0.02&&c.out<=c.conv.cout+0.02)}
 function srcOf(c,useConv){if(useConv&&c.conv&&T.has(c.conv.takeId))return{tk:T.get(c.conv.takeId),base:c.conv.base,conv:true};return{tk:T.get(c.takeId),base:0,conv:false}}
 function useConvExport(){const e=$('#expConv');return!!(e&&e.checked)}
-function askHtml(title,html,yes){return new Promise(res=>{$('#mTitle').textContent=title;$('#mBody').innerHTML=html;$('#mYes').textContent=yes||'OK';$('#mYes').hidden=!yes;$('#mNo').textContent=yes?'Cancel':'Close';$('#modal').hidden=false;const done=v=>{$('#modal').hidden=true;$('#mYes').hidden=false;$('#mNo').textContent='Cancel';$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
+function askHtml(title,html,yes){return inTurn(res=>{$('#mTitle').textContent=title;$('#mBody').innerHTML=html;$('#mYes').textContent=yes||'OK';$('#mYes').hidden=!yes;$('#mNo').textContent=yes?'Cancel':'Close';$('#modal').hidden=false;const done=v=>{$('#modal').hidden=true;$('#mYes').hidden=false;$('#mNo').textContent='Cancel';$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
 function updateBanner(){
   if(typeof FRAMED!=='undefined'&&FRAMED)return;const b=$('#banner');if(!b)return;
   const any=Object.values(S.stories).some(x=>x.scenes&&x.scenes.some(y=>y.clips&&y.clips.length));
@@ -1213,7 +1235,7 @@ function markPickup(){
   const t=A.playing&&!A.recording?curPos():S.playhead;let i=lineAt(t);if(i==null)i=S.cue;if(i==null)return;
   const l=scenes()[S.scene].lines[i];if(!l||l.note||l.sfx)return toast('No spoken line there.');
   if(isPickup(S.scene,i))return toast('Line '+(i+1)+' is already flagged for a retake.');
-  pickups().push({si:S.scene,i,at:Date.now()});markDirty();renderLines();renderListen();
+  pushUndo();pickups().push({si:S.scene,i,at:Date.now()});markDirty();renderLines();renderListen();
   toast('⚑ Flagged for a retake: line '+(i+1)+', '+l.speakers.join(' & ')+'.',2500);
 }
 function clearPickupLines(si,set){const s=st();if(!s.pickups||!set||!set.size)return;const n=s.pickups.length;s.pickups=s.pickups.filter(p=>!(p.si===si&&set.has(p.i)));if(s.pickups.length!==n)renderListen()}
@@ -1223,13 +1245,13 @@ const SP={on:false,busy:false};
 async function playStory(){
   if(A.recording)return toast('Stop recording first.');
   if(SP.on){SP.on=false;stopPlay();renderListen();return}
-  const s=st(),i=s.scenes.findIndex(x=>x.clips.some(c=>!c.muted));
+  const s=st(),i=s.scenes.findIndex((x,k)=>k<scenes().length&&x.clips.some(c=>!c.muted));
   if(i<0)return toast('Nothing recorded in this story yet.');
   SP.on=true;renderListen();await openScene(i);S.playhead=0;await play();
 }
 async function storyNext(){
-  const s=st();let i=S.scene+1;while(i<s.scenes.length&&!s.scenes[i].clips.some(c=>!c.muted))i++;
-  if(i>=s.scenes.length){SP.on=false;renderListen();toast('That\'s the end of the story.');return}
+  const s=st();let i=S.scene+1;while(i<scenes().length&&!s.scenes[i].clips.some(c=>!c.muted))i++;
+  if(i>=scenes().length){SP.on=false;renderListen();toast('That\'s the end of the story.');return}
   await openScene(i);S.playhead=0;await play();
 }
 function respace(si){
@@ -1259,7 +1281,7 @@ async function exportStory(){
   if(A.recording)return toast('Stop recording first.');
   const s=st(),def=storyDef(S.story),sr=48000,conv=$('#lsConv').checked,lead=0.4,gapS=2;
   const plan=[];let tot=lead;
-  for(let si=0;si<s.scenes.length;si++){const scn=s.scenes[si],cs=scn.clips.filter(c=>{if(c.muted)return false;const tr=scn.tracks.find(t=>t.id===c.trackId);return tr&&tr.role==='char'});if(!cs.length)continue;
+  for(let si=0;si<scenes().length;si++){const scn=s.scenes[si],cs=scn.clips.filter(c=>{if(c.muted)return false;const tr=scn.tracks.find(t=>t.id===c.trackId);return tr&&tr.role==='char'});if(!cs.length)continue;
     await loadTakes(cs.flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));let end=0;for(const c of cs)end=Math.max(end,c.start+c.out-c.in);plan.push({si,scn,cs,off:tot,end});tot+=end+gapS}
   if(!plan.length)return toast('Nothing recorded in this story yet.');
   $('#bMix').disabled=true;$('#bMix').textContent='Building…';await new Promise(r=>setTimeout(r,30));
@@ -1331,7 +1353,7 @@ const castSig=c=>[(c.voiceName||'').toLowerCase(),c.stability,c.similarity,c.sty
 /* translated, and with the accent he asked for */
 function convNow(c,cast){return convDone(c)&&!(cast&&(withAccent(cast)||/\|v2\|/.test(c.conv.sig||''))&&c.conv.sig!==castSig(cast))}
 function convPlan(scope){
-  const s=st(),out={},sis=scope==='scene'?[S.scene]:s.scenes.map((_,i)=>i);
+  const s=st(),out={},sis=scope==='scene'?[S.scene]:scenes().map((_,i)=>i); /* only pages that are in the script: a page that was put away isn't paid for */
   for(const si of sis){const scn=s.scenes[si];for(const c of scn.clips){
     if(c.muted)continue;const tr=scn.tracks.find(t=>t.id===c.trackId);if(!tr||tr.role!=='char')continue;
     const cast=castOf(tr.name),tv=troupeFind(cast.voiceName);
@@ -1358,7 +1380,7 @@ async function convertFlow(scope){
   if(!xiKey())return toast('Paste your ElevenLabs key first, in Cast & voices.',6000);
   if(XI.job)return toast('Voice Magic is still translating '+XI.job+'. One at a time, so nothing is paid for twice.',6000);
   const story0=S.story,si0=S.scene;XI.job=(storyDef(story0)||{}).title||'another title';try{
-  {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
+  {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'&&si<scenes().length||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
   if(S.story!==story0||S.scene!==si0)return;
   const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
   if(XI.credErr&&!/missing the permission user_read/i.test(XI.credErr)&&/key id|invalid|unauthori|401|only valid api keys/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
@@ -1719,7 +1741,7 @@ function scratchSegs(c){
   for(let j=0;j<ms.length;j++){const from=j===0?c.in:Math.max(c.in,markIn(ms[j])),to=Math.min(c.out,j+1<ms.length?Math.max(from+0.05,markOut(ms[j+1])):c.out);if(to-from>=0.15)o.push({i:ms[j].i,from,to})}
   return o;
 }
-function askPromote(lo,hi,info){return new Promise(res=>{
+function askPromote(lo,hi,info){return inTurn(res=>{$('#mYes').hidden=false;$('#mNo').textContent='Cancel';
   $('#mTitle').textContent='Use this scratch read as the keepers?';
   $('#mBody').innerHTML='<p>Each line goes onto its character\'s track at the moment you read it, and becomes that line\'s keeper. The scratch read stays as it is.</p>'
     +'<p class="pr-row"><label>From line <input type="number" id="prFrom" min="'+(lo+1)+'" max="'+(hi+1)+'" value="'+(lo+1)+'"></label> <label>to line <input type="number" id="prTo" min="'+(lo+1)+'" max="'+(hi+1)+'" value="'+(hi+1)+'"></label></p>'
@@ -1735,7 +1757,7 @@ async function promoteScratch(c,all,only){
   if(A.recording)return;const s=sc(),scr=all?s.tracks.find(t=>t.role==='scratch'):s.tracks.find(t=>t.id===c.trackId);if(!scr||scr.role!=='scratch'||(!all&&c.cue==null))return;
   const srcs=all?s.clips.filter(x=>x.trackId===scr.id&&!x.muted&&x.cue!=null):c.grp?s.clips.filter(x=>x.grp===c.grp&&!x.muted&&x.trackId===c.trackId):[c];
   if(!srcs.length)return toast('This scene has no scratch read yet.',3000);
-  await loadTakes(srcs.map(x=>x.takeId));if(srcs.some(x=>!T.get(x.takeId)))return toast('That take\'s audio is missing from this browser.');
+  await held('the scratch read is opening',()=>loadTakes(srcs.map(x=>x.takeId)));if(sc()!==s||A.recording)return;if(srcs.some(x=>!T.get(x.takeId)))return toast('That take\'s audio is missing from this browser.');
   const ls=scenes()[S.scene].lines,segs0=srcs.flatMap(x=>scratchSegs(x).map(g=>({...g,src:x}))).filter(g=>ls[g.i]&&!ls[g.i].note&&ls[g.i].speakers&&ls[g.i].speakers.length),byLine={};
   for(const g of segs0){const o=byLine[g.i];if(!o||(g.src.at||0)>(o.src.at||0))byLine[g.i]=g}
   const segs=Object.values(byLine).sort((x,y)=>x.i-y.i);
@@ -1793,16 +1815,16 @@ function carveRun(s,x,lo,hi,cut=true,si=S.scene){
   if(!out.length)return null;s.clips.splice(k,1,...out);return out}
 function keepClip(c){
   if(c.lost)return toast('Those words aren\'t in the script now, so there\'s no line to put it on. Put the line back in the script and the take comes back with it.',7000);
-  const s=sc(),tr=s.tracks.find(t=>t.id===c.trackId);let ls=clipLines(c,tr);if((!ls||!ls.length)&&c.cue!=null)ls=[c.cue];const set=new Set(ls||[]);
-  pushUndo();const lost_=tidyTake(c); /* dead air and clicks around the voice go as he chooses it. Undo brings them back */
+  const s=sc(),tr=s.tracks.find(t=>t.id===c.trackId);const set=new Set(c.cue!=null?saidLines(c,tr):[]);
+  const lay0=layPairs(s);pushUndo();const lost_=tidyTake(c); /* dead air and clicks around the voice go as he chooses it. Undo brings them back */
   const tk_=c.muted&&!c.dub&&!isScr(s,c)&&c.cue!=null&&!onPlaces(),had=new Set(s.clips);let was=tk_?inUse(s,c.trackId,c.cue,endCue(c)):null;
   c.muted=false;
-  if(set.size)for(const x of s.clips.slice()){if(x!==c&&x.trackId===c.trackId&&!x.muted&&!x.dub&&x.marks){const xl=clipLines(x,tr);if(xl.some(i=>set.has(i))&&xl.some(i=>!set.has(i)))carveRun(s,x,Math.min(...set),Math.max(...set))}}
+  if(set.size)for(const x of s.clips.slice()){if(x!==c&&x.trackId===c.trackId&&!x.muted&&!x.dub&&x.marks){const xl=saidLines(x,tr);if(xl.some(i=>set.has(i))&&xl.some(i=>!set.has(i)))carveRun(s,x,Math.min(...set),Math.max(...set))}}
   if(tk_&&!was)was=s.clips.find(x=>!had.has(x)&&x.muted&&x.trackId===c.trackId&&x.cue===c.cue&&endCue(x)===endCue(c))||null; /* the piece of a straight read it stands in for */
   if(was){const hole=holeAfter(s,was);takeOver(s,c,was);if(hole)tailBy(s,endCue(c),-hole)}
   else if(tk_&&s.clips.some(x=>x!==c&&!x.muted&&x.cue!=null&&!isScr(s,x)&&(x.cue>endCue(c)?x.start<c.start+c.out-c.in-0.05:endCue(x)<c.cue&&x.start+x.out-x.in>c.start+0.05))){const i0=c.in;placeInScript(s,c);c.in=i0} /* the line had no take in use and its old spot is taken: it goes between its neighbours */
-  for(const x of s.clips){if(x===c||x.trackId!==c.trackId||x.muted||x.dub)continue;let xl=clipLines(x,tr);if((!xl||!xl.length)&&x.cue!=null)xl=[x.cue];if((xl||[]).some(i=>set.has(i)))x.muted=true}
-  try{repairScene(s,S.scene)}catch(e){console.warn('repair',e)} /* a read that runs over another voice's line opens up for it now. It used to wait for the next time the scene was opened, and then lines moved by themselves */
+  for(const x of s.clips){if(x===c||x.trackId!==c.trackId||x.muted||x.dub)continue;const xl=x.cue!=null?saidLines(x,tr):[];if(xl.some(i=>set.has(i)))x.muted=true}
+  try{layFix(s,S.scene,lay0)}catch(e){console.warn('lay',e)} /* a read that runs over another voice's line opens up for it now. It used to wait for the next time the scene was opened, and then lines moved by themselves */
   markDirty();bgDirty=true;ui();renderLines();renderTakes();
   toast('★ '+(tr?tr.name+' · ':'')+c.name+' is the keeper.'+(lost_>0.3?' '+lost_.toFixed(1)+' s of dead air trimmed off.':''),2800);
 }
@@ -1843,7 +1865,7 @@ function v7Init(){
   $('#bRespace').onclick=()=>{if(A.recording)return;pushUndo();respace(S.scene);markDirty();layout();ui();toast('Timing replaced: lines re-spaced '+GAPV()+' s apart in this scene. Ctrl+Z puts it back.',4000)};
   $('#bRespaceAll').onclick=async()=>{if(A.recording)return;if(!await ask('Replace the timing in every scene?','Lays out the used takes in every scene of this story again, '+GAPV()+' s apart, in script order. Lines kept from a scratch read keep their own timing, and overdubs stay where they are. Ctrl+Z only works on the scene you have open, so this can\'t be undone.','Replace the timing'))return;st().scenes.forEach((_,i)=>respace(i));markDirty();layout();ui();toast('Every scene re-spaced.',3000)};
   $('#pkList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const row=b.closest('.pk'),si=+row.dataset.si,i=+row.dataset.i;
-    if(b.dataset.a==='x'){st().pickups=pickups().filter(p=>!(p.si===si&&p.i===i));markDirty();renderListen();renderLines();return}
+    if(b.dataset.a==='x'){if(si===S.scene)pushUndo();st().pickups=pickups().filter(p=>!(p.si===si&&p.i===i));markDirty();renderListen();renderLines();return}
     if(si!==S.scene)await openScene(si);const l=scenes()[S.scene].lines[i];S.cue=i;if(l&&l.speakers.length){const t=sc().tracks.find(x=>x.name===l.speakers[0]);if(t)sc().tracks.forEach(x=>x.armed=x===t)}ui();renderLines();scrollCue()};
   $('#xiSave').onclick=async()=>{const v=$('#xiKeyIn').value.trim();if(!v)return toast('Paste the key into the box first.');xiSetKey(v);$('#xiKeyIn').value='';
     try{await xi('/v1/voices');loadAcctVoices();toast('ElevenLabs accepted the key. It\'s saved in this Chrome only.',5000)}catch(e){if(e.code==='invalid_api_key'||(e.status===401&&!/permission/i.test(e.message))){xiSetKey('');toast('ElevenLabs didn\'t accept that key. Copy it again from ElevenLabs and paste it.',8000)}else toast('Key saved. ElevenLabs said: '+e.message,9000)}
@@ -1875,7 +1897,7 @@ function v7Init(){
   showLatency();requestAnimationFrame(tick);v7Init();v10Init();
   let seen=false;try{seen=!!localStorage.getItem('mpbooth.help7')}catch(e){}if(!seen&&!FRAMED)openHelp();
   if(C.fromFolder){const n=FS.state==='ok'?await fsFillTakes(S.files):0;await openScene(S.scene);toast('Your sessions are back, from the copy in your folder'+(C.saved.savedAt?', saved '+new Date(C.saved.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'')+'.'+(n?' '+n+' recording'+(n>1?'s':'')+' came back with them.':''),12000)}
-  if(FS.state==='ok')fsBackfill();
+  if(FS.state==='ok')fsBackfill();liveOffer().catch(e=>console.warn('live',e));
   if(location.protocol!=='file:'&&!window.isSecureContext)toast('Open this file straight from your computer in Chrome so the mic works.',8000);
 })();
 }

@@ -10,3 +10,7 @@ dev/eye/test/site/
 node_modules/
 __pycache__/
 dev/eye/test/.tools/
+
+# pictures a test drops where it was run from
+dev/booth/*.png
+dev/booth/shots/

@@ -163,16 +163,19 @@ function lineText(si,n){const p=scenes()[si==null?S.scene:si],l=p&&p.lines[n-1];
 function dlgItems(si){
   si=si==null?S.scene:si;const s=sceneOf(si),solo=s.tracks.some(t=>t.solo&&t.role==='char'),out=[];
   for(const c of s.clips){if(c.muted)continue;const tr=s.tracks.find(t=>t.id===c.trackId);if(!tr||tr.role!=='char')continue;
-    const line=c.cue!=null?c.cue+1:null;out.push({c,tr,start:c.start,end:c.start+c.out-c.in,line,lineEnd:c.cueEnd!=null?c.cueEnd+1:line,off:!!(tr.muted||(solo&&!tr.solo))})}
+    const line=c.cue!=null?c.cue+1:null;out.push({c,tr,si,start:c.start,end:c.start+c.out-c.in,line,lineEnd:c.cueEnd!=null?c.cueEnd+1:line,off:!!(tr.muted||(solo&&!tr.solo))})}
   return out.sort((a,b)=>a.start-b.start||(a.line||0)-(b.line||0));
 }
 function dlgEnd(items){let e=0;for(const it of items)e=Math.max(e,it.end);return e}
 /* Dec 15 2026: word times are measured from where the clip began when they were found (words._in). Until then a trim left every word pointing at the wrong sound.
    Words trimmed away don't show; n is the word's number in the line, and stays the same */
 function wordsOf(c,all){const w=c&&c.words;if(!w||!w.list||!w.list.length)return null;const d=(w._in!=null?w._in:c.in)-c.in,len=c.out-c.in,o=w.list.map((x,i)=>({...x,n:i+1,s:r3(x.s+d),e:r3(x.e+d)}));return all?o:o.filter(x=>x.e>0.03&&x.s<len-0.03).map(x=>({...x,s:Math.max(0,x.s),e:Math.min(len,x.e)}))}
+/* Dec 16 2026: where each line starts inside a straight read that's still in one piece. A sound on line 4 of a page read straight through played at the start of the read */
+function lineStarts(it){const c=it.c;if(it.line===it.lineEnd||!c.marks||c.marks.length<2)return[[it.line,it.start]];const o=new Map();for(const m of marksOf(c,it.si).slice().sort((a,b)=>a.t-b.t))o.set(m.i+1,c.start+Math.max(0,(o.size?markIn(m):c.in)-c.in));if(!o.has(it.line))o.set(it.line,it.start);return[...o].sort((a,b)=>a[1]-b[1])}
+function startOf(it,line){if(it.line===it.lineEnd)return it.start;const L=lineStarts(it).filter(x=>x[0]<=line).sort((a,b)=>b[0]-a[0])[0];return L?L[1]:it.start}
 function cueAt(q,items){
   if(q._drag!=null)return q._drag;
-  if(q.line!=null){const its=items.filter(x=>x.line!=null);const it=its.find(x=>q.line>=x.line&&q.line<=x.lineEnd);if(it){const W=q.word&&wordsOf(it.c,true),w=W&&W[q.word-1];return Math.max(-0.5,it.start+(w?Math.max(0,Math.min(it.end-it.start,w.s)):0)+(q.offset||0))}
+  if(q.line!=null){const its=items.filter(x=>x.line!=null);const it=its.find(x=>q.line>=x.line&&q.line<=x.lineEnd);if(it){const W=q.word&&wordsOf(it.c,true),w=W&&W[q.word-1];return Math.max(-0.5,(w?it.start+Math.max(0,Math.min(it.end-it.start,w.s)):startOf(it,q.line))+(q.offset||0))}
     const prev=its.filter(x=>x.lineEnd<q.line).pop();if(prev)return Math.max(-0.5,prev.end+0.25+(q.offset||0));const next=its.find(x=>x.line>q.line);if(next)return Math.max(-0.5,next.start-0.25+(q.offset||0))}
   return q.at||0;
 }
@@ -186,7 +189,7 @@ function anchor(q,t,items){
   t=r3(Math.max(-0.5,t));q.at=t;const its=items.filter(x=>x.line!=null);
   let it=null;for(const x of its)if(x.start<=t+0.0005)it=x;if(!it)it=its[0];
   delete q.word;
-  if(it){q.line=it.line;q.offset=r3(t-it.start);const W=wordsOf(it.c);if(W&&it.line===it.lineEnd){let k=-1;for(let i=0;i<W.length;i++)if(it.start+W[i].s<=t+0.02)k=i;if(k>=0&&t-(it.start+W[k].s)<=0.6){q.word=W[k].n;q.offset=r3(t-(it.start+W[k].s))}}}else{q.line=null;q.offset=0}
+  if(it){let at=it.start;q.line=it.line;for(const [n,st] of lineStarts(it))if(st<=t+0.0005){q.line=n;at=st}q.offset=r3(t-at);const W=wordsOf(it.c);if(W&&it.line===it.lineEnd){let k=-1;for(let i=0;i<W.length;i++)if(it.start+W[i].s<=t+0.02)k=i;if(k>=0&&t-(it.start+W[k].s)<=0.6){q.word=W[k].n;q.offset=r3(t-(it.start+W[k].s))}}}else{q.line=null;q.offset=0}
 }
 
 function speech(items){const iv=items.filter(x=>!x.off).map(x=>[x.start,x.end]).sort((a,b)=>a[0]-b[0]),out=[];for(const v of iv){const l=out[out.length-1];if(l&&v[0]-l[1]<1.3)l[1]=Math.max(l[1],v[1]);else out.push(v.slice())}return out}
@@ -658,7 +661,8 @@ async function writePlanAway(story,si){
 /* "It isn't there" and "it can't be read just now" are different: only the first means a new file may be written */
 async function planFile(path){try{return await fsReadFile(path)}catch(e){if(e&&e.name==='NotFoundError')return null;throw e}}
 async function writePlan(si,force){
-  si=si==null?S.scene:si;if(FS.state==='err'||FS.state==='need')PLANS_DUE.add(S.story+'|'+si);
+  si=si==null?S.scene:si;if(!S.story||!scenes()||!scenes()[si]||!sceneOf(si))return false; /* a page that's gone since the change was made: its plan failed, and that was told as "Couldn't write to the folder" */
+  if(FS.state==='err'||FS.state==='need')PLANS_DUE.add(S.story+'|'+si);
   if(FS.state!=='ok'||window.__lvmSecond)return false;const path=planPath(si),story=S.story;
   try{FS.busy++;
     const f=await planFile(path);
@@ -673,6 +677,8 @@ async function writePlan(si,force){
   catch(e){PLANS_DUE.add(story+'|'+si);fsFail(e);return false}finally{FS.busy--}
 }
 function planLater(story,si){PLANS_DUE.add(story+'|'+si);clearTimeout(MX.wt);MX.wt=setTimeout(plansOut,10000)}
+/* Dec 16 2026: plan files are named by the page's number. A plan made before a page was added or moved is about another page now: it's known by its words, and goes there. Returns the page it's about; -1: none of them */
+function planPage(o,si){const T=(o.lines||[]).filter(l=>l&&l.text&&(l.who||!l.note)).map(l=>l.text);if(!T.length)return si;const fit=P=>{const L=new Set(P.lines.map(l=>l.text));return T.filter(t=>L.has(t)).length/T.length},P=scenes();if(!P[si]||!P[si].lines.length)return si;const here=fit(P[si]);if(here>=0.34)return si;let b=-1,bf=here;P.forEach((q,i)=>{const f=fit(q);if(f>bf){bf=f;b=i}});return b>=0?b:here>0?si:-1}
 async function pullProposal(si){
   si=si==null?S.scene:si;const story=S.story,path=planPath(si),dirp=path.slice(0,path.lastIndexOf('/')),pre=path.slice(path.lastIndexOf('/')+1).replace(/\.mix\.json$/,'')+'.from-';
   let d;try{d=FS.dir;for(const p of dirp.split('/'))d=await d.getDirectoryHandle(p)}catch(e){return false}
@@ -697,13 +703,18 @@ async function pullPlan(si,f){
   {const mine=planObj(si);if(!o.picture&&mine.picture)o.picture=mine.picture; // a plan that doesn't name a picture leaves the picture alone
   if(planKey(o)===planKey(mine))return false}
   if(!o.updatedBy||o.updatedBy==='booth'){setTimeout(()=>writePlan(si,true),0);return false} // the booth's own file, older than what's on screen: the screen wins
+  {const to=planPage(o,si);if(to!==si){const name=path.replace(/\.mix\.json$/,'')+'.for-another-page_'+Date.now()+'.json';try{await fsWrite(name,txt)}catch(e){delete MX.known[path+'#txt'];fsFail(e);return false}
+    if(S.story!==story){delete MX.known[path+'#txt'];return false}
+    if(to<0)toast('The mix plan '+o.updatedBy+' saved for this page has none of its lines in it, so it wasn\'t used. It\'s kept in the mix folder.',9000);
+    else{const q=await mergePlan(o,to,path);if(S.story!==story||A.recording||A.saving){delete MX.known[path+'#txt'];return false}const prev=S.scene;S.scene=to;const u=S.undo,r=S.redo,mu=MX.undo,mr=MX.redo;S.undo=[];S.redo=[];MX.undo=[];MX.redo=[];try{applyPlan(q,to)}finally{S.scene=prev;S.undo=u;S.redo=r;MX.undo=mu;MX.redo=mr}markDirty();PLANS_DUE.add(story+'|'+to);toast('Mix plan by '+o.updatedBy+' is about '+(scenes()[to].title||'page '+(to+1))+', which has a new number now. It went there.',9000)}
+    setTimeout(()=>writePlan(si,true),0);clearTimeout(MX.wt);MX.wt=setTimeout(plansOut,900);return false}}
   o=await mergePlan(o,si,path);if(S.story!==story||A.recording||A.saving){delete MX.known[path+'#txt'];return false}
   try{const r=applyPlan(o,si);markDirty();toast('Mix plan updated by '+o.updatedBy+': '+r.cues+' sound'+(r.cues===1?'':'s')+(r.moved.length?', line'+(r.moved.length>1?'s ':' ')+r.moved.join(', ')+' moved':'')+(r.picture?', and the picture':'')+'.'+(o.both?' Where you\'d both changed something, yours stayed.':'')+' Undo puts it back.',7000);
     setTimeout(()=>writePlan(si,true),0);prepareMix($('#mxConv').checked).then(()=>{if(curPage()==='mix'){MX.renderTl();MX.renderInsp()}});return true}
   catch(e){toast('Couldn\'t use the mix plan file: '+(e.message||e),8000);return false}
 }
 MX.pull=async function(first){if(this.pullBusy||FS.state!=='ok'||!S.story||A.recording||A.saving||jobOn())return;this.pullBusy=true;try{const got=(await pullProposal())||(await pullPlan());if(!got&&first)await writePlan()}finally{this.pullBusy=false}};
-async function writeMissingPlans(){if(FS.state!=='ok')return;const s=st();for(let si=0;si<s.scenes.length;si++){if(si===S.scene)continue;const path=planPath(si);let f=null;try{f=await fsReadFile(path)}catch(e){}if(!f&&(s.scenes[si].clips.length||(s.scenes[si].mix&&s.scenes[si].mix.cues.length)))await writePlan(si,true)}}
+async function writeMissingPlans(){if(FS.state!=='ok')return;const s=st();for(let si=0;si<scenes().length;si++){if(si===S.scene||!s.scenes[si])continue;const path=planPath(si);let f=null;try{f=await fsReadFile(path)}catch(e){}if(!f&&(s.scenes[si].clips.length||(s.scenes[si].mix&&s.scenes[si].mix.cues.length)))await writePlan(si,true)}}
 
 /* ---------- files for Claude and GPT ---------- */
 let guideDone=false;

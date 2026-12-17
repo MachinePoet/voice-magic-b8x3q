@@ -85,7 +85,7 @@ function clearOf(d,sr,from,to,voiceFirst){for(const k of readVoice(d,sr).clicks)
    The read itself isn't touched: it's set aside whole, and each line is a window onto the same recording, at the moment he said it. His pauses stay,
    as silence, so a click between two lines is gone. Undo, or Make keeper on the read in Takes, puts it back. */
 function readLines(c,tr){const ls=scenes()[S.scene].lines,ok=i=>{const l=ls[i];return l&&!l.note&&!l.sfx&&l.speakers&&l.speakers.includes(tr.name)};
-  if(c.marks&&c.marks.length>1){const o=c.marks.slice().sort((x,y)=>x.t-y.t).map(m=>m.i);if(new Set(o).size===o.length&&o.every(ok))return o}
+  if(c.marks&&c.marks.length>1){const o=c.marks.slice().sort((x,y)=>x.t-y.t).map(m=>m.i);if(new Set(o).size===o.length&&o.every(i=>ls[i]&&!ls[i].note&&!ls[i].sfx))return o}
   const o=[];for(let i=c.cue;i<=(c.cueEnd!=null?c.cueEnd:c.cue);i++)if(ok(i))o.push(i);return o}
 /* each line of a read as a window on the recording; lines said with no air between them stay together */
 function readPieces(c,tk,lines){
@@ -112,7 +112,8 @@ async function cutReads(only){
       const W=wordsOf(c);if(W&&keep!==false)x.words={...c.words,_in:g.in,list:W.filter(w=>w.s>=d-0.05&&w.s<g.out-c.in).map(w=>({w:w.w,s:r3(Math.max(0,w.s-d)),e:r3(Math.min(g.out-g.in,w.e-d))}))};else delete x.words;
       stampLine(x,S.scene);s.clips.push(x);n++}
     c.muted=true}
-  const now=dlgItems();for(const [q,t] of at)if(t!=null)anchor(q,t,now);
+  /* a sound stays tied to its line, and at its moment */
+  const now=dlgItems(),ties=[];for(const [q,t] of at){if(t==null)continue;const w=tieOf(q),it=now.find(x=>q.line>=x.line&&q.line<=x.lineEnd),d=t-cueAt(q,now);if(it&&t>it.start-1.5&&t<it.end+0.02){if(Math.abs(d)>0.0005)q.offset=r3((q.offset||0)+d)}else anchor(q,t,now);ties.push([q.id,w,tieOf(q)])}tieUndo(ties);
   DLGBUF.clear();MX.seam=0;MX.dirty();after();MX.render();wordsBar();
   toast('Cut into '+n+' lines, each where you said it. Your read is kept whole in Takes; Undo puts it back.'+(joined.length?' Lines '+joined.join(', ')+' run together with no breath, so they stay as one.':'')+(cant.length?' One read had no clear breaths between lines, so it stays whole.':''),9000)}
 function readBar(){const el=$('#mxReads');if(!el||!S.story||!st())return;const r=openReads();el.hidden=!r.length;if(!r.length){el.innerHTML='';return}
