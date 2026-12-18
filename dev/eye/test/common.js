@@ -1,6 +1,6 @@
 // Shared by Eye Magic's and Progress's tests: an invented title (The Night Ferry), its read, its mix and its board, and the way tests report.
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path'),mock=require('./mockfs.js');
-const PORT=8769,ID='night-ferry',ART=__dirname+'/made-up/',b64=x=>Buffer.from(x).toString('base64'),pic=n=>fs.readFileSync(ART+n).toString('base64'),r3=x=>Math.round(x*1000)/1000;
+const PORT=+process.env.EPORT||8769,ID='night-ferry',ART=__dirname+'/made-up/',b64=x=>Buffer.from(x).toString('base64'),pic=n=>fs.readFileSync(ART+n).toString('base64'),r3=x=>Math.round(x*1000)/1000;
 const LINES=[['MACHINE POET','The ferry leaves at midnight and nobody ever asks where it goes.'],['MACHINE POET','A heron takes the tickets.'],['MACHINE POET','He bites each one twice.'],['MACHINE POET','Twice for luck, he says.'],
   ['HERON','You are carrying far too much luggage for Tuesday.'],['MACHINE POET','I only brought a lamp.'],['MACHINE POET','He weighed it like a fish.'],['MACHINE POET','The river kept the change.']];
 const fm=(o={})=>`---\ntitle: ${o.title||'The Night Ferry'}\nid: ${o.id||ID}\nnote: 112\ngroup: Shorts\norder: 1\nstatus: ${o.status||'working'}\n---\n`;

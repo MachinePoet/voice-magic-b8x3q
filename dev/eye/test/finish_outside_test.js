@@ -8,11 +8,11 @@ test(async()=>{const mine=x=>x.ev(()=>LZS.cutChange(()=>{const s=LZS.CUT.doc.sho
   ok('bringing it in takes the board\'s shots, frames and times',d.n===7&&d.endx===75&&d.t2===b.shots[2].cue.t,d);ok('and keeps everything he added: the key, the flash, the breath, the shake, the words, the captions',d.keys===1&&d.trans==='flash'&&d.life==='breath'&&d.amt===1.5&&d.fx===1&&d.tx===1&&d.cap===0.66,d);
   await x.p.keyboard.press('Control+z');await x.wait(400);ok('one Ctrl+Z takes the new board back out',await x.ev(()=>LZS.CUT.doc.shots.length)===8);
   // the cut's own file changes in the folder
-  const y=await open('slice',{files:await x.dump()});const o=await y.json(CUT);o.fx=[];o.captions.y=0.7;await y.ev(([k,t])=>__OUT(k,t),[CUT,JSON.stringify(o)]);ok('a cut changed in the folder comes in, and he\'s told',await until(y,()=>y.ev(()=>LZS.CUT.doc.captions.y===0.7&&/changed in the folder/.test(document.getElementById('toast').textContent)),9000));
-  await y.p.keyboard.press('Control+z');await y.wait(400);known('and Ctrl+Z gives him back the one he had (there\'s nothing to undo)',await y.ev(()=>LZS.CUT.doc.fx.length)===1);
+  const y=await open('slice',{files:await x.dump()});const o=await y.json(CUT);o.fx=[];o.captions.y=0.7;await y.ev(([k,t])=>__OUT(k,t),[CUT,JSON.stringify(o)]);ok('a cut changed in the folder comes in, and he\'s told',await until(y,()=>y.ev(()=>LZS.CUT.doc.captions.y===0.7&&/saved this cut|looking at now/.test(document.getElementById('toast').textContent)),9000));
+  await y.p.keyboard.press('Control+z');await y.wait(400);ok('and Ctrl+Z gives him back the one he had',await y.ev(()=>LZS.CUT.doc.fx.length)===1);
   // it changes while he has an unsaved edit of his own
-  const z=await open('slice',{files:await x.dump()}),p=await z.json(CUT);p.captions.y=0.7;p.notes=[{id:'h1',at:1,text:'from the Hub',done:false}];await z.ev(([k,t])=>{LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.4});__OUT(k,t)},[CUT,JSON.stringify(p)]);await z.wait(7000);const q=await z.json(CUT);
-  ok('his own unsaved edit wins',q.finish.grain===0.4);known('and the outside change isn\'t silently lost under it',q.notes.some(n=>n.id==='h1')||Object.keys(await z.dump()).some(k=>k.startsWith(CUTDIR)&&/\.cut.*json$/.test(k)&&k!==CUT));
+  const z=await open('slice',{files:await x.dump()}),p=await z.json(CUT);p.captions.y=0.7;p.notes=[{id:'h1',at:1,text:'from the Hub',done:false}];await z.ev(([k,t])=>{LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.4});__OUT(k,t)},[CUT,JSON.stringify(p)]);await z.wait(7000);const q=await z.json(CUT),q2=await z.json(CUT.replace('_v1.','_v2.'));
+  ok('his own unsaved edit wins, in a version of his own',!!q2&&q2.finish.grain===0.4);ok('and the outside change isn\'t silently lost under it',q.notes.some(n=>n.id==='h1')&&q.captions.y===0.7);
   // words on the places survive the trip through the cut
   const v=await open('slice',{files:files({b:{words:true}})});known('places keep their words in the cut',await v.ev(()=>(LZS.CUT.doc.place||[]).length===8&&LZS.CUT.doc.place.every(p=>p.text)));
   // slow Drive

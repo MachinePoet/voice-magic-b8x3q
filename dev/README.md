@@ -32,6 +32,16 @@ Every app is one self-contained HTML page, built from these sources.
 
 Never copy a build live by hand.
 
+`dev/test_all.sh` runs both gates without publishing. Run it for every change: the apps share code.
+
+## If a release goes wrong
+
+`dev/gate/rollback.sh voice` (or `eye`, or `progress`) shows what's live and what it would go back to. Add `--publish` and the version before is back, as a new commit. Then check the live site and copy the pages to Drive, the same as after any release.
+
+## Before a release that touches saving or opening
+
+`node dev/eye/test/compare_builds.js <old pages> <new pages>` takes every real title through the live version and the new one, and compares what opens and what's saved.
+
 ## The rules the gates hold
 
 - A test that judges nothing fails.

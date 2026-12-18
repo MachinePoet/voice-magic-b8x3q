@@ -1,0 +1,13 @@
+/* the page when a board or a cut can't be read (js/safe.js) */
+#lock{max-width:720px;margin:clamp(24px,9vh,96px) auto;padding:clamp(24px,3vw,40px)}
+#lock h2{margin:0 0 12px}
+#lock .lede{margin:0 0 24px}
+body.locked main>.page:not([data-page=settings]),body[data-page=settings] #lock{display:none!important}
+body.locked .top-acts{visibility:hidden}
+/* Settings stays open for the folders. What it says about the read waits until the title has been opened */
+body.locked .page[data-page=settings]:has(#fsRows) .panel:not(:has(#fsRows)){display:none}
+/* his work isn't in the folder yet */
+#unsaved{margin:0 0 18px;display:flex;gap:16px;align-items:center}
+#unsaved[hidden]{display:none}
+/* while a title opens, the one before it is still on the page: it can be seen, not touched. It only dims if that takes a moment */
+body.opening main{pointer-events:none;opacity:.45;transition:opacity .2s .35s}

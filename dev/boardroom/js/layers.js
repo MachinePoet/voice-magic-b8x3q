@@ -79,7 +79,7 @@ function drawSide(){
   g.strokeStyle=css('--line2');g.lineWidth=1;g.beginPath();g.moveTo(60,H/2);g.lineTo(W-20,H/2);g.stroke();
   g.strokeStyle=css('--mute');g.lineWidth=4;g.beginPath();g.moveTo(X(0),8);g.lineTo(X(0),H-8);g.stroke();g.fillStyle=css('--mute');g.font='600 11px Archivo,system-ui';g.fillText('plate',X(0)-32,H-8);
   L.forEach((l,i)=>{const xx=X(l.depth||0),y=24+i*26;g.strokeStyle=css('--gold')||'#d4a017';g.lineWidth=4;g.beginPath();g.moveTo(xx,y-10);g.lineTo(xx,y+10);g.stroke();g.fillStyle=css('--ink');g.font='600 12px Archivo,system-ui';const t=lname(l.file);g.fillText(t,Math.min(xx+8,W-g.measureText(t).width-4),y+4)});
-  cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),py=(e.clientY-r.top)*H/r.height,i=clamp(Math.round((py-24)/26),0,L.length-1);if(!L.length)return;cv.setPointerCapture(e.pointerId);LV.drag={i,undo:snap()};move(e)};
-  const move=e=>{if(!LV.drag)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,d=clamp((W-30-px)/(W-100)*10,0,10);L[LV.drag.i].depth=Math.round(d*10)/10;drawSide();CAM.draw();const dd=$$('#layers .ly-d')[LV.drag.i];if(dd)dd.textContent='depth '+L[LV.drag.i].depth.toFixed(1)};
-  cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;BD.undo.push(LV.drag.undo);BD.redo=[];LV.drag=null;touched(true);renderLayers()};
+  cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),py=(e.clientY-r.top)*H/r.height,i=clamp(Math.round((py-24)/26),0,L.length-1);if(!L.length)return;cv.setPointerCapture(e.pointerId);LV.drag={i,on:BD.doc};move(e)};
+  const move=e=>{if(!LV.drag)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,d=clamp((W-30-px)/(W-100)*10,0,10);if(!HAND.live(()=>{L[LV.drag.i].depth=Math.round(d*10)/10},{on:LV.drag.on})){LV.drag=null;return}drawSide();CAM.draw();const dd=$$('#layers .ly-d')[LV.drag.i];if(dd)dd.textContent='depth '+L[LV.drag.i].depth.toFixed(1)};
+  cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;LV.drag=null;HAND.done();renderLayers()};
 }

@@ -36,7 +36,7 @@ await p.keyboard.press('Escape');await p.waitForTimeout(300);console.log('two ta
 // watch the place of line 3 (MARA again) without recording
 await p.selectOption('#armSel',{label:'MARA'});await p.evaluate(()=>{window.__T.S.cue=2});await p.waitForTimeout(1700);
 console.log('line3 info',await p.evaluate(()=>document.getElementById('tpInfo').innerText.split('\n')[0]));
-await p.click('#tpWatch');await p.waitForTimeout(500);console.log('watch',JSON.stringify(await p.evaluate(()=>{const R=window.__T.TP.run;return R&&{rec:R.rec,s0:R.s0,rec_:window.__T.A.recording}})));
+await p.click('#tpWatch');await p.waitForFunction(()=>window.__T.TP.run,null,{timeout:8000}).catch(()=>{});await p.waitForTimeout(150);console.log('watch',JSON.stringify(await p.evaluate(()=>{const R=window.__T.TP.run;return R&&{rec:R.rec,s0:R.s0,rec_:window.__T.A.recording}})));
 await p.waitForFunction(()=>!window.__T.TP.run,null,{timeout:15000});console.log('watch ended, clips',await p.evaluate(()=>window.__T.sc().clips.filter(c=>c.toPic).length));
 // a line with no place records at the playhead
 await p.evaluate(t=>window.__ADDF(t+'/board/'+t+'_board_v2.board.json',JSON.stringify({format:'lazarus-board/1',place:[{scene:1,line:1,start:4,end:5.5}],shots:[]})),tid);

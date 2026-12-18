@@ -29,19 +29,19 @@ function fcpxmlDoc(plan,absDir){const d=CUT.doc,total=fr(cutEnd()),F=n=>n+'/24s'
 function edlDoc(plan){const d=CUT.doc;let s='TITLE: '+d.short.toUpperCase().slice(0,60)+' CUT V'+CUT.ver+'\nFCM: NON-DROP FRAME\n\n';
   plan.forEach((p,i)=>{s+=String(i+1).padStart(3,'0')+'  AX       V     C        '+tc(HANDLE)+' '+tc(HANDLE+p.dur)+' '+tc(p.a)+' '+tc(p.b)+'\n* FROM CLIP NAME: '+p.file+'\n\n'});return s}
 async function handOffLong(progress){if(REND.on)return;const d=CUT.doc;if(!d||!T_().length)return toast('Nothing to hand off yet.');if(!F.titlesOk)return progress('Choose the Titles folder first: the hand-off is a folder of files.',true);
-  REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');
-  try{progress('Getting ready…');await mediabunny();const miss=await allPictures();await fontsReady();
+  REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');const still=onThis(),moved=()=>{if(!still())throw new Error('moved')};
+  try{progress('Getting ready…');await mediabunny();const miss=await allPictures();await fontsReady();moved();
     if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(SH.def),true);const name='handoff'+(SH.si?'_s'+pad2(SH.si+1):'')+'_v'+CUT.ver,hd=await CUT.dir.getDirectoryHandle(name,{create:true}),sd=await hd.getDirectoryHandle('shots',{create:true});
     const plan=handoffPlan(),write=async(dir,n,data)=>{const fh=await dir.getFileHandle(n,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()};
-    for(const p of plan){const e=await encode({from:p.x.at-HANDLE/24,to:p.x.at+(p.dur+HANDLE)/24,shot:p.x.s.id,bitrate:24e6,audio:false,progress,label:'Shot '+p.n+' of '+plan.length});await write(sd,p.file,e.blob)}
-    const absDir=driveRoot()+'/'+cutDirPath(SH.def)+'/'+name;
+    for(const p of plan){const e=await encode({from:p.x.at-HANDLE/24,to:p.x.at+(p.dur+HANDLE)/24,shot:p.x.s.id,bitrate:24e6,audio:false,progress,label:'Shot '+p.n+' of '+plan.length,still});moved();await write(sd,p.file,e.blob)}
+    moved();const absDir=driveRoot()+'/'+cutDirPath(SH.def)+'/'+name;
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.otio',JSON.stringify(otioDoc(plan),null,2));
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.fcpxml',fcpxmlDoc(plan,absDir));
     await write(hd,cutStem()+'_cut_v'+CUT.ver+'.edl',edlDoc(plan));
     await write(hd,'README.md','# '+d.short+': cut v'+CUT.ver+' for DaVinci Resolve\n\nMade by Eye Magic on '+new Date().toLocaleString()+'.\n\n- `shots/`: every shot rendered as it looks in the cut (camera, lettering, effects, captions), 1080 x 1920 at 24 fps, with '+HANDLE+' frames held at each end for trimming.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.fcpxml`: open in Resolve with File > Import > Timeline. It points at the shots by their place in Drive ('+absDir+'); if Resolve can\'t find them, relink to the shots folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.otio`: the same timeline as OpenTimelineIO, with paths relative to this folder.\n- `'+cutStem()+'_cut_v'+CUT.ver+'.edl`: a CMX 3600 EDL of the picture, to check the cut points against.\n- The sound is the Voice Magic mix, '+(SND.file||'none')+', starting at '+SND.startsAt+' s.\n\nThe camera moves are baked into the shots: no timeline format carries them.\n'+(miss.length?'\nMissing when rendered: '+miss.join(', ')+'\n':''));
-    cutChange(()=>{(d.renders||(d.renders=[])).push({file:name+'/',kind:'handoff',at:new Date().toISOString(),seconds:r3(cutEnd()),frames:plan.reduce((a,p)=>a+p.dur+2*HANDLE,0),bytes:0,shots:plan.length})},true);
+    moved();cutStamp({file:name+'/',kind:'handoff',at:new Date().toISOString(),seconds:r3(cutEnd()),frames:plan.reduce((a,p)=>a+p.dur+2*HANDLE,0),bytes:0,shots:plan.length});
     progress('Handed off: '+plan.length+' shots, a .fcpxml, an .otio and an .edl in the cut folder\'s '+name+'. Resolve: File > Import > Timeline.');
-  }catch(e){progress(e.message==='stopped'?'Stopped.':'The hand-off didn\'t finish: '+(e.message||e),true)}
+  }catch(e){progress(e.message==='stopped'?'Stopped.':e.message==='moved'||!still()?MOVED:'The hand-off didn\'t finish: '+(e.message||e),true)}
   finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering')}}
 
 /* caption files: SRT and WebVTT from the captions as they show, LRC from the read's lines */

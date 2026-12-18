@@ -2,7 +2,12 @@
 const OUT={w:1080,h:1920,fps:24},AR=9/16;
 const EASES=[['smooth','Smooth'],['out','Hard start'],['in','Hard land'],['linear','Even']];
 const EASE={smooth:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t),linear:t=>t};
-const BD={doc:null,dir:null,file:'',sel:0,edit:'end',undo:[],redo:[],dirty:false,savedAt:0,saving:false,ver:1};
+const BD={doc:null,dir:null,file:'',sel:0,edit:'end',undo:[],redo:[],ver:1,savedAt:0,
+  opening:false, // from the moment he picks a title until its own board is drawn. Nothing can be changed then
+  dirty:false,   // a change not in the file yet
+  seq:0,         // counts changes, so a save knows whether another came while it ran
+  keep:null,     // the keeper that saves this board (safe.js)
+  lock:null}     // why it can't be read;
 
 function newDoc(def){return{format:'lazarus-board/1',help:'Read BOARD-GUIDE.md in the board folder. Shots start on a word of the read (cue: line, word, offset). Frames are rectangles in the painting\'s own pixels, always 9:16.',
   short:def.title,shortId:def.id,titleId:def.titleId,note:def.note||null,version:1,status:'draft',size:{w:OUT.w,h:OUT.h,fps:OUT.fps},captions:true,read:null,kinds:{},
@@ -58,19 +63,23 @@ const cueLabel=c=>{if(c&&c.t!=null){let w=null;for(const x of TM.words)if(x.at<=
 /* the first board: one shot per spoken line, on the newest painting, a gentle push in */
 async function seedShots(){
   const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
-  if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
+  if(paint){const b=await want(picBitmap(paint.path));if(b){pw=b.width;ph=b.height}}
   const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
   BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:TM.picture?{t:r3(L.start),line:L.line,word:1,offset:0}:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
 }
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
-function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
-function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+const HAND=gesture(BD,()=>snap(),()=>bumpIfApproved(),soft=>touched(soft));
+function change(fn,soft){HAND.done();if(!BD.doc||BD.opening)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
+function touched(soft){if(!BD.doc||BD.opening)return;BD.seq++;BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+/* what has been made from a version (its animatic, its hand-off) is a record, not a change: it doesn't start a new version, and Undo leaves it */
+function stamp(fn){HAND.done();if(!BD.doc||BD.opening)return;fn();touched(true)}
+function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(o,BD.doc)}
 const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
 function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
-function undo(){if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
-function redo(){if(!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
+function undo(){HAND.done();if(BD.opening)return;if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=stamped(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
+function redo(){HAND.done();if(BD.opening||!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=stamped(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
 function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.35)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.35)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
 function fileObj(){
   const d=JSON.parse(snap());
@@ -80,28 +89,53 @@ function fileObj(){
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
+const readBoard=def=>readNewest(boardDirPath(def),def.titleId,'board');
+/* hands the board as it is now to its keeper. He can go on to another title at once: the keeper sees it into the folder */
 async function saveBoard(){
-  if(!BD.doc||BD.saving)return;const def=SH.def;
-  if(!F.titlesOk){try{await idbPut('meta','board:'+def.id,snap())}catch(e){}BD.dirty=false;savedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
-  BD.saving=true;
-  try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(def),true);
-    const name=def.titleId+'_board_v'+BD.ver+'.board.json';
-    const fh=await BD.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(fileObj(),null,2));await w.close();
-    BD.file=name;BD.known=(await fh.getFile()).lastModified;BD.dirty=false;BD.savedAt=Date.now();savedUi();await writeGuide();
-  }catch(e){savedUi('Couldn\'t save: '+(e.message||e));}
-  finally{BD.saving=false}
+  clearTimeout(BD.wt);if(!BD.doc||BD.opening)return;const def=SH.def;
+  if(!F.titles){try{await idbPut('meta','board:'+def.id,snap())}catch(e){}BD.dirty=false;savedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
+  const k=BD.keep,seq=BD.seq,ver=BD.ver;
+  await keep(k,ver,fileObj(),r=>{
+    if(BD.keep!==k)return; // he's on another title by now
+    if(r.ver!==ver&&BD.ver===ver){const h=BD.doc.history,last=h&&h[h.length-1];if(last&&last.version===ver)last.version=r.ver;BD.ver=BD.doc.version=r.ver;verChip();toast(keptAside(r.ver,'board'),8000)}
+    BD.dir=k.dir;BD.file=r.name;BD.known=r.mod;BD.savedAt=Date.now();if(BD.seq===seq)BD.dirty=false;savedUi();writeGuide();if(r.theirs.length&&waits(BD,BD_HANDS,r.theirs))stamp(()=>{})});
+  if(BD.keep===k&&k.err)savedUi('Couldn\'t save: '+(k.err.message||k.err.name));
 }
 function savedUi(msg){const s=$('#saved');if(msg){s.textContent=msg;s.className='saved grow bad';return}
   s.className='saved grow';s.textContent=!BD.doc?'':BD.dirty?'Saving…':BD.savedAt?'Saved '+new Date(BD.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Saved'}
 async function loadBoard(){
-  const def=SH.def;BD.doc=null;BD.dir=null;BD.file='';BD.ver=1;BD.undo=[];BD.redo=[];BD.sel=0;BD.known=0;
-  if(F.titlesOk){try{BD.dir=await dirAt(F.titles,boardDirPath(def));let best=null;const re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_board_v(\\d+)\\.board\\.json$');
-      for await(const [name,h] of BD.dir.entries()){const m=h.kind==='file'&&name.match(re);if(m&&(!best||+m[1]>best.v))best={v:+m[1],h,name}}
-      if(best){const f=await best.h.getFile();BD.doc=JSON.parse(await f.text());BD.ver=best.v;BD.file=best.name;BD.known=f.lastModified}}catch(e){BD.dir=null}}
-  if(!BD.doc){const saved=await idbGet('meta','board:'+def.id);if(saved){try{BD.doc=JSON.parse(saved)}catch(e){}}}
-  if(BD.doc&&BD.doc.format!=='lazarus-board/1')BD.doc=null;
+  const def=SH.def,path=boardDirPath(def),unsaved=KEEPERS.get(keeperKey(path,def.titleId,'board'));clearTimeout(BD.wt);
+  Object.assign(BD,{doc:null,dir:null,file:'',ver:1,undo:[],redo:[],sel:0,known:0,dirty:false,savedAt:0,seq:0,keep:null,lock:null,hand:null,handIn:''});
+  if(unsaved){await want(keepNow(unsaved));if(unsaved.next){BD.lock={what:'board',why:'unsaved'};return false}} // his last change goes in before it's read back
+  const r=await want(readBoard(def));
+  if(r.state==='cant'){BD.lock={what:'board',why:r.why,name:r.name};return false}
+  BD.dir=r.dir||null;
+  // with a hand-written file above it, his next save goes above that one: the booth follows the highest number
+  BD.keep=keeper(path,def.titleId,'board',r.dir,r.state==='open'&&!r.above?r:null);
+  const hand=r.above&&handPlaces(r.above.o);
+  if(r.state==='open'){BD.doc=r.o;BD.ver=r.ver;BD.file=r.name;BD.known=r.mod;
+    if(hand&&r.above.mod>r.mod){const sc=new Set(hand.map(p=>p.scene));BD.doc.place=(BD.doc.place||[]).filter(p=>!sc.has(p.scene||1)).concat(hand);BD.handIn=r.above.name} // written after his last save: the newer places are the ones that count
+    return true}
+  const saved=await want(idbGet('meta','board:'+def.id));if(saved){try{const o=JSON.parse(saved);if(kindOfFile(o,'board')==='ours')BD.doc=o}catch(e){}}
+  if(!BD.doc&&hand)BD.hand=hand;
   return!!BD.doc;
 }
+/* someone else saves this board while it's open (safe.js) */
+/* a board as a list of separate things, each under its own name, so two versions can be held against each other and merged thing by thing */
+const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
+const inOrder=o=>Array.isArray(o)?o.map(inOrder):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,inOrder(o[k])])):o;
+function boardParts(d){const m=new Map(),put=(k,v)=>m.set(k,JSON.stringify(inOrder(v)));
+  for(const s of d.shots||[]){const c={...s};for(const k of WORKED_OUT)delete c[k];put('shot:'+s.id,c)}for(const p of d.place||[])if(p)put('place:'+(p.scene||1)+':'+p.line,p);for(const x of d.notes||[])if(x)put('note:'+x.id,x);
+  for(const k of Object.keys(d))if(!NOT_WORK.test(k)&&!k.startsWith('_'))put('also:'+k,d[k]);return m}
+function boardDiffer(a,b){const x=boardParts(a),y=boardParts(b);return[...new Set([...x.keys(),...y.keys()])].filter(k=>x.get(k)!==y.get(k))}
+/* theirs into his, only the things named */
+function boardMerge(mine,theirs,names){const d=JSON.parse(JSON.stringify(mine)),o=JSON.parse(JSON.stringify(theirs)),id={shot:s=>s.id,place:p=>(p.scene||1)+':'+p.line,note:n=>n.id},at={shot:'shots',place:'place',note:'notes'};
+  for(const name of names){const kind=name.slice(0,name.indexOf(':')),key=name.slice(kind.length+1);if(kind==='also'){if(key in o)d[key]=o[key];else delete d[key];continue}
+    const L=d[at[kind]]||(d[at[kind]]=[]),t=(o[at[kind]]||[]).find(x=>String(id[kind](x))===key),i=L.findIndex(x=>String(id[kind](x))===key);if(t){if(i<0)L.push(t);else L[i]=t}else if(i>=0)L.splice(i,1)}
+  return d}
+const BD_HANDS={busy:()=>PL.on,read:o=>o,snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
+/* line places someone wrote by hand for the booth: a first board starts from them, so saving it doesn't move any line */
+function handPlaces(o){const n=v=>v!=null&&isFinite(+v),pl=(Array.isArray(o.place)?o.place:[]).filter(p=>p&&n(p.line)&&n(p.start)&&n(p.end)).map(p=>({...p,scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end)}));return pl.length?pl:null}
 async function writeGuide(){if(!BD.dir||BD.guided===BD.dir)return;try{const fh=await BD.dir.getFileHandle('BOARD-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(BOARD_GUIDE);await w.close();BD.guided=BD.dir}catch(e){}}
 
 /* editing operations */
@@ -120,7 +154,8 @@ function removeShot(){const T=timed(),x=T[BD.sel];if(!x)return;if(T.length<2)ret
   change(()=>{BD.doc.shots.splice(BD.doc.shots.indexOf(x.s),1)});BD.sel=Math.max(0,BD.sel-1);renderAll(true);toast('Shot removed. The one before it runs on. Ctrl+Z brings it back.',3500)}
 function setCue(s,cue){change(()=>{s.cue=cue},true)}
 async function setPainting(s,path){
-  const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;
+  const at=OPENING.n,b=await picBitmap(path);s=at===OPENING.n&&BD.doc&&BD.doc.shots.find(x=>x.id===s.id);if(!s)return; // he went on to another title, or took the shot away, while it loaded
+  const pw=b?b.width:1080,ph=b?b.height:1920;
   change(()=>{const keep=s.painting===path;s.painting=path;if(!keep||!s.start){const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph)}else{s.start=fitIn(s.start,pw,ph);s.end=fitIn(s.end,pw,ph)}
     if(!keep){s.layers=[];s.plate=null;applyParts(s)}});
 }

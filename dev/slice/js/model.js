@@ -59,10 +59,20 @@ function textTime(x){return fxTime(x)}
 
 /* undo and saving */
 function cutSnap(){return JSON.stringify(CUT.doc)}
-function cutChange(fn,soft){if(!CUT.doc)return;CUT.undo.push(cutSnap());if(CUT.undo.length>150)CUT.undo.shift();CUT.redo=[];cutBumpIfApproved();fn();cutTouched(soft)}
-function cutTouched(soft){CUT.rev++;CUT.doc.updatedAt=new Date().toISOString();CUT.doc.updatedBy='slice';CUT.dirty=true;cutSavedUi();clearTimeout(CUT.wt);CUT.wt=setTimeout(saveCut,1200);qcSoon();renderCut(soft)}
-function cutUndo(){if(!CUT.undo.length)return toast('Nothing to undo.');CUT.redo.push(cutSnap());CUT.doc=JSON.parse(CUT.undo.pop());cutTouched();toast('Undone.',1500)}
-function cutRedo(){if(!CUT.redo.length)return;CUT.undo.push(cutSnap());CUT.doc=JSON.parse(CUT.redo.pop());cutTouched();toast('Redone.',1500)}
+const CHAND=gesture(CUT,()=>cutSnap(),()=>cutBumpIfApproved(),soft=>cutTouched(soft));
+/* nothing changes the cut while a film of it is being made, or while a proposal is playing in its place */
+CUT.held=()=>{if(AB.mine){toast('That\'s theirs playing, not your cut. Yours is back in a moment, or press Space.',4000);return true}if(!REND.on)return false;toast('The film is rendering, so the cut holds still. Press Stop on the Review page to change it now.',4000);return true};
+function cutChange(fn,soft){CHAND.done();if(!CUT.doc||CUT.opening||CUT.held())return;CUT.undo.push(cutSnap());if(CUT.undo.length>150)CUT.undo.shift();CUT.redo=[];cutBumpIfApproved();fn();cutTouched(soft)}
+function cutTouched(soft){if(!CUT.doc||CUT.opening)return;CUT.rev++;CUT.seq++;CUT.doc.updatedAt=new Date().toISOString();CUT.doc.updatedBy='slice';CUT.dirty=true;cutSavedUi();clearTimeout(CUT.wt);CUT.wt=setTimeout(saveCut,1200);qcSoon();renderCut(soft)}
+/* someone else saves this cut while it's open (safe.js) */
+const CUT_HANDS={busy:()=>PL.on||REND.on||!!AB.mine,read:o=>{try{const d=ownCut(o);return d&&d.shots.length?d:null}catch(e){return null}},snap:()=>cutSnap(),stamp(fn){CHAND.done();if(!CUT.doc||CUT.opening)return;fn();cutTouched(true)},
+  differ:(a,b)=>diffCut(normCut(a)||a,normCut(b)||b).map(c=>c.key),
+  shown(){BD.doc=CUT.doc;CUT.dirty=false;CUT.rev++;if(CUT.sel.k!=='shot')CUT.sel={k:'shot',id:null};loadTiming().then(()=>{CUT.rev++;renderCut()});soundFollows();topUi();cutSavedUi();renderCut();runQC()}};
+/* the films made from a version are a record, not a change: they don't start a new version, and Undo leaves them */
+function cutStamp(r){CHAND.done();if(!CUT.doc||CUT.opening)return;(CUT.doc.renders||(CUT.doc.renders=[])).push(r);cutTouched(true)}
+function cutStamped(s){const o=JSON.parse(s);if(CUT.doc&&CUT.doc.renders)o.renders=CUT.doc.renders;return stillWaiting(o,CUT.doc)}
+function cutUndo(){CHAND.done();if(CUT.opening||CUT.held())return;if(!CUT.undo.length)return toast('Nothing to undo.');CUT.redo.push(cutSnap());CUT.doc=cutStamped(CUT.undo.pop());cutTouched();soundFollows();toast('Undone.',1500)}
+function cutRedo(){CHAND.done();if(CUT.opening||CUT.held()||!CUT.redo.length)return;CUT.undo.push(cutSnap());CUT.doc=cutStamped(CUT.redo.pop());cutTouched();soundFollows();toast('Redone.',1500)}
 function cutBumpIfApproved(){if(CUT.doc&&CUT.doc.status==='approved'){CUT.ver++;CUT.doc.version=CUT.ver;CUT.doc.status='draft';CUT.doc.approved=null;CUT.file='';toast('The approved cut stays as it was. This edit starts v'+CUT.ver+'.',5000)}}
 /* a short's scenes each get their own cut: scene 1 is <short>_cut_vN, scene 2 is <short>_s02_cut_vN */
 const cutStem=()=>SH.def.titleId+(SH.si>0?'_s'+pad2(SH.si+1):'');
@@ -77,25 +87,35 @@ function cutFileObj(){
   d.timing={source:TM.src==='booth'?'Voice Magic read':TM.src==='file'?'picked read':'estimated from the script',length:cutEnd()};
   if(QC.last)d.qc={at:QC.last.at,problems:QC.last.items.filter(i=>i.level==='fix').length,warnings:QC.last.items.filter(i=>i.level==='look').length};
   return d}
+/* hands the cut as it is now to its keeper (safe.js). He can go on to another title at once: the keeper sees it into the folder */
 async function saveCut(){
-  if(!CUT.doc||CUT.saving)return;const def=SH.def;
-  if(!F.titlesOk){try{await idbPut('meta','cut:'+def.id+(SH.si?':'+SH.si:''),cutSnap())}catch(e){}CUT.dirty=false;cutSavedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
-  CUT.saving=true;
-  try{if(!CUT.dir)CUT.dir=await dirAt(F.titles,cutDirPath(def),true);
-    const name=cutStem()+'_cut_v'+CUT.ver+'.cut.json',fh=await CUT.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(cutFileObj(),null,2));await w.close();
-    CUT.file=name;CUT.known=(await fh.getFile()).lastModified;CUT.dirty=false;CUT.savedAt=Date.now();cutSavedUi();await writeCutGuide();
-  }catch(e){cutSavedUi('Couldn\'t save: '+(e.message||e))}
-  finally{CUT.saving=false}
+  clearTimeout(CUT.wt);if(!CUT.doc||CUT.opening)return;if(AB.mine){CUT.wt=setTimeout(saveCut,600);return}const def=SH.def;
+  if(!F.titles){try{await idbPut('meta','cut:'+def.id+(SH.si?':'+SH.si:''),cutSnap())}catch(e){}CUT.dirty=false;cutSavedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
+  const k=CUT.keep,seq=CUT.seq,ver=CUT.ver;
+  await keep(k,ver,cutFileObj(),r=>{
+    if(CUT.keep!==k)return; // he's on another title by now
+    if(r.ver!==ver&&CUT.ver===ver){CUT.ver=CUT.doc.version=r.ver;topUi();toast(keptAside(r.ver,'cut'),8000)}
+    CUT.dir=k.dir;CUT.file=r.name;CUT.known=r.mod;CUT.savedAt=Date.now();if(CUT.seq===seq)CUT.dirty=false;cutSavedUi();writeCutGuide();if(r.theirs.length&&waits(CUT,CUT_HANDS,r.theirs))CUT_HANDS.stamp(()=>{})});
+  if(CUT.keep===k&&k.err)cutSavedUi('Couldn\'t save: '+(k.err.message||k.err.name));
 }
 function cutSavedUi(msg){const s=$('#saved');if(!s)return;if(msg){s.textContent=msg;s.className='saved grow bad';return}
   s.className='saved grow';s.textContent=!CUT.doc?'':CUT.dirty?'Saving…':CUT.savedAt?'Saved '+new Date(CUT.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Saved'}
 async function loadCut(){
-  const def=SH.def;CUT.doc=null;CUT.dir=null;CUT.file='';CUT.ver=1;CUT.undo=[];CUT.redo=[];CUT.known=0;CUT.rev++;
-  if(F.titlesOk){try{CUT.dir=await dirAt(F.titles,cutDirPath(def));let best=null;const re=new RegExp('^'+cutStem().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_cut_v(\\d+)\\.cut\\.json$');
-      for await(const [name,h] of CUT.dir.entries()){const m=h.kind==='file'&&name.match(re);if(m&&(!best||+m[1]>best.v))best={v:+m[1],h,name}}
-      if(best){const f=await best.h.getFile();CUT.doc=normCut(JSON.parse(await f.text()));CUT.ver=best.v;CUT.file=best.name;CUT.known=f.lastModified}}catch(e){CUT.dir=null}}
-  if(!CUT.doc){const saved=await idbGet('meta','cut:'+def.id+(SH.si?':'+SH.si:''));if(saved){try{CUT.doc=normCut(JSON.parse(saved))}catch(e){}}}
+  const def=SH.def,path=cutDirPath(def),stem=cutStem(),unsaved=KEEPERS.get(keeperKey(path,stem,'cut')),lock=(why,name)=>{CUT.doc=null;CUT.lock={what:'cut',why,name};return false};clearTimeout(CUT.wt);
+  Object.assign(CUT,{doc:null,dir:null,file:'',ver:1,undo:[],redo:[],known:0,dirty:false,savedAt:0,seq:0,keep:null,lock:null});CUT.rev++;
+  if(unsaved){await want(keepNow(unsaved));if(unsaved.next)return lock('unsaved')} // his last change goes in before it's read back
+  const r=await want(readNewest(path,stem,'cut'));
+  if(r.state==='cant')return lock(r.why,r.name);
+  CUT.dir=r.dir||null;CUT.keep=keeper(path,stem,'cut',r.dir,r.state==='open'&&!r.above?r:null);
+  if(r.state==='open'){try{CUT.doc=ownCut(r.o)}catch(e){}if(!CUT.doc)return lock('damaged',r.name);CUT.ver=r.ver;CUT.file=r.name;CUT.known=r.mod;return true}
+  const saved=await want(idbGet('meta','cut:'+def.id+(SH.si?':'+SH.si:'')));if(saved){try{CUT.doc=ownCut(JSON.parse(saved))}catch(e){}}
   return!!CUT.doc}
+/* his own cut, from his file: what this version doesn't know stays in it, so a later version, the Hub or GPT doesn't lose its work when he saves.
+   What the page works out for the file each time (DERIVED) isn't kept. */
+const DERIVED=['lines','timing','qc','n','at','length','move','cueText','flags','from','to'];
+function keepUnknown(o,d){if(o&&d&&typeof o==='object'&&typeof d==='object')for(const k of Object.keys(o))if(!(k in d)&&!DERIVED.includes(k))d[k]=o[k]}
+function ownCut(o){const d=normCut(o);if(!d)return d;keepUnknown(o,d);keepUnknown(o.finish,d.finish);keepUnknown(o.captions,d.captions);
+  for(const a of['shots','fx','texts']){const was=new Map((Array.isArray(o[a])?o[a]:[]).filter(x=>x&&typeof x.id==='string').map(x=>[x.id.slice(0,40),x]));for(const x of d[a])keepUnknown(was.get(x.id),x)}return d}
 /* reading a cut from anyone (an agent's proposal included): unknown fields go, bad values fall back, and every problem is reported */
 function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.push({path:'format',code:'bad_format',msg:'format must be "lazarus-cut/1"'});return null}
   const num=(v,d)=>isFinite(+v)&&v!==null&&v!==''?+v:d,cue=(c,p)=>{if(!c)return null;if(typeof c!=='object'){errs.push({path:p,code:'bad_cue',msg:'cue must be {line, word, offset}'});return null}const L=lineOf(+c.line);if(!L)errs.push({path:p+'.line',code:'no_line',msg:'there is no line '+c.line+' in the read'});else if(c.word&&!L.words[c.word-1])errs.push({path:p+'.word',code:'no_word',msg:'line '+c.line+' has '+L.words.length+' words, not '+c.word});const o={line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset,0)};if(c.t!=null&&isFinite(+c.t)&&+c.t>=0)o.t=r3(+c.t);return o};
@@ -122,7 +142,7 @@ function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.p
       font:FONTS.some(f=>f[0]===x.font)?x.font:(place==='painting'?'Caveat':'Archivo'),size:num(x.size,null),color:typeof x.color==='string'?x.color:(place==='painting'?'#1d1a16':'#ffffff'),align:['left','center','right'].includes(x.align)?x.align:'center',
       reveal:['cut','fade','type','read','pop'].includes(x.reveal)?x.reveal:'fade',depth:clamp(num(x.depth,0),0,10),edge:x.edge!=null?!!x.edge:place==='screen',why:typeof x.why==='string'?x.why.slice(0,300):undefined})});
   if(o.captions&&typeof o.captions==='object'){const c=o.captions;d.captions={on:c.on!==false,style:CAP_STYLES.some(s=>s[0]===c.style)?c.style:'bold',y:clamp(num(c.y,0.7),0.1,0.9),words:clamp(Math.round(num(c.words,3)),1,8),size:clamp(num(c.size,68),24,160),upper:!!c.upper,skip:Array.isArray(c.skip)?c.skip.map(Number).filter(n=>n>0):[]}}
-  if(o.finish&&typeof o.finish==='object'){const f=o.finish;d.finish={exposure:clamp(num(f.exposure,0),-1,1),contrast:clamp(num(f.contrast,0),-1,1),saturation:clamp(num(f.saturation,0),-1,1),warmth:clamp(num(f.warmth,0),-1,1),grain:clamp(num(f.grain,0.22),0,1),vignette:clamp(num(f.vignette,0.25),0,1)}}
+  if(o.finish&&typeof o.finish==='object'){const f=o.finish;d.finish={exposure:clamp(num(f.exposure,0),-1,1),contrast:clamp(num(f.contrast,0),-1,1),saturation:clamp(num(f.saturation,0),-1,1),warmth:clamp(num(f.warmth,0),-1,1),grain:clamp(num(f.grain,0.22),0,1),vignette:clamp(num(f.vignette,0.25),0,1),...(f.mblur===false?{mblur:false}:{})}}
   normCut.errs=errs;return d}
 
 /* the guide agents read before they write a proposal */

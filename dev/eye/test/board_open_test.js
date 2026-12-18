@@ -16,4 +16,4 @@ test(async()=>{const x=await open('board');const before=await x.read(BOARD);
   const t=await y.ev(()=>({at:LZB.timed().map(t=>t.at),n:LZB.BD.doc.place.length}));ok('an older board gets its places and no shot moves',t.n===8&&same(t.at,s.shots.map(a=>a[0])),t);
   // an approved version never changes
   const z=await open('board',{files:files({b:{places:false,status:'approved'}})}),was=await z.read(BOARD);await z.wait(3500);
-  known('opening an approved board never rewrites the approved file (an older one, with no places, is rewritten on open)',await z.read(BOARD)===was)});
+  ok('opening an approved board never rewrites the approved file, an older one with no places too',await z.read(BOARD)===was)});

@@ -8,7 +8,7 @@ serve(){ # serve <dir>
   ( cd "$1" && exec python3 -m http.server "$PORT" >/dev/null 2>&1 ) & SRV=$!; trap 'kill $SRV 2>/dev/null' EXIT
   for i in $(seq 1 40); do curl -s -o /dev/null -m 2 "http://localhost:$PORT/" && return 0; sleep 0.25; done; blocked "the test server didn't start"; }
 
-run_one(){ t="$1"; n="$(basename "$t" .js)"; out="$LOG/$n.txt"; lim=300; [[ "$n" =~ ^(e2e_test|breaks_test|pairs_test)$ ]] && lim=600
+run_one(){ t="$1"; n="$(basename "$t" .js)"; out="$LOG/$n.txt"; lim=300; [[ "$n" =~ ^(e2e_test|breaks_test|pairs_test|hands_test)$ ]] && lim=600
   arg="shots/$n.png"; [ "$n" = "e2e_test" ] && arg="shots/e2e"
   ( cd "$HERE/test" && timeout $lim node "$t" "$arg" ) >"$out" 2>&1; code=$?; why=""
   [ $code -eq 124 ] && why="ran past $lim s"; [ -z "$why" ] && [ $code -ne 0 ] && why="exit $code"
@@ -36,6 +36,8 @@ publish(){ # publish "<message>" <paths...>: only those paths, checked again for
   [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || blocked "this clone isn't on main"
   git fetch -q origin main || blocked "couldn't reach GitHub"
   [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || blocked "someone published since this clone was made. Bring it up to date and run the gate again."
-  leak_check; git add -- "$@"; git diff --cached --quiet && { echo "Nothing new to publish."; return 0; }
+  leak_check; git add -- "$@"
+  local left; left=$( { git diff --name-only; git ls-files -o --exclude-standard; } | sort -u ); [ -n "$left" ] && { echo "NOT IN THIS PUBLISH (the other gate's, or forgotten?):"; echo "$left" | sed 's/^/  /'; }
+  git diff --cached --quiet && { echo "Nothing new to publish."; return 0; }
   git commit -qm "$msg" && git -c push.negotiate=true push -q origin main || blocked "the push failed"
   echo "PUBLISHED $(git log --oneline -1)"; }

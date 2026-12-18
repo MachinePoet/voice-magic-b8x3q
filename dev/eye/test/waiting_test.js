@@ -1,0 +1,12 @@
+// Bugs found by going looking on Dec 15 and not fixed yet. Each check says what should happen; KNOWN means it doesn't.
+const {open,test,ok,known,files,board,BOARD,CUTDIR,ID,until,b64,timing,script,plan}=require('./common'),CUT=CUTDIR+ID+'_cut_v1.cut.json';
+const L0='A new first line nobody expected.',SH=3,words=(t,a)=>t.split(' ').map((w,i)=>({word:w,at:a+i*0.33,end:a+0.29+i*0.33}));
+const moved=()=>{const p=plan();p.lines=[{line:1,who:'MACHINE POET',text:L0,start:0.5,end:2.5,words:words(L0,0.5)},...timing().map(l=>({...l,line:l.line+1,start:l.start+SH,end:l.end+SH,words:l.words.map(w=>({...w,at:w.at+SH,end:w.end+SH}))}))];
+  return{[`rec/scripts/${ID}.md`]:b64(script().replace('MACHINE POET: The ferry','MACHINE POET: '+L0+'\nMACHINE POET: The ferry')),[`rec/${ID}/mix/scene-01.mix.json`]:b64(JSON.stringify(p))}};
+test(async()=>{
+  let x=await open('board');const says=()=>x.ev(()=>document.getElementById('saved').textContent);await x.ev(()=>{__DENY=true;change(()=>{LZB.BD.doc.shots[0].note='edit'},true)});ok('a refused save says so',await until(x,async()=>/Couldn't save/.test(await says()),6000));await x.ev(()=>{__DENY=false});await x.wait(9000);
+  known('after Drive refuses a save, the page tries again by itself',(await x.json(BOARD)).shots[0].note==='edit');
+  x=await open('slice');await x.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.fx.push({id:'fx1',type:'shake',cue:{line:5,word:9,offset:0},dur:0.4,amount:0.6})}));await until(x,async()=>(await x.writes()).includes(CUT));await x.wait(400);const d=await x.dump(),o=await x.json(CUT);
+  o.marks=[{frame:101}];x=await open('slice',{files:{...d,[CUT]:b64(JSON.stringify(o))}});await x.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.3}));await x.wait(2500);const q=await x.json(CUT);ok('the cut saved',q.finish.grain===0.3);ok('what this version of the Finish doesn\'t know in a cut file survives a save',!!q.marks);
+  x=await open('slice',{files:{...d,...moved()}});known('an effect on a word stays on that word when a line is added to the script',await x.ev(()=>{const f=LZS.CUT.doc.fx[0],l=LZS.TM.lines.find(l=>l.line===f.cue.line);return l.text.includes('Tuesday')}));
+  x=await open('board',{files:{...files({b:{places:false}}),...moved()}});known('on a board with no places locked yet, a shot stays on its words when a line is added to the script',await x.ev(()=>{const s=LZB.BD.doc.shots.find(s=>s.id==='nf-3');return/heron takes/.test(LZB.TM.lines[s.cue.line-1].text)}));});

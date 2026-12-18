@@ -25,7 +25,7 @@ function pvTextRect(x){const cv=pvCanvas(),W=cv.width,H=cv.height;
 function pvPoint(e){const cv=pvCanvas(),b=cv.getBoundingClientRect();return{px:(e.clientX-b.left)*cv.width/b.width,py:(e.clientY-b.top)*cv.height/b.height}}
 /* which camera frame the playhead is on: the start, the end, a key, or a new key made where it stands */
 /* a camera frame stays on its painting (no black edges), unless the painting is smaller than the frame */
-function inPainting(f,s){const b=ART.ready.get(s.painting)||ART.ready.get(s.plate);if(!b)return f;const pw=dimW(b),ph=dimH(b);f.w=r3(Math.min(f.w,pw,ph*AR));const h=f.w/AR;f.x=r3(clamp(f.x,0,pw-f.w));f.y=r3(clamp(f.y,0,ph-h));if(f.h!=null)f.h=r3(h);return f}
+function inPainting(f,s){if(f.h!=null)f.h=r3(f.w/AR);const b=ART.ready.get(s.painting)||ART.ready.get(s.plate),it=ART.byPath.get(s.painting);if(!b&&!(it&&it.w))return f;const pw=b?dimW(b):it.w,ph=b?dimH(b):it.h;f.w=r3(Math.min(f.w,pw,ph*AR));const h=f.w/AR;f.x=r3(clamp(f.x,0,pw-f.w));f.y=r3(clamp(f.y,0,ph-h));if(f.h!=null)f.h=r3(h);return f}
 function camTarget(x,t,make){const s=x.s,k=x.len>0?(t-x.at)/x.len:0;if(k<0.03)return{f:s.start,what:'start'};if(k>0.97)return{f:s.end,what:'end'};
   for(const key of s.keys||[]){const kt=key.cue?cueTime(key.cue).t:x.at+(key.at||0);if(Math.abs(kt-t)<1.6/24)return{f:key,what:'key'}}
   if(!make)return null;const f=frameAt(x,t),key={cue:anchorAt(t,true),at:0,x:r3(f.x),y:r3(f.y),w:r3(f.w)};(s.keys||(s.keys=[])).push(key);return{f:key,what:'new key'}}
@@ -38,30 +38,31 @@ function pvInit(){const cv=pvCanvas();let drag=null;
     if(CUT.pick){const P=CUT.pick,x=T.find(y=>y.s.id===P.shot);CUT.pick=null;cv.style.cursor='';if(!x)return;const l=x.s.layers[P.li],t=clamp(PL.t,x.at,x.end-0.001),fd=depthFrame(frameAt(x,t),x.s.start,l.depth||0),k=cv.width/fd.w;
       cutChange(()=>{l.pivot={x:r3(fd.x+px/k),y:r3(fd.y+py/k)}},true);toast('Pivot set. Poses turn about that point.',3000);return}
     if(CUT.pinMode){const P=CUT.pinMode,x=T.find(y=>y.s.id===P.shot);if(x&&PL.t>=x.at&&PL.t<x.end){const l=x.s.layers[P.li],[X,Y]=layerSpace(x,l).from(px,py);cutChange(()=>{(l.pins||(l.pins=[])).push({id:uid().slice(0,8),x:r3(X),y:r3(Y)})},true);toast('Pin '+l.pins.length+' set. Add more, or press Done; then drag a pin to bend the layer on the word under the playhead.',3500)}return}
-    {const hit=pinsOnScreen().find(q=>Math.hypot(q.X-px,q.Y-py)<16);if(hit){cv.setPointerCapture(e.pointerId);drag={pin:hit,px,py,undo:cutSnap(),cue:anchorAt(PL.t,false)};return}}
-    if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T.find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside the selected shot to move its camera.');const undo=cutSnap(),tg=camTarget(x,PL.t,true);cv.setPointerCapture(e.pointerId);drag={cam:true,x,tg,px,py,f0:{x:tg.f.x,y:tg.f.y},undo};return}
+    {const hit=pinsOnScreen().find(q=>Math.hypot(q.X-px,q.Y-py)<16);if(hit){cv.setPointerCapture(e.pointerId);drag={pin:hit,px,py,on:CUT.doc,cue:anchorAt(PL.t,false)};return}}
+    if(CUT.camEdit&&CUT.sel.k==='shot'){const x=T.find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside the selected shot to move its camera.');cv.setPointerCapture(e.pointerId);drag={cam:true,x,tg:null,px,py,on:CUT.doc};return}
     if(CUT.sel.k!=='text')return;const x=CUT.doc.texts.find(y=>y.id===CUT.sel.id);if(!x)return;const r=pvTextRect(x);if(!r)return;
     const corner=px>r.x+r.w-14&&px<r.x+r.w+10&&py>r.y+r.h-14&&py<r.y+r.h+10,inside=px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;if(!corner&&!inside)return;
-    cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,undo:cutSnap()}};
-  cv.onpointermove=e=>{if(!drag)return;const {px,py}=pvPoint(e);
+    cv.setPointerCapture(e.pointerId);drag={x,mode:corner?'size':'move',px,py,box:{...x.box},k:x.place==='screen'?cv.width/1080:r.k,on:CUT.doc}};
+  cv.onpointermove=e=>{if(!drag)return;const {px,py}=pvPoint(e);if(px===drag.px&&py===drag.py)return;
+    if(CHAND.live(()=>move(px,py),{on:drag.on,full:!!drag.cam})){CUT.rev++;pvDraw()}else drag=null};
+  const move=(px,py)=>{
     if(drag.pin){const q=drag.pin,[X,Y]=q.sp.from(px,py),l=q.l,cue=drag.cue;l.warp=l.warp||[];let k=l.warp.find(k=>k.cue.line===cue.line&&k.cue.word===cue.word&&!k.cue.offset);
-      if(!k){const D=warpAt(l,PL.t)||{};k={cue,d:{}};for(const p of l.pins)k.d[p.id]=(D[p.id]||[0,0]).map(r3);l.warp.push(k)}k.d[q.p.id]=[r3(X-q.p.x),r3(Y-q.p.y)];CUT.rev++;pvDraw();return}
-    if(drag.cam){const f=drag.tg.f,sc=(f.w)/cv.width;f.x=r3(drag.f0.x-(px-drag.px)*sc);f.y=r3(drag.f0.y-(py-drag.py)*sc);inPainting(f,drag.x.s);CUT.rev++;pvDraw();return}
+      if(!k){const D=warpAt(l,PL.t)||{};k={cue,d:{}};for(const p of l.pins)k.d[p.id]=(D[p.id]||[0,0]).map(r3);l.warp.push(k)}k.d[q.p.id]=[r3(X-q.p.x),r3(Y-q.p.y)];return}
+    if(drag.cam){if(!drag.tg){drag.tg=camTarget(drag.x,PL.t,true);drag.f0={x:drag.tg.f.x,y:drag.tg.f.y}}const f=drag.tg.f,sc=(f.w)/cv.width;f.x=r3(drag.f0.x-(px-drag.px)*sc);f.y=r3(drag.f0.y-(py-drag.py)*sc);inPainting(f,drag.x.s);return}
     const dx=(px-drag.px)/drag.k,dy=(py-drag.py)/drag.k,bx=drag.x.box;
-    if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}CUT.rev++;pvDraw()};
-  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;CUT.undo.push(drag.undo);CUT.redo=[];const was=drag;drag=null;cutTouched(!was.cam)};
+    if(drag.mode==='move'){bx.x=r3(drag.box.x+dx);bx.y=r3(drag.box.y+dy)}else{bx.w=Math.max(20,r3(drag.box.w+dx));bx.h=Math.max(16,r3(drag.box.h+dy))}};
+  cv.onpointerup=cv.onpointercancel=()=>{if(!drag)return;drag=null;CHAND.done()};
   cv.addEventListener('wheel',e=>{if(!CUT.camEdit||CUT.sel.k!=='shot'||PL.on)return;const x=T_().find(y=>y.s.id===CUT.sel.id);if(!x||PL.t<x.at||PL.t>=x.end)return;e.preventDefault();
-    const undo=cutSnap(),tg=camTarget(x,PL.t,true),f=tg.f,cx=f.x+f.w/2,cy=f.y+f.w/AR/2,w=clamp(f.w*(e.deltaY>0?1.05:1/1.05),40,6000);f.w=r3(w);f.x=r3(cx-w/2);f.y=r3(cy-w/AR/2);inPainting(f,x.s);
-    CUT.undo.push(undo);CUT.redo=[];clearTimeout(CUT.wt2);CUT.rev++;pvDraw();CUT.wt2=setTimeout(()=>cutTouched(),400)},{passive:false})}
+    CHAND.live(()=>{const tg=camTarget(x,PL.t,true),f=tg.f,cx=f.x+f.w/2,cy=f.y+f.w/AR/2,w=clamp(f.w*(e.deltaY>0?1.05:1/1.05),40,6000);f.w=r3(w);f.x=r3(cx-w/2);f.y=r3(cy-w/AR/2);inPainting(f,x.s);CUT.rev++},{rest:400,full:true});pvDraw()},{passive:false})}
 function tcUi(){const a=$('#tc'),b=$('#tc2'),s=fmtTc(PL.t);if(a)a.textContent=s;if(b)b.textContent=s+' / '+fmtTc(cutEnd());const h=$('#tlHead');if(h)h.style.left=(PL.t*TLV.pps)+'px'}
 function fmtTc(t){const f=Math.round(t*24),s=Math.floor(f/24),m=Math.floor(s/60);return m+':'+pad2(s%60)+':'+pad2(f%24)}
 
 /* playing: the sound is the clock */
 async function warm(){const miss=[];ART.hold=true;for(const s of CUT.doc.shots)for(const p of [s.painting,s.plate,...(s.layers||[]).flatMap(l=>[l.file,l.blink,l.talk&&l.talk.file,...(l.talk&&l.talk.mouths?Object.values(l.talk.mouths):[])])])if(p&&!isVid(p)&&!ART.ready.has(p)){const b=await picBitmap(p);if(b)ART.ready.set(p,b);else miss.push(p)}return miss}
-async function play(from){if(PL.on)return stopPlay();if(!CUT.doc)return;const end=cutEnd();if(from==null)from=PL.t>=end-0.05?0:PL.t;await warm();PL.on=true;PL.end=null;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';sndPlay(from);loop()}
+async function play(from){if(PL.on)return stopPlay();if(!CUT.doc)return;const end=cutEnd();if(from==null)from=PL.t>=end-0.05?0:PL.t;const still=onThis();await warm();if(!still()||PL.on||!CUT.doc)return;PL.on=true;PL.end=null;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';sndPlay(from);loop()}
 function loop(){if(!PL.on)return;const t=sndNow();PL.t=t==null?PL.t:t;const end=PL.end!=null?PL.end:cutEnd();if(PL.t>=end){PL.t=end;stopPlay();return}pvDraw();PL.raf=requestAnimationFrame(loop)}
 function stopPlay(){if(!PL.on)return;PL.on=false;cancelAnimationFrame(PL.raf);sndStop();const b=$('#bPlay');if(b){b.classList.remove('on');b.textContent='▶ Play'}if(PL.res){const r=PL.res;PL.res=null;r()}pvDraw();renderInspTime()}
-function playRange(a,b){return new Promise(async res=>{if(PL.on)stopPlay();PL.t=a;await warm();PL.on=true;PL.end=b;PL.res=res;sndPlay(a);loop()})}
+function playRange(a,b){return new Promise(async res=>{if(PL.on)stopPlay();PL.t=a;const still=onThis();await warm();if(!still()||!CUT.doc)return res();PL.on=true;PL.end=b;PL.res=res;sndPlay(a);loop()})}
 function seek(t){PL.t=clamp(t,0,cutEnd());if(PL.on){sndPlay(PL.t)}else{pvDraw();renderInspTime()}}
 function step(n){seek(Math.round(PL.t*24+n)/24)}
 
@@ -94,14 +95,14 @@ function tlInit(){const sc=$('#tlSc'),inn=$('#tlIn2');
     const k=blk.dataset.k,id=blk.dataset.id;select(k,id);
     const item=k==='shot'?CUT.doc.shots.find(s=>s.id===id):(k==='fx'?CUT.doc.fx:CUT.doc.texts).find(x=>x.id===id);if(!item)return;
     if(k==='shot'&&edge!=='start'){seek(Math.max(tAt(e),T_().find(x=>x.s.id===id).at+0.001));return}
-    const r=k==='shot'?null:fxTime(item);TLV.drag={k,item,edge,undo:cutSnap(),t0:tAt(e),at0:r?r.at:0,dur0:r?r.dur:0,moved:false};inn.setPointerCapture(e.pointerId)};
+    const r=k==='shot'?null:fxTime(item);TLV.drag={k,item,edge,on:CUT.doc,t0:tAt(e),at0:r?r.at:0,dur0:r?r.dur:0,moved:false};inn.setPointerCapture(e.pointerId)};
   inn.onpointermove=e=>{const d=TLV.drag;if(!d)return;const t=tAt(e);if(Math.abs(t-d.t0)*TLV.pps<3&&!d.moved)return;d.moved=true;const free=e.altKey;
-    const bt=snapBeat(t,free);
+    if(!CHAND.live(()=>move(d,t,free),{on:d.on,full:true})){TLV.drag=null;return}CUT.rev++;renderTl();pvDraw()};
+  const move=(d,t,free)=>{const bt=snapBeat(t,free);
     if(d.k==='shot'){d.item.cue=bt!=null?anchorAt(bt,true):anchorAt(t,free)}
     else if(d.edge==='end'){let e2=t;if(!free){const w=TM.words.reduce((b,w)=>Math.abs(w.at-t)<Math.abs(b.at-t)?w:b,TM.words[0]||{at:t});if(w&&Math.abs(w.at-t)*TLV.pps<14)e2=w.at}d.item.dur=r3(Math.max(0.1,e2-d.at0));delete d.item.until}
-    else{const at=d.at0+(t-d.t0),ba=snapBeat(at,free);d.item.cue=ba!=null?anchorAt(ba,true):anchorAt(Math.max(0,at),free);if(d.item.dur==null&&d.item.shot)d.item.dur=r3(d.dur0)}
-    CUT.rev++;renderTl();pvDraw()};
-  inn.onpointerup=inn.onpointercancel=e=>{const d=TLV.drag;if(!d)return;TLV.drag=null;if(!d.moved)return;CUT.undo.push(d.undo);CUT.redo=[];cutBumpIfApproved();cutTouched()};
+    else{const at=d.at0+(t-d.t0),ba=snapBeat(at,free);d.item.cue=ba!=null?anchorAt(ba,true):anchorAt(Math.max(0,at),free);if(d.item.dur==null&&d.item.shot)d.item.dur=r3(d.dur0)}};
+  inn.onpointerup=inn.onpointercancel=e=>{const d=TLV.drag;if(!d)return;TLV.drag=null;CHAND.done()};
   sc.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomTl(e.deltaY<0?1.25:0.8)},{passive:false});
   $('#tlZin').onclick=()=>zoomTl(1.4);$('#tlZout').onclick=()=>zoomTl(1/1.4);$('#tlZfit').onclick=tlFit}
 /* a beat wins over a word when it's closer, within a few pixels */
@@ -191,15 +192,17 @@ function lookPanel(){const c=CUT.doc.captions,f=CUT.doc.finish,sd=CUT.doc.sound|
    '<h3>Sound</h3><p class="hint">'+(SND.buf?(SND.scratch?'Scratch: the read only. Hand the mix off from Voice Magic and it comes in here.':esc(SND.name))+' · '+fmtLen(SND.buf.duration)+' · '+SND.lufs+' LUFS · peak '+SND.peak+' dB':'No sound yet.')+'</p>'+
    (SND.mixes.length?fld('Mix','<select id="sMix">'+SND.mixes.map(m=>'<option value="'+esc(m.path)+'"'+(m.path===SND.file?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select>'):'')+
    '<div class="g2">'+fld('Starts at','<input type="number" id="sAt" step="0.04" value="'+(SND.startsAt||0)+'">','seconds on the cut')+fld('Level','<input type="number" id="sGain" step="0.5" value="'+(sd.gain||0)+'">','dB')+'</div>'+(SND.buf?fld('Loudness for',sel_('sTarget',LOUD.map(l=>[l[0],l[1]]),loudOf()[0]))+'<div class="row"><button id="sNorm" title="Sets the level so the mix sits at the target with peaks under the ceiling">Level it</button><span class="hint">Now '+(SND.lufs+(sd.gain||0)).toFixed(1)+' LUFS, peak '+(SND.peak+(sd.gain||0)).toFixed(1)+' dB</span></div>':'')}
+/* a slider shows its value as it moves, and is one step to undo */
+function slider(el,set){if(!el)return;el.oninput=()=>{if(CHAND.live(()=>{set(+el.value);CUT.rev++}))pvDraw()};el.onchange=()=>{el.oninput();CHAND.done()}}
 function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
   if(CUT.tab==='add'){on('aLetter','onclick',()=>addText('painting'));on('aScreen','onclick',()=>addText('screen'));on('aNote','onclick',()=>typeNote());$$('#insp [data-fx]').forEach(b=>b.onclick=()=>addFx(b.dataset.fx));return}
-  if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(+e.target.value||3,1,8)},true));
-    on('cSize','onchange',e=>cutChange(()=>{c.size=clamp(+e.target.value||68,24,160)},true));on('cY','onchange',e=>cutChange(()=>{c.y=+e.target.value},true));on('cY','oninput',e=>{c.y=+e.target.value;pvDraw()});on('cUp','onchange',e=>cutChange(()=>{c.upper=e.target.checked},true));
+  if(CUT.tab==='look'){const c=d.captions;on('cOn','onchange',e=>cutChange(()=>{c.on=e.target.checked},true));on('cStyle','onchange',e=>cutChange(()=>{c.style=e.target.value},true));on('cWords','onchange',e=>cutChange(()=>{c.words=clamp(Math.round(+e.target.value)||3,1,8)},true));
+    on('cSize','onchange',e=>cutChange(()=>{c.size=clamp(+e.target.value||68,24,160)},true));slider($('#cY'),v=>{c.y=v});on('cUp','onchange',e=>cutChange(()=>{c.upper=e.target.checked},true));
     on('cSkip','onchange',e=>cutChange(()=>{c.skip=e.target.value.split(/[^\d]+/).map(Number).filter(n=>n>0)},true));
-    $$('#insp [data-fin]').forEach(r=>{r.oninput=()=>{d.finish[r.dataset.fin]=+r.value;pvDraw()};r.onchange=()=>cutChange(()=>{d.finish[r.dataset.fin]=+r.value},true)});
+    $$('#insp [data-fin]').forEach(r=>slider(r,v=>{d.finish[r.dataset.fin]=v}));
     on('sMix','onchange',async e=>{cutChange(()=>{d.sound={file:e.target.value,startsAt:null,gain:(d.sound&&d.sound.gain)||0}},true);await loadSound();renderCut()});
     on('sAt','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:0,gain:0};d.sound.startsAt=+e.target.value||0;SND.startsAt=d.sound.startsAt}));
-    on('bBeat','onclick',async()=>{const f=await beatsFile();const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{d.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sTarget','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.target=+e.target.value}));on('sNorm','onclick',()=>{const LT=loudOf(),g=Math.round(Math.min(LT[0]-SND.lufs,LT[2]-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(LT[0]-SND.lufs>g+0.05?' The peaks hold it under '+LT[0]+'; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
+    on('bBeat','onclick',async()=>{const still=onThis(),f=await beatsFile();if(!still())return;const B=f||(SND.buf&&!SND.scratch?detectBeats(SND.buf):null);if(!B)return toast('No music to find a beat in. Hand the mix off from Voice Magic first.');if(B.src==='found'&&SND.startsAt)B.beats=B.beats.map(t=>r3(t+SND.startsAt));cutChange(()=>{CUT.doc.beats=B});toast((f?'Read the beats file':'Found the beat')+': '+B.bpm+' BPM, '+B.beats.length+' beats.',5000)});on('bBeatX','onclick',()=>cutChange(()=>{d.beats=null}));on('fMb','onchange',e=>cutChange(()=>{d.finish.mblur=e.target.checked},true));on('sTarget','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.target=+e.target.value}));on('sNorm','onclick',()=>{const LT=loudOf(),g=Math.round(Math.min(LT[0]-SND.lufs,LT[2]-SND.peak)*10)/10;cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=g});toast('Level set to '+(g>0?'+':'')+g+' dB: '+(SND.lufs+g).toFixed(1)+' LUFS, peak '+(SND.peak+g).toFixed(1)+' dB.'+(LT[0]-SND.lufs>g+0.05?' The peaks hold it under '+LT[0]+'; Voice Magic\'s limiter can bring it up.':''),6000)});on('sGain','onchange',e=>cutChange(()=>{if(!d.sound)d.sound={file:SND.file,startsAt:SND.startsAt,gain:0};d.sound.gain=clamp(+e.target.value||0,-24,12)},true));return}
   if(s.k==='shot'){const x=T_().find(y=>y.s.id===s.id);if(!x)return;const sh=x.s;
     on('iCue','onchange',e=>cutChange(()=>{sh.cue=cueOf(e.target.value)}));on('iTrans','onchange',e=>cutChange(()=>{sh.trans=e.target.value},true));on('iEase','onchange',e=>cutChange(()=>{sh.ease=e.target.value},true));
     on('iPaint','onchange',e=>setPaintingCut(sh,e.target.value));on('iHold','onchange',e=>cutChange(()=>{sh.hold=e.target.checked},true));on('iNote','onchange',e=>cutChange(()=>{sh.note=e.target.value},true));
@@ -208,7 +211,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     (sh.layers||[]).forEach((l,i)=>{on('iLife'+i,'onchange',e=>cutChange(()=>{l.life=e.target.value},true));on('iDep'+i,'onchange',e=>cutChange(()=>{l.depth=clamp(+e.target.value||0,0,10)},true));
       on('iBl'+i,'onchange',e=>cutChange(()=>{l.blink=e.target.checked?blinkFile(l):null},true));on('iTk'+i,'onchange',e=>cutChange(()=>{if(l.talk)l.talk.on=e.target.checked},true))});
     on('iCam','onchange',e=>{CUT.camEdit=e.target.checked;pvDraw()});
-    on('iKey','onclick',()=>{if(PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside this shot.');const undo=cutSnap();const tg=camTarget(x,PL.t,true);if(tg.what!=='new key')return toast('The camera already has a frame here: the '+tg.what+'.');CUT.undo.push(undo);CUT.redo=[];cutTouched();toast('Keyed the camera here. Tick "Move the camera on the picture" to reframe it.',4000)});
+    on('iKey','onclick',()=>{if(PL.t<x.at||PL.t>=x.end)return toast('Put the playhead inside this shot.');const tg=camTarget(x,PL.t,false);if(tg)return toast('The camera already has a frame here: the '+tg.what+'.');cutChange(()=>camTarget(x,PL.t,true));toast('Keyed the camera here. Tick "Move the camera on the picture" to reframe it.',4000)});
     on('iKeyX','onclick',()=>{const tg=camTarget(x,PL.t,false);if(!tg||tg.what!=='key')return toast('No key under the playhead.');cutChange(()=>{sh.keys=sh.keys.filter(k=>k!==tg.f)})});
     on('iKeysX','onclick',()=>cutChange(()=>{sh.keys=[]}));
     (sh.keys||[]).forEach((k,j)=>{on('iKe'+j,'onchange',e=>cutChange(()=>{k.ease=e.target.value||undefined}))});$$('#insp [data-kgo]').forEach(b=>b.onclick=()=>{const k=sh.keys[+b.dataset.kgo];seek(k.cue?cueTime(k.cue).t:x.at)});
@@ -223,7 +226,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
   if(s.k==='fx'){const f=d.fx.find(y=>y.id===s.id);if(!f)return;
     on('fCue','onchange',e=>cutChange(()=>{const c=cueOf(e.target.value);if(c){c.offset=(f.cue&&f.cue.offset)||0;f.cue=c}}));on('fOff','onchange',e=>cutChange(()=>{if(f.cue)f.cue.offset=+e.target.value||0;else f.at=+e.target.value||0}));
     on('fUntil','onchange',e=>cutChange(()=>{f.until=cueOf(e.target.value)}));on('fDur','onchange',e=>cutChange(()=>{f.dur=Math.max(0.04,+e.target.value||0.5)}));
-    on('fAmt','oninput',e=>{f.amount=+e.target.value;CUT.rev++;pvDraw()});on('fAmt','onchange',e=>cutChange(()=>{f.amount=+e.target.value},true));on('fCol','onchange',e=>cutChange(()=>{f.color=e.target.value},true));
+    slider($('#fAmt'),v=>{f.amount=v});on('fCol','onchange',e=>cutChange(()=>{f.color=e.target.value},true));
     on('fFile','onchange',e=>cutChange(()=>{f.file=e.target.value||undefined},true));on('fBlend','onchange',e=>cutChange(()=>{f.blend=e.target.value},true));on('fRev','onchange',e=>cutChange(()=>{f.reveal=e.target.value||undefined},true));on('fPath','onchange',e=>cutChange(()=>{const v=e.target.value.trim().replace(/\\/g,'/');f.file=v?(v[0]==='/'?v:'/'+v):undefined},true));
     for(const [id,k] of [['fBx','x'],['fBy','y'],['fBw','w']])on(id,'onchange',e=>cutChange(()=>{f.box=f.box||{x:0,y:0,w:1080};f.box[k]=+e.target.value||0},true));
     on('fDel','onclick',()=>removeSel());return}
@@ -235,7 +238,7 @@ function wireInsp(){const d=CUT.doc,s=CUT.sel,on=(id,ev,fn)=>{const e=$('#'+id);
     on('xRot','onchange',e=>cutChange(()=>{x.box.rot=+e.target.value||0},true));on('xDel','onclick',()=>removeSel())}}
 
 /* editing */
-async function setPaintingCut(s,path){const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;cutChange(()=>{s.painting=path;const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph);s.layers=[];s.plate=null;applyParts(s,true);s.layers=(s.layers||[]).filter(l=>!isLifePart(l.file)).map(lifeParts)})}
+async function setPaintingCut(s,path){const at=OPENING.n,b=await picBitmap(path);s=at===OPENING.n&&CUT.doc&&CUT.doc.shots.find(x=>x.id===s.id);if(!s)return;const pw=b?b.width:1080,ph=b?b.height:1920;cutChange(()=>{s.painting=path;const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph);s.layers=[];s.plate=null;applyParts(s,true);s.layers=(s.layers||[]).filter(l=>!isLifePart(l.file)).map(lifeParts)})}
 function splitCut(t){const T=T_(),x=T.find(y=>t>=y.at&&t<y.end);if(!x)return;const s=x.s,cue=anchorAt(t,false),ct=cueTime(cue).t;if(ct<=x.at+0.05||ct>=x.end-0.05)return toast('Put the playhead on a word inside the shot to split it there.');
   const k=(ct-x.at)/Math.max(0.01,x.len),e=EASE[s.ease||'smooth'](k),mid=lerpFrame(s.start,s.end,e);
   cutChange(()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();n.cue=cue;n.note='';delete n.why;n.trans='cut';n.start={x:r3(mid.x),y:r3(mid.y),w:r3(mid.w),h:r3(mid.h)};s.end={...n.start};CUT.doc.shots.splice(CUT.doc.shots.indexOf(s)+1,0,n);CUT.sel={k:'shot',id:n.id}});toast('Split on "'+((lineOf(cue.line)||{words:[]}).words[cue.word-1]||{}).word+'".',1800)}
@@ -257,7 +260,8 @@ function renderQC(){qcBadge();const el=$('#qcList');if(!el)return;const q=QC.las
   el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const i=q.items[+b.dataset.q];if(i.at!=null)seek(i.at+0.001);if(i.sel){if(i.sel.k==='look'){CUT.tab='look';renderInsp()}else{CUT.tab='sel';select(i.sel.k,i.sel.id)}}})}
 
 /* the whole page */
-function renderCut(soft){if(!CUT.doc){$('#cutEmpty').hidden=false;$('#cutMain').hidden=true;return}$('#cutEmpty').hidden=true;$('#cutMain').hidden=false;
+function renderCut(soft){if(CUT.opening)return; // a title is opening: it draws itself when it's in
+  if(!CUT.doc){$('#cutEmpty').hidden=!!CUT.lock;$('#cutMain').hidden=true;return}$('#cutEmpty').hidden=true;$('#cutMain').hidden=false;
   if(!soft||!document.activeElement||!document.activeElement.closest('#insp'))renderInsp();renderTl();pvDraw();topUi();if(document.body.dataset.page==='review')renderReview()}
 function topUi(){const v=$('#verChip'),d=CUT.doc;if(!d){v.hidden=true;return}v.hidden=false;v.className='chip'+(d.status==='approved'?' ok':'');v.textContent='v'+CUT.ver+' · '+({draft:'Draft','for-author':'For the author',approved:'Approved'})[d.status];
   const s=$('#sndChip');s.hidden=false;s.className='chip'+(!SND.buf?' warn':SND.scratch?' est':' ok');s.textContent=!SND.buf?'No sound':SND.scratch?'Scratch: the read':'Mix from Voice Magic'}

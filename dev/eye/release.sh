@@ -12,6 +12,7 @@ for f in private/replay_eye_test.js private/fixtures/david_board_v10.board.json 
   [ -s "$f" ] || blocked "the private replays of his real boards are missing (dev/eye/$f). Unzip the private fixtures from Drive."; done
 command -v ffprobe >/dev/null && command -v ffmpeg >/dev/null || blocked "ffmpeg and ffprobe are needed to check the films the Finish renders"
 
+echo "== the safety tools"; ../gate/selftest.sh || blocked "the way back doesn't work"
 echo "== build"; test/build.sh || blocked "the build failed"
 PAGES="board slice eye progress"; for a in $PAGES; do echo "$a build $(grep -oE "__LVM_BUILD='[0-9a-f]+" "test/site/$a/index.html" | cut -d"'" -f2)"; done
 echo "== nothing of his goes public"; leak_check --as $(for a in $PAGES; do echo "dev/eye/test/site/$a/index.html=$a/index.html"; done)
@@ -20,6 +21,6 @@ run_all "$HERE"/test/*_test.js "$HERE"/private/*_test.js
 
 if [ "${1:-}" = "--publish" ]; then
   for a in $PAGES; do cp "test/site/$a/index.html" "$REPO/$a/index.html"; done
-  publish "${MSG:?say what changed, in plain words: MSG=\"...\" ./release.sh --publish}" board slice eye progress .gitignore dev/README.md dev/gate dev/boardroom dev/slice dev/eye dev/progress
+  publish "${MSG:?say what changed, in plain words: MSG=\"...\" ./release.sh --publish}" board slice eye progress .gitignore dev/README.md dev/test_all.sh dev/gate dev/boardroom dev/slice dev/eye dev/progress
   echo "NEXT: copy board, slice, eye and progress (index.html in each) to Drive and read them back."
 fi

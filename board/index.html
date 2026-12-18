@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Eye Magic</title>
 <meta name="theme-color" content="#16171a">
-<script>window.__LVM_BUILD='f8ea48b4344a';if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
+<script>window.__LVM_BUILD='6cb78e5c8c62';if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -115,6 +115,20 @@ main{padding:clamp(22px,3vw,40px) clamp(20px,3vw,44px) 80px;width:100%;max-width
 /* inside Eye Magic */
 html.embed .side,html.embed #bMenu,html.embed .lz-sw{display:none!important}
 html.embed .app{grid-template-columns:minmax(0,1fr)!important}
+
+/* the page when a board or a cut can't be read (js/safe.js) */
+#lock{max-width:720px;margin:clamp(24px,9vh,96px) auto;padding:clamp(24px,3vw,40px)}
+#lock h2{margin:0 0 12px}
+#lock .lede{margin:0 0 24px}
+body.locked main>.page:not([data-page=settings]),body[data-page=settings] #lock{display:none!important}
+body.locked .top-acts{visibility:hidden}
+/* Settings stays open for the folders. What it says about the read waits until the title has been opened */
+body.locked .page[data-page=settings]:has(#fsRows) .panel:not(:has(#fsRows)){display:none}
+/* his work isn't in the folder yet */
+#unsaved{margin:0 0 18px;display:flex;gap:16px;align-items:center}
+#unsaved[hidden]{display:none}
+/* while a title opens, the one before it is still on the page: it can be seen, not touched. It only dims if that takes a moment */
+body.opening main{pointer-events:none;opacity:.45;transition:opacity .2s .35s}
 
 /* ---------- Eye Magic ---------- */
 /* BOARD work: framing the camera on still paintings, timed to the read
@@ -514,6 +528,274 @@ async function zipRead(file,en){
   return await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
 }
 
+/* ---------- opening and saving safely: one way, for both halves of Eye Magic ----------
+   READING   "There isn't one" and "I can't read it" are different answers. A fresh board or cut is only ever made on the first.
+   OPENING   One title at a time. Picking another stops the one that's opening, wherever it had got to, so nothing of it can land in the next.
+   SAVING    Each open board or cut has a keeper. It's handed the whole content, writes it only to that title's own files, and holds on to it
+             until Drive takes it, also after he has gone on to another title.
+   TWO HANDS Someone else may save the same board or cut. Theirs is never saved over, and it's never missed.
+   LOCKING   When something can't be read, the page says why in plain words, changes nothing, and keeps trying.
+   The tests that hold this: board_cantread, board_newfile, finish_cantread, switching, keeping, two_hands. */
+
+/* ---------- reading ---------- */
+async function listFolder(dir){const out=[];for await(const e of dir.entries())out.push(e);return out}
+/* A folder: its handle, or null when the folder above it was listed and it isn't there. Throws when there's no telling
+   (a drive that's gone answers "not found" to everything, but it can't be listed either). */
+async function dirIfAny(root,path){
+  let d=root;
+  for(const p of path.split('/').filter(Boolean)){
+    try{d=await d.getDirectoryHandle(p)}
+    catch(e){if(e.name==='NotFoundError'&&!(await listFolder(d)).some(([n])=>sameName(n,p)))return null;throw e}
+  }
+  return d;
+}
+/* A file, or null when it isn't there. Throws when there's no telling. */
+async function fileIfAny(root,path){
+  const parts=path.split('/').filter(Boolean),name=parts.pop(),d=await dirIfAny(root,parts.join('/'));if(!d)return null;
+  let h;
+  try{h=await d.getFileHandle(name)}
+  catch(e){if(e.name==='NotFoundError'&&!(await listFolder(d)).some(([n])=>sameName(n,name)))return null;throw e}
+  return h.getFile();
+}
+const sameName=(a,b)=>a.toLowerCase()===b.toLowerCase(); // Windows doesn't tell capitals apart
+const whyNot=(e,otherwise)=>/^(NotAllowed|Security)Error$/.test(e&&e.name)?'permission':otherwise;
+
+/* "<stem>_board_v3.board.json" and its version number */
+const versionedName=(stem,kind,v)=>stem+'_'+kind+'_v'+v+'.'+kind+'.json';
+const versionedRe=(stem,kind)=>new RegExp('^'+stem.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_'+kind+'_v(\\d+)\\.'+kind+'\\.json$','i');
+
+/* What a parsed file is. "ours": this app can open it. "newer": a later version of the app made it. "damaged": ours, with its shots missing.
+   "other": someone's own file with a name like ours (line places written by hand, say): never opened as a board, never saved over. */
+function kindOfFile(o,kind){
+  const m=o&&typeof o==='object'&&/^lazarus-(board|cut)\/(\d+)$/.exec(o.format||'');
+  if(!m||m[1]!==kind)return'other';
+  return m[2]!=='1'?'newer':Array.isArray(o.shots)?'ours':'damaged';
+}
+/* The newest board or cut in a title's folder. Reads only, touches nothing on the page. One of:
+     {state:'open',o,ver,name,mod,txt,dir,above}   here it is (above: a hand-written file with a higher number, {o,name,mod})
+     {state:'none',dir,above}                  the folder was listed and there isn't one
+     {state:'cant',why,name}                   why: permission, folder, file, damaged, newer */
+async function readNewest(path,stem,kind){
+  if(!F.titles)return{state:'none',dir:null};
+  if(!F.titlesOk)return{state:'cant',why:'permission'};
+  const found=[],re=versionedRe(stem,kind);let dir,above=null;
+  try{
+    dir=await dirIfAny(F.titles,path);
+    for(const [name,h] of dir?await listFolder(dir):[]){const m=h.kind==='file'&&name.match(re);if(m)found.push({v:+m[1],h,name})}
+  }catch(e){return{state:'cant',why:whyNot(e,'folder')}}
+  for(const x of found.sort((a,b)=>b.v-a.v)){
+    let f,txt,o;
+    try{f=await x.h.getFile();txt=await f.text()}catch(e){return{state:'cant',why:whyNot(e,'file'),name:x.name}}
+    if(!txt.trim())continue; // a save that never finished left it empty: there's nothing in it to lose
+    try{o=JSON.parse(txt)}catch(e){return{state:'cant',why:'damaged',name:x.name}}
+    const k=kindOfFile(o,kind);
+    if(k==='ours')return{state:'open',o,ver:x.v,name:x.name,mod:f.lastModified,txt,dir,above};
+    if(k!=='other')return{state:'cant',why:k,name:x.name};
+    above=above||{o,name:x.name,mod:f.lastModified};
+  }
+  return{state:'none',dir,above};
+}
+
+/* ---------- opening ---------- */
+class NewerPick extends Error{} // thrown inside an open that's been overtaken. Nobody needs to hear about it
+const OPENING={n:0,busy:0,q:Promise.resolve(),stop(){},newer:new Promise(()=>{})};
+/* every wait inside an open goes through want(): the moment he picks another title, it stops there */
+const want=p=>Promise.race([p,OPENING.newer]);
+/* runs an open in its turn. Resolves to false if another was picked before this one finished */
+function openInTurn(fn){
+  OPENING.stop(new NewerPick('another title was picked'));
+  const n=++OPENING.n;OPENING.newer=new Promise((_,no)=>{OPENING.stop=no});OPENING.newer.catch(()=>{});OPENING.busy++;
+  const r=OPENING.q.then(async()=>{if(n!==OPENING.n)return false;try{await fn();return true}catch(e){if(e instanceof NewerPick)return false;throw e}});
+  OPENING.q=r.catch(()=>{}).then(()=>{OPENING.busy--});
+  return r;
+}
+addEventListener('unhandledrejection',e=>{if(e.reason instanceof NewerPick)e.preventDefault()});
+
+/* ---------- saving ---------- */
+const KEEPERS=new Map(); // the keepers that still have something to save, by the file they save to
+const keeperKey=(path,stem,kind)=>(path+'/'+stem+'_'+kind).toLowerCase();
+/* opened: the file this page opened, {name,mod,txt}, if it's his to save over.
+   mine: the files this page opened or saved, as they were then. A file that has changed since is somebody else's now. seen: theirs, as he has already had them */
+function keeper(path,stem,kind,dir,opened){return{key:keeperKey(path,stem,kind),path,stem,kind,dir:dir||null,mine:new Map(opened?[[opened.name.toLowerCase(),{name:opened.name,mod:opened.mod,txt:opened.txt}]]:[]),seen:new Map(),n:0,moved:{},next:null,run:null,err:null}}
+/* Takes the content (an object, his to keep) to save as version ver. done is told {ver,name,mod,theirs} once it's in the file (theirs: what somebody else saved in the meantime, that he hasn't seen). */
+function keep(k,ver,content,done){k.next={ver,content,done};KEEPERS.set(k.key,k);return keepNow(k)}
+function keepNow(k){return k.run||(k.run=keepOn(k).finally(()=>{k.run=null}))}
+async function keepOn(k){
+  while(k.next){
+    const j=k.next;k.next=null;
+    try{await keepOne(k,j);k.err=null}
+    catch(e){k.err=e;k.next=k.next||j;break} // still his: tried again every few seconds
+  }
+  if(!k.next)KEEPERS.delete(k.key);
+  unsavedBar();
+}
+async function keepOne(k,j){
+  if(!k.dir)k.dir=await dirAt(F.titles,k.path,true);
+  const own=v=>(k.mine.get(versionedName(k.stem,k.kind,v).toLowerCase())||{}).name;
+  let ver=k.moved[j.ver]||j.ver;
+  const {free,theirs}=await freeVersion(k,ver);if(free!==ver)k.moved[j.ver]=ver=free;
+  const c=j.content;for(const t of theirs)if(!(c.proposals||{})[keyOf(t)])settle(c,keyOf(t),'waiting');
+  const last=Array.isArray(c.history)&&c.history[c.history.length-1];if(last&&last.version===c.version)last.version=ver;c.version=ver;
+  const name=own(ver)||versionedName(k.stem,k.kind,ver),fh=await k.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();
+  const txt=JSON.stringify(c,null,2);await w.write(txt);await w.close();
+  let mod=Date.now();try{mod=(await fh.getFile()).lastModified}catch(e){}
+  k.mine.set(name.toLowerCase(),{name,mod,txt});k.n++;
+  if(j.done)j.done({ver,name,mod,theirs});
+}
+/* The number to save as. A file with something in it that this page didn't open or save keeps its number, and his goes above it. */
+async function freeVersion(k,ver){
+  let top=0;const re=versionedRe(k.stem,k.kind),theirs=[];
+  for(const [name,h] of await listFolder(k.dir)){
+    const m=h.kind==='file'&&name.match(re);if(!m||+m[1]<ver)continue;const t=await notMine(k,name,h);if(!t)continue;
+    top=Math.max(top,+m[1]);if(!hasSeen(k,t))theirs.push(t);
+  }
+  return{free:top?top+1:ver,theirs:top?theirs.filter(t=>theirDoc(t,k.kind)):[]};
+}
+/* what's in a file that isn't what this page opened or saved: {name,mod,txt}, or null when it's his, or empty. Drive may put a new time on a file nobody changed */
+async function notMine(k,name,h){
+  const key=name.toLowerCase(),n=k.n,f=await h.getFile();if(!f.size)return null;
+  if((k.mine.get(key)||{}).mod===f.lastModified)return null;
+  const txt=await f.text(),e=k.mine.get(key);if(!txt.trim()||k.n!==n)return null; // a save of his own landed while this was being read: look again next time
+  if(e&&e.txt===txt){e.mod=f.lastModified;return null}
+  k.mine.delete(key);return{name,mod:f.lastModified,txt};
+}
+const hasSeen=(k,t)=>(k.seen.get(t.name.toLowerCase())||{}).txt===t.txt;
+const theirDoc=(t,kind)=>{try{const o=JSON.parse(t.txt);return kindOfFile(o,kind)==='ours'?o:null}catch(e){return null}}; // half a file, or a list of places written by hand: not something to open
+const keptAside=(ver,kind)=>'There was already a v'+(ver-1)+' in the folder that this page didn\'t make. It stays as it is, and your '+kind+' is v'+ver+'.';
+setInterval(()=>{for(const k of KEEPERS.values())if(!k.run)keepNow(k)},4000);
+
+/* ---------- two hands ----------
+   Someone else saves the board or cut that's open here (the Hub, GPT, another window). Looked for every few seconds, and again before every save.
+     he hasn't touched it since it opened, or it's approved and theirs is the next version:   theirs comes in, as one Undo step
+     he has:   his stays on the page and is the newest file, above theirs. Theirs waits in the bar for him to keep or throw out
+   Keep brings in what they changed and leaves what he changed. They may have started from any version of his, so theirs is held against every one
+   since he opened the title (whatsTheirs; written in his file as theirs: {key:{real,both,print}}, since those versions are gone once the page closes. print says
+   which contents it was worked out from).
+   What's waiting is written in his own file (proposals: 'waiting'), so closing the page doesn't lose it, and Undo leaves it.
+   Two windows that are both being worked in would each want to be the newest, for ever. So one that finds its own save already waiting in the other's file
+   has been seen: it shows the other's in the bar and leaves the files alone (two_windows).
+   M is the open board or cut. h: {busy(), read(o) -> the document or null, snap(), shown(), stamp(fn), differ(a,b) -> the names of what's different}. The test that holds this: two_hands. */
+const whoSaved=o=>{const by=String(o.updatedBy||'').trim();return !by?'someone else':/^(board|slice)$/i.test(by)?'another Eye Magic window':/^(the )?(production )?hub$/i.test(by)?'the Hub':by.slice(0,40)};
+const keyOf=t=>t.name+'@'+t.mod;
+/* something half typed, not in his work yet. A cursor resting in a box isn't */
+const typing=()=>{const e=document.activeElement;return!!e&&(e.isContentEditable||(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&!/^(checkbox|radio|range|button|color)$/.test(e.type)))&&e.value!==e.defaultValue)};
+async function othersSaved(M,kind,h){
+  const k=M.keep,off=()=>M.keep!==k||!M.doc||M.dirty||M.opening||!!(k.run||k.next)||h.busy();if(!k||off())return;
+  const seq=M.seq,n=k.n,re=versionedRe(k.stem,k.kind),found=[];
+  try{
+    const dir=k.dir||await want(dirIfAny(F.titles,k.path));if(!dir)return;k.dir=dir;
+    for(const [name,f] of await want(listFolder(dir))){
+      const m=f.kind==='file'&&name.match(re);if(!m||(+m[1]<M.ver&&!k.seen.has(name.toLowerCase())))continue;
+      const t=await want(notMine(k,name,f));if(t&&!hasSeen(k,t)){const o=theirDoc(t,kind);if(o)found.push({...t,o,ver:+m[1]})}
+    }
+  }catch(e){return} // can't look right now: what's on the page stays
+  if(!found.length||off()||M.seq!==seq||k.n!==n)return;
+  const t=found.sort((a,b)=>b.ver-a.ver)[0],doc=t.ver>=M.ver&&h.read(t.o),comesIn=doc&&(M.seq===0||(M.doc.status==='approved'&&t.ver>M.ver));
+  if(comesIn&&typing())return; // in a moment, when he's done
+  for(const x of found)k.seen.set(x.name.toLowerCase(),x);
+  if(comesIn){
+    M.undo.push(h.snap());M.redo=[];M.doc=doc;M.ver=t.ver;M.file=t.name;M.known=t.mod;M.savedAt=t.mod;h.shown();
+    return toast(cap1(whoSaved(t.o))+' saved '+(kind==='board'?'this board':'this cut')+', and that\'s what you\'re looking at now (v'+t.ver+'). Ctrl+Z puts back what you had.',9000);
+  }
+  const was=M.file&&M.file+'@',sawMine=was&&t.ver>M.ver&&Object.keys(t.o.proposals||{}).some(k=>k.startsWith(was));
+  if(waits(M,h,found)&&!sawMine)h.stamp(()=>{});
+}
+const cap1=s=>s[0].toUpperCase()+s.slice(1);
+function waits(M,h,list){
+  const d=M.doc,add=list.filter(t=>!(d.proposals||{})[keyOf(t)]);for(const t of list)M.keep.seen.set(t.name.toLowerCase(),t);
+  for(const t of add){settle(d,keyOf(t),'waiting');const o=h.read(theirDoc(t,M.keep.kind));if(!o)continue;const{real,both}=whatsTheirs(M,h,()=>o);(d.theirs||(d.theirs={}))[keyOf(t)]={real,both,print:print32(t.txt)}}
+  return add.length}
+/* Which of his versions did they start from? The one theirs is nearest to; of two as near, the later. Then:
+   real: what they changed. his: what he has changed since. both: what's in the two lists. make(a): theirs, to hold against his version a */
+function whatsTheirs(M,h,make){const had=[...new Set([...M.undo,h.snap()])].map(s=>JSON.parse(s)),now=had[had.length-1];let from=now,real=null;
+  for(const a of had){const k=h.differ(a,make(a));if(!real||k.length<=real.length){real=k;from=a}}
+  const his=h.differ(from,now);return{real,his,both:real.filter(x=>his.includes(x))}}
+const print32=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(36)};
+/* one answer per file: the newest one */
+function settle(d,key,how){const p=d.proposals||(d.proposals={}),f=key.slice(0,key.lastIndexOf('@')+1);for(const k of Object.keys(p))if(p[k]==='waiting'&&k.startsWith(f))delete p[k];p[key]=how;if(d.theirs){for(const k of Object.keys(d.theirs))if(k!==key&&p[k]!=='waiting'||k===key&&how!=='waiting')delete d.theirs[k];if(!Object.keys(d.theirs).length)delete d.theirs}}
+/* Undo goes back to how the document was. What's waiting for his answer still is */
+function stillWaiting(o,doc){for(const [k,v] of Object.entries(doc&&doc.proposals||{}))if(v==='waiting'&&!(o.proposals||{})[k]){(o.proposals||(o.proposals={}))[k]=v;if((doc.theirs||{})[k])(o.theirs||(o.theirs={}))[k]=doc.theirs[k]}return o}
+/* the newest of theirs that waits for him: {name,key,ver,o,what}, or null. what: which of it is their change, if that's known */
+async function waitingFor(M,dir,kind){
+  const names=new Set(Object.entries(M.doc.proposals||{}).filter(([,v])=>v==='waiting').map(([k])=>k.slice(0,k.lastIndexOf('@')).toLowerCase()));if(!names.size)return null;let best=null;
+  for(const [name,h] of await listFolder(dir)){if(h.kind!=='file'||!names.has(name.toLowerCase()))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}
+  if(!best)return null;const t={name:best.name,mod:best.f.lastModified,txt:await best.f.text()},o=theirDoc(t,kind);if(!o)return null;
+  if(M.keep)M.keep.seen.set(t.name.toLowerCase(),t);return{name:t.name,key:keyOf(t),ver:+(t.name.match(/_v(\d+)\.\w+\.json$/i)||[0,0])[1],o,
+    what:Object.entries(M.doc.theirs||{}).filter(([k,w])=>k.startsWith(t.name+'@')&&w.print===print32(t.txt)).map(([,w])=>w)[0]||null};
+}
+
+/* what he sees while something of his isn't in the folder yet. Not shown for the moment a normal save takes */
+function unsavedBar(){
+  const bad=[...KEEPERS.values()].filter(k=>k.err);let el=$('#unsaved');if(!bad.length){if(el)el.hidden=true;return}
+  if(!el){el=document.createElement('div');el.id='unsaved';el.className='prop';el.setAttribute('role','alert');document.querySelector('main').prepend(el)}
+  const perm=bad.some(k=>whyNot(k.err,'')==='permission'),names=bad.map(k=>{const d=SH.list.find(d=>d.titleId.toLowerCase()===k.stem.replace(/_s\d\d$/,'').toLowerCase());return(d?d.title:k.stem)+'\'s '+k.kind}).join(' and ');
+  const txt='<span class="grow"><b>Not saved yet: '+esc(names)+'.</b> '+(perm?'Chrome needs a click to use the Titles folder again.':'Google Drive isn\'t taking it ('+esc(bad[0].err.message||bad[0].err.name)+').')+' Your change is kept here and saves by itself as soon as it can. Keep this page open until this goes away.</span><button>'+(perm?'Allow the folder':'Try now')+'</button>';
+  el.hidden=false;if(el.dataset.t===txt)return;el.dataset.t=txt;el.innerHTML=txt;
+  el.querySelector('button').onclick=async()=>{F.titlesOk=await permOk(F.titles,true);foldersUi();for(const k of KEEPERS.values())keepNow(k)};
+}
+
+/* ---------- things that take a while ----------
+   A window waiting for his answer, a spoken note, a sheet, a film: by the time it's done he may be on another title.
+   const still=onThis(); … await …; if(!still())return;   Nothing that was started on one title may touch the next. The test that holds this: moved_on. */
+function onThis(){const n=OPENING.n;return()=>n===OPENING.n}
+const MOVED='Stopped: you opened another title.';
+
+/* ---------- one gesture, one Undo step ----------
+   A drag, a roll of the wheel or a slider changes his work many times before he lets go. Every one of those changes goes through live().
+   The first takes the Undo step and, on an approved version, starts the next version, before anything moves. done() ends it: one save, one step.
+   Anything else he does (another change, Undo, another title) ends it first. Nothing takes an Undo step any other way.
+   M is the open board or cut; opt.on is what he took hold of (the document as it was then): if Undo or another title has replaced it, nothing moves.
+   The test that holds this: pairs. */
+function gesture(M,snap,bump,touched){
+  let was=null,before=null,soft=true,timer=0;
+  const g={
+    live(fn,opt={}){
+      if(!M.doc||M.opening||(opt.on&&opt.on!==M.doc)||(M.held&&M.held()))return false;
+      if(was===null){was=snap();before={redo:M.redo,dirty:M.dirty,savedAt:M.savedAt};soft=true;M.undo.push(was);if(M.undo.length>150)M.undo.shift();M.redo=[];bump()}
+      fn();M.dirty=true;M.seq++;if(opt.full)soft=false;
+      clearTimeout(timer);if(opt.rest)timer=setTimeout(g.done,opt.rest);return true},
+    done(){
+      if(was===null)return;const w=was;was=null;clearTimeout(timer);
+      if(snap()===w){M.undo.pop();M.redo=before.redo;if(!before.dirty&&M.savedAt===before.savedAt){M.dirty=false;return}} // it's back where it was: nothing to undo, nothing to save
+      touched(soft)}};
+  return g;
+}
+
+/* ---------- locking ----------
+   lock: {what:'board'|'cut'|'titles',why,name}, or null to show the page. LOCK.reopen opens the title again, LOCK.boot reads the list of titles first. */
+const LOCK={now:null,trying:false,reopen:null,boot:null};
+function lockWords(l){
+  const t=SH.def&&l.what!=='titles'?SH.def.title:'',what=l.what==='titles'?'your list of titles':'the '+l.what+(t?' for '+t:''),file=l.name?' ('+l.name+')':'';
+  const safe='Nothing in your folders has been changed, and nothing is saved while this page is up.';
+  switch(l.why){
+    case'permission':return['Chrome needs a click to open your folders again','Everything is safe in them. '+safe,'Reconnect the folders'];
+    case'unsaved':return['The last change to '+t+' isn\'t in the folder yet','Google Drive isn\'t taking it. The change is kept on this page, and '+t+' opens with it as soon as it\'s saved. Keep this page open until then.','Try again'];
+    case'newer':return['Made by a newer Eye Magic','This version can\'t read '+what+file+'. Refresh the page to get the newest Eye Magic. '+safe+' If this stays, tell the Tech Builder.','Try again'];
+    case'damaged':return['Eye Magic can\'t read '+what,'The file is cut short or damaged'+file+'. If it\'s still arriving, it opens by itself when it has. '+safe+' If this stays for more than a few minutes, tell the Tech Builder.','Try again'];
+    case'folder':return['Eye Magic can\'t reach your folders','Check that Google Drive is running on this PC. '+(t||'Everything')+' opens by itself when the folders are back. '+safe,'Try again'];
+    case'noscript':return['No script for this title','Voice Magic has no script called "'+l.name+'", so there\'s nothing to show here. Pick another title, or add its script in Voice Magic and look again.','Look again'];
+    case'broke':return['Eye Magic couldn\'t open '+(t||'this title'),'Something went wrong on the way'+file+'. '+safe+' Tell the Tech Builder what it says here.','Try again'];
+  }
+  return['Eye Magic can\'t read '+what,'The file is there, but it won\'t open right now'+file+'. Google Drive may be offline. It opens by itself when it can be read. '+safe,'Try again'];
+}
+function showLock(lock){
+  LOCK.now=lock||null;document.body.classList.toggle('locked',!!lock);
+  let el=$('#lock');if(!el){el=document.createElement('section');el.id='lock';el.className='panel';el.setAttribute('role','status');document.querySelector('main').prepend(el)}
+  el.hidden=!lock;if(!lock)return;
+  const w=lockWords(lock),key=w.join('|');if(el.dataset.t===key)return;el.dataset.t=key;
+  el.innerHTML='<h2>'+esc(w[0])+'</h2><p class="lede">'+esc(w[1])+'</p><div class="row"><button class="primary">'+w[2]+'</button></div>';
+  el.querySelector('button').onclick=()=>lockRetry(true);
+}
+/* try again: by itself every few seconds, or on his click (Chrome only gives a folder back on a click) */
+async function lockRetry(click){
+  if(!LOCK.now||LOCK.trying||(!click&&(OPENING.busy||LOCK.now.why==='noscript')))return;LOCK.trying=true;
+  try{
+    const ready=()=>(!F.rec||F.recOk)&&(!F.titles||F.titlesOk),had=ready();if(F.rec)F.recOk=await permOk(F.rec,!!click);if(F.titles)F.titlesOk=await permOk(F.titles,!!click);foldersUi();
+    const wait=!ready();if(wait&&!click){if(LOCK.now.why!=='permission')showLock({...LOCK.now,why:'permission'});return}
+    await(had&&!wait&&SH.def&&LOCK.now.what!=='titles'?LOCK.reopen():LOCK.boot());
+  }finally{LOCK.trying=false}
+}
+
 /* ---------- shorts and scripts (the same files Voice Magic reads) ---------- */
 function parseScript(text){ // identical to the booth's, so line numbers match the mix plans
   const scenes=[];let cur=null;
@@ -532,21 +814,23 @@ function parseScript(text){ // identical to the booth's, so line numbers match t
   return scenes;
 }
 function frontMatter(txt){const m=txt.replace(/\r/g,'').match(/^---\n([\s\S]*?)\n---\n?/);const fm={};if(m)for(const l of m[1].split('\n')){const i=l.indexOf(':');if(i>0)fm[l.slice(0,i).trim()]=l.slice(i+1).trim()}return{fm,body:m?txt.replace(/\r/g,'').slice(m[0].length):txt.replace(/\r/g,'')}}
-const SH={list:[],def:null,scenes:null,si:0};
+const SH={cant:null,skipped:[],asked:null,list:[],def:null,scenes:null,si:0};
+/* SH.cant: why the list can't be read (a lock), or null. SH.skipped: scripts that are there but won't open. SH.asked: the title he asked for last */
 async function loadShorts(){
-  SH.list=[];if(!F.recOk)return;
-  let d;try{d=await dirAt(F.rec,'scripts')}catch(e){return}
-  for await(const [name,h] of d.entries()){
+  SH.list=[];SH.cant=null;SH.skipped=[];if(!F.rec)return;
+  if(!F.recOk){SH.cant={what:'titles',why:'permission'};return}
+  let all;try{const d=await dirIfAny(F.rec,'scripts');all=d?await listFolder(d):[]}catch(e){SH.cant={what:'titles',why:whyNot(e,'folder')};return}
+  for(const [name,h] of all){
     if(h.kind!=='file'||!/\.md$/i.test(name)||/^readme\.md$/i.test(name))continue;
     try{const txt=await(await h.getFile()).text(),{fm,body}=frontMatter(txt),id=(fm.id||name.replace(/\.md$/i,'')).trim();
-      SH.list.push({id,titleId:(fm.titleId||id).trim(),title:fm.title||id,note:fm.note||'',group:fm.group||'',order:+fm.order||999,status:(fm.status||'').toLowerCase(),body})}catch(e){}
+      SH.list.push({id,titleId:(fm.titleId||id).trim(),title:fm.title||id,note:fm.note||'',group:fm.group||'',order:+fm.order||999,status:(fm.status||'').toLowerCase(),body})}catch(e){SH.skipped.push(name)}
   }
   const rank=d=>d.status==='working'?0:d.status==='done'?2:1;
   SH.list.sort((a,b)=>rank(a)-rank(b)||a.order-b.order||a.title.localeCompare(b.title));
 }
 function shortsSelect(){
   const sel=$('#shortSel'),g={0:'In the works',1:'Coming up',2:'Done'};let h='',last=-1;
-  if(!SH.list.length){sel.innerHTML='<option>'+(F.recOk?'No scripts yet':'Choose the folders first')+'</option>';sel.disabled=true;return}
+  if(!SH.list.length){sel.innerHTML='<option>'+(SH.cant?'Can\'t read the list':F.recOk?'No scripts yet':'Choose the folders first')+'</option>';sel.disabled=true;return}
   sel.disabled=false;
   for(const d of SH.list){const r=d.status==='working'?0:d.status==='done'?2:1;if(r!==last){if(last>=0)h+='</optgroup>';h+='<optgroup label="'+g[r]+'">';last=r}h+='<option value="'+esc(d.id)+'">'+esc(d.title)+'</option>'}
   sel.innerHTML=h+'</optgroup>';if(SH.def)sel.value=SH.def.id;
@@ -566,15 +850,19 @@ async function decodeFile(f){const ab=await f.arrayBuffer();return await actx().
 function splitWords(text){return String(text).split(/\s+/).filter(w=>/[\w']/.test(w))}
 async function loadTiming(quiet){
   const def=SH.def,si=SH.si,P=SH.scenes[si];if(!def||!P)return;
-  let plan=null,planF=null,readF=null;
-  if(F.recOk){planF=await tryFile(F.rec,planPath(si));readF=await tryFile(F.rec,readPath(si))}
-  if(planF){try{plan=JSON.parse(await planF.text())}catch(e){plan=null}}
+  let plan=null,planF=null,readF=null,later=false;
+  // TM.cant: a file the times come from is there but can't be read, so the times below are a guess, and nothing may keep them.
+  // later: it was Drive that couldn't hand it over, so the next look tries again. (A damaged file is looked at again when it changes.)
+  let cant='';const miss=(n,e)=>{cant=cant||n;if(!(e instanceof SyntaxError)&&e.name!=='EncodingError')later=true},has=f=>f&&f.size?f:null; // an empty file is one that was never finished: not there yet
+  const look=async(root,path)=>{try{return has(await fileIfAny(root,path))}catch(e){miss(path,e);return null}};
+  if(F.recOk){planF=await want(look(F.rec,planPath(si)));readF=await want(look(F.rec,readPath(si)))}
+  if(planF)try{plan=JSON.parse(await want(planF.text()))}catch(e){if(e instanceof NewerPick)throw e;miss(planPath(si),e)}
   const ext=BD.doc&&BD.doc.read&&BD.doc.read.file?BD.doc.read:null;
   // the audio: the booth's read first; else a file picked for this short
-  let buf=null,src='none',name='';
-  if(readF){if(readF.lastModified!==TM.readMod||!TM.buf||TM.src!=='booth'){try{buf=await decodeFile(readF)}catch(e){}}else buf=TM.buf;if(buf){src='booth';name='Voice Magic read'}}
-  if(!buf&&ext){const td=await titleDir(def);const f=td?await tryFile(td,ext.file):null;if(f){if(TM.src==='file'&&TM.readName===ext.file&&TM.buf)buf=TM.buf;else{try{buf=await decodeFile(f)}catch(e){}}if(buf){src='file';name=ext.file}}}
-  TM.planMod=planF?planF.lastModified:0;TM.readMod=readF?readF.lastModified:0;TM.plan=plan;
+  let buf=null,src='none',name='';const sound=async(f,n)=>{try{return await want(decodeFile(f))}catch(e){if(e instanceof NewerPick)throw e;miss(n,e);return null}};
+  if(readF){buf=readF.lastModified===TM.readMod&&TM.buf&&TM.src==='booth'&&TM.of===def.id+'|'+si?TM.buf:await sound(readF,readPath(si));if(buf){src='booth';name='Voice Magic read'}}
+  if(!buf&&ext){const td=await want(titleDir(def)),f=td?await want(look(td,ext.file)):null;if(f){buf=TM.src==='file'&&TM.readName===ext.file&&TM.buf&&TM.of===def.id+'|'+si?TM.buf:await sound(f,ext.file);if(buf){src='file';name=ext.file}}}
+  TM.cant=cant;TM.of=def.id+'|'+si;TM.planMod=later?-1:planF?planF.lastModified:0;TM.readMod=later?-1:readF?readF.lastModified:0;TM.plan=plan;
   if(buf!==TM.buf){TM.buf=buf;TM.peaks=null}
   TM.src=src;TM.readName=name;
   // the lines: the plan's when the booth has one (same numbering), else the script's
@@ -611,34 +899,42 @@ async function loadTiming(quiet){
 function readChip(){
   const c=$('#readChip');if(!SH.def){c.hidden=true;return}c.hidden=false;
   const wEst=TM.words.some(w=>w.est);
-  if(TM.picture){c.className='chip ok';c.textContent='Picture leads'+(TM.src==='none'?' · no read yet':TM.src==='booth'?' · read from Voice Magic':' · read: '+TM.readName.split('/').pop());c.title='The lines sit where the board places them on the picture. A new read never moves the shots. Drag a green line to move its place; a read that misses its place turns the line red.';return}
+  if(TM.picture){c.className='chip ok';c.textContent='Picture leads'+(TM.cant?' · can\'t read the read right now':TM.src==='none'?' · no read yet':TM.src==='booth'?' · read from Voice Magic':' · read: '+TM.readName.split('/').pop());c.title='The lines sit where the board places them on the picture. A new read never moves the shots. Drag a green line to move its place; a read that misses its place turns the line red.';return}
+  if(TM.cant){c.className='chip warn est';c.textContent='Can\'t read Voice Magic\'s timing right now: estimated';c.title=TM.cant+' is there but won\'t open. Shots stay on their words, and the real times come in by themselves when it does.';return}
   if(TM.src==='none'){c.className='chip warn est';c.textContent='No read yet: timing estimated';c.title='Record the short in Voice Magic, or pick a read in Settings. Shots stay on their words when the read arrives.'}
   else{c.className='chip'+(TM.est||wEst?' est':' ok');c.textContent=(TM.src==='booth'?'Read from Voice Magic':'Read: '+TM.readName.split('/').pop())+(TM.est?' · some lines estimated':wEst?' · words estimated':'');c.title=wEst?'Word timing comes from Voice Magic (Find word timing on the Mix page) or from Settings here.':''}
 }
 function lineOf(n){return TM.lines.find(l=>l.line===n)}
 
 /* ---------- art: every picture in the short's folder, zips included ---------- */
-const ART={items:[],byPath:new Map(),scanned:'',busy:false,thumbs:new Map(),bmp:new Map(),ready:new Map()};
+const ART={cant:false,items:[],byPath:new Map(),scanned:'',busy:false,thumbs:new Map(),bmp:new Map(),ready:new Map()};
 const IMG=/\.(png|jpe?g|webp)$/i;
 function kindOf(path){const n=path.split('/').pop().toLowerCase();if(/_plate(\b|[._-])/.test(n)||/(^|[_-])plate(s)?[._-]/.test(n))return'plate';if(/_layer-/.test(n)||/(^|[_-])layer[._-]/.test(n))return'layer';return'painting'}
 async function scanArt(force){
   const def=SH.def;if(!def)return;const key=def.titleId;if(ART.scanned===key&&!force)return;
-  ART.busy=true;ART.items=[];ART.byPath.clear();renderArt();
-  const root=await titleDir(def);
-  if(root){
-    const walk=async(dir,pre,depth)=>{
-      for await(const [name,h] of dir.entries()){
-        if(name.startsWith('.')||name==='desktop.ini')continue;
-        if(h.kind==='directory'){if(depth<5&&name!=='board')await walk(h,pre+name+'/',depth+1);continue}
-        if(IMG.test(name)){const f=await h.getFile();add({path:pre+name,name,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h})}
-        else if(/\.zip$/i.test(name)){try{const f=await h.getFile(),ents=await zipList(f);for(const en of ents){if(!IMG.test(en.name)||/(^|\/)__MACOSX\//.test(en.name))continue;add({path:pre+name+'/'+en.name,name:en.name.split('/').pop(),folder:pre+name,size:en.usize,mod:f.lastModified,fh:h,en})}}catch(e){}}
-      }
-    };
-    try{await walk(root,'',0)}catch(e){}
-  }
-  ART.items.sort((a,b)=>b.mod-a.mod||a.path.localeCompare(b.path));
-  ART.scanned=key;ART.busy=false;$('#artCount').textContent=ART.items.length||'';renderArt();
-  function add(it){it.kind=(BD.doc&&BD.doc.kinds&&BD.doc.kinds[it.path])||kindOf(it.path);ART.items.push(it);ART.byPath.set(it.path,it)}
+  ART.busy=true;renderArt();
+  const {items,cant}=await want(findArt(def)).finally(()=>{ART.busy=false});
+  // another title's painting can have the same name, and a repainted one keeps its name: every picture is read again
+  for(const m of[ART.byPath,ART.bmp,ART.ready,ART.thumbs])m.clear();if(ART.changed)ART.changed();
+  for(const it of items){it.kind=(BD.doc&&BD.doc.kinds&&BD.doc.kinds[it.path])||kindOf(it.path);ART.byPath.set(it.path,it)}
+  ART.items=items.sort((a,b)=>b.mod-a.mod||a.path.localeCompare(b.path));ART.cant=cant;
+  ART.scanned=key;$('#artCount').textContent=ART.items.length||'';renderArt();
+}
+/* Every picture in a title's folder. Touches nothing on the page. One that can't be opened right now is still in the list; cant says there was one */
+async function findArt(def){
+  const items=[];let cant=false;if(!F.titlesOk)return{items,cant};
+  const walk=async(dir,pre,depth)=>{
+    for(const [name,h] of await listFolder(dir)){
+      if(name.startsWith('.')||name==='desktop.ini')continue;
+      if(h.kind==='directory'){if(depth<5&&name!=='board')await walk(h,pre+name+'/',depth+1);continue}
+      const zip=/\.zip$/i.test(name);if(!zip&&!IMG.test(name))continue;
+      let f;try{f=await h.getFile()}catch(e){cant=true;if(!zip)items.push({path:pre+name,name,folder:pre.replace(/\/$/,''),size:0,mod:0,fh:h});continue}
+      if(!zip){items.push({path:pre+name,name,folder:pre.replace(/\/$/,''),size:f.size,mod:f.lastModified,fh:h});continue}
+      try{for(const en of await zipList(f)){if(!IMG.test(en.name)||/(^|\/)__MACOSX\//.test(en.name))continue;items.push({path:pre+name+'/'+en.name,name:en.name.split('/').pop(),folder:pre+name,size:en.usize,mod:f.lastModified,fh:h,en})}}catch(e){}
+    }
+  };
+  try{const root=await dirIfAny(F.titles,def.titleId);if(root)await walk(root,'',0)}catch(e){cant=true}
+  return{items,cant};
 }
 async function artBlob(it){const f=await it.fh.getFile();return it.en?await zipRead(f,it.en):f}
 async function picBitmap(path){
@@ -659,7 +955,12 @@ async function thumbUrl(it){
 const OUT={w:1080,h:1920,fps:24},AR=9/16;
 const EASES=[['smooth','Smooth'],['out','Hard start'],['in','Hard land'],['linear','Even']];
 const EASE={smooth:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t),linear:t=>t};
-const BD={doc:null,dir:null,file:'',sel:0,edit:'end',undo:[],redo:[],dirty:false,savedAt:0,saving:false,ver:1};
+const BD={doc:null,dir:null,file:'',sel:0,edit:'end',undo:[],redo:[],ver:1,savedAt:0,
+  opening:false, // from the moment he picks a title until its own board is drawn. Nothing can be changed then
+  dirty:false,   // a change not in the file yet
+  seq:0,         // counts changes, so a save knows whether another came while it ran
+  keep:null,     // the keeper that saves this board (safe.js)
+  lock:null}     // why it can't be read;
 
 function newDoc(def){return{format:'lazarus-board/1',help:'Read BOARD-GUIDE.md in the board folder. Shots start on a word of the read (cue: line, word, offset). Frames are rectangles in the painting\'s own pixels, always 9:16.',
   short:def.title,shortId:def.id,titleId:def.titleId,note:def.note||null,version:1,status:'draft',size:{w:OUT.w,h:OUT.h,fps:OUT.fps},captions:true,read:null,kinds:{},
@@ -715,19 +1016,23 @@ const cueLabel=c=>{if(c&&c.t!=null){let w=null;for(const x of TM.words)if(x.at<=
 /* the first board: one shot per spoken line, on the newest painting, a gentle push in */
 async function seedShots(){
   const paint=ART.items.find(i=>i.kind==='painting');let pw=1080,ph=1920;
-  if(paint){const b=await picBitmap(paint.path);if(b){pw=b.width;ph=b.height}}
+  if(paint){const b=await want(picBitmap(paint.path));if(b){pw=b.width;ph=b.height}}
   const spoken=TM.lines.filter(l=>!l.sfx&&!l.note);
   BD.doc.shots=(spoken.length?spoken:[{line:1}]).map(L=>{const w=wideFrame(pw,ph),s={id:uid(),scene:SH.si+1,painting:paint?paint.path:null,start:w,end:scaled(w,0.88,pw,ph),ease:'smooth',cue:TM.picture?{t:r3(L.start),line:L.line,word:1,offset:0}:{line:L.line,word:1,offset:0},autoName:true,name:'',hold:false,note:''};if(paint)applyParts(s,true);return s});
 }
 
 /* undo, saving */
 function snap(){return JSON.stringify(BD.doc)}
-function change(fn,soft){if(!BD.doc)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
-function touched(soft){BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+const HAND=gesture(BD,()=>snap(),()=>bumpIfApproved(),soft=>touched(soft));
+function change(fn,soft){HAND.done();if(!BD.doc||BD.opening)return;BD.undo.push(snap());if(BD.undo.length>120)BD.undo.shift();BD.redo=[];bumpIfApproved();fn();touched(soft)}
+function touched(soft){if(!BD.doc||BD.opening)return;BD.seq++;BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
+/* what has been made from a version (its animatic, its hand-off) is a record, not a change: it doesn't start a new version, and Undo leaves it */
+function stamp(fn){HAND.done();if(!BD.doc||BD.opening)return;fn();touched(true)}
+function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(o,BD.doc)}
 const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
 function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
-function undo(){if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=JSON.parse(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
-function redo(){if(!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=JSON.parse(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
+function undo(){HAND.done();if(BD.opening)return;if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=stamped(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
+function redo(){HAND.done();if(BD.opening||!BD.redo.length)return;const pl=placeSig();BD.undo.push(snap());BD.doc=stamped(BD.redo.pop());afterRestore(pl);toast('Redone.',1500)}
 function lineMiss(L){if(!L||!L.slot||L.off==null)return'';const a=[];if(Math.abs(L.off)>0.35)a.push('the read starts '+Math.abs(L.off).toFixed(1)+' s '+(L.off>0?'late':'early'));if(L.over>0.35)a.push('runs '+L.over.toFixed(1)+' s past its place');return a.join(' and ')}
 function fileObj(){
   const d=JSON.parse(snap());
@@ -737,28 +1042,53 @@ function fileObj(){
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
+const readBoard=def=>readNewest(boardDirPath(def),def.titleId,'board');
+/* hands the board as it is now to its keeper. He can go on to another title at once: the keeper sees it into the folder */
 async function saveBoard(){
-  if(!BD.doc||BD.saving)return;const def=SH.def;
-  if(!F.titlesOk){try{await idbPut('meta','board:'+def.id,snap())}catch(e){}BD.dirty=false;savedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
-  BD.saving=true;
-  try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(def),true);
-    const name=def.titleId+'_board_v'+BD.ver+'.board.json';
-    const fh=await BD.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(fileObj(),null,2));await w.close();
-    BD.file=name;BD.known=(await fh.getFile()).lastModified;BD.dirty=false;BD.savedAt=Date.now();savedUi();await writeGuide();
-  }catch(e){savedUi('Couldn\'t save: '+(e.message||e));}
-  finally{BD.saving=false}
+  clearTimeout(BD.wt);if(!BD.doc||BD.opening)return;const def=SH.def;
+  if(!F.titles){try{await idbPut('meta','board:'+def.id,snap())}catch(e){}BD.dirty=false;savedUi('Saved in this browser. Choose the Titles folder to save it to Drive.');return}
+  const k=BD.keep,seq=BD.seq,ver=BD.ver;
+  await keep(k,ver,fileObj(),r=>{
+    if(BD.keep!==k)return; // he's on another title by now
+    if(r.ver!==ver&&BD.ver===ver){const h=BD.doc.history,last=h&&h[h.length-1];if(last&&last.version===ver)last.version=r.ver;BD.ver=BD.doc.version=r.ver;verChip();toast(keptAside(r.ver,'board'),8000)}
+    BD.dir=k.dir;BD.file=r.name;BD.known=r.mod;BD.savedAt=Date.now();if(BD.seq===seq)BD.dirty=false;savedUi();writeGuide();if(r.theirs.length&&waits(BD,BD_HANDS,r.theirs))stamp(()=>{})});
+  if(BD.keep===k&&k.err)savedUi('Couldn\'t save: '+(k.err.message||k.err.name));
 }
 function savedUi(msg){const s=$('#saved');if(msg){s.textContent=msg;s.className='saved grow bad';return}
   s.className='saved grow';s.textContent=!BD.doc?'':BD.dirty?'Saving…':BD.savedAt?'Saved '+new Date(BD.savedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Saved'}
 async function loadBoard(){
-  const def=SH.def;BD.doc=null;BD.dir=null;BD.file='';BD.ver=1;BD.undo=[];BD.redo=[];BD.sel=0;BD.known=0;
-  if(F.titlesOk){try{BD.dir=await dirAt(F.titles,boardDirPath(def));let best=null;const re=new RegExp('^'+def.titleId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'_board_v(\\d+)\\.board\\.json$');
-      for await(const [name,h] of BD.dir.entries()){const m=h.kind==='file'&&name.match(re);if(m&&(!best||+m[1]>best.v))best={v:+m[1],h,name}}
-      if(best){const f=await best.h.getFile();BD.doc=JSON.parse(await f.text());BD.ver=best.v;BD.file=best.name;BD.known=f.lastModified}}catch(e){BD.dir=null}}
-  if(!BD.doc){const saved=await idbGet('meta','board:'+def.id);if(saved){try{BD.doc=JSON.parse(saved)}catch(e){}}}
-  if(BD.doc&&BD.doc.format!=='lazarus-board/1')BD.doc=null;
+  const def=SH.def,path=boardDirPath(def),unsaved=KEEPERS.get(keeperKey(path,def.titleId,'board'));clearTimeout(BD.wt);
+  Object.assign(BD,{doc:null,dir:null,file:'',ver:1,undo:[],redo:[],sel:0,known:0,dirty:false,savedAt:0,seq:0,keep:null,lock:null,hand:null,handIn:''});
+  if(unsaved){await want(keepNow(unsaved));if(unsaved.next){BD.lock={what:'board',why:'unsaved'};return false}} // his last change goes in before it's read back
+  const r=await want(readBoard(def));
+  if(r.state==='cant'){BD.lock={what:'board',why:r.why,name:r.name};return false}
+  BD.dir=r.dir||null;
+  // with a hand-written file above it, his next save goes above that one: the booth follows the highest number
+  BD.keep=keeper(path,def.titleId,'board',r.dir,r.state==='open'&&!r.above?r:null);
+  const hand=r.above&&handPlaces(r.above.o);
+  if(r.state==='open'){BD.doc=r.o;BD.ver=r.ver;BD.file=r.name;BD.known=r.mod;
+    if(hand&&r.above.mod>r.mod){const sc=new Set(hand.map(p=>p.scene));BD.doc.place=(BD.doc.place||[]).filter(p=>!sc.has(p.scene||1)).concat(hand);BD.handIn=r.above.name} // written after his last save: the newer places are the ones that count
+    return true}
+  const saved=await want(idbGet('meta','board:'+def.id));if(saved){try{const o=JSON.parse(saved);if(kindOfFile(o,'board')==='ours')BD.doc=o}catch(e){}}
+  if(!BD.doc&&hand)BD.hand=hand;
   return!!BD.doc;
 }
+/* someone else saves this board while it's open (safe.js) */
+/* a board as a list of separate things, each under its own name, so two versions can be held against each other and merged thing by thing */
+const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
+const inOrder=o=>Array.isArray(o)?o.map(inOrder):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,inOrder(o[k])])):o;
+function boardParts(d){const m=new Map(),put=(k,v)=>m.set(k,JSON.stringify(inOrder(v)));
+  for(const s of d.shots||[]){const c={...s};for(const k of WORKED_OUT)delete c[k];put('shot:'+s.id,c)}for(const p of d.place||[])if(p)put('place:'+(p.scene||1)+':'+p.line,p);for(const x of d.notes||[])if(x)put('note:'+x.id,x);
+  for(const k of Object.keys(d))if(!NOT_WORK.test(k)&&!k.startsWith('_'))put('also:'+k,d[k]);return m}
+function boardDiffer(a,b){const x=boardParts(a),y=boardParts(b);return[...new Set([...x.keys(),...y.keys()])].filter(k=>x.get(k)!==y.get(k))}
+/* theirs into his, only the things named */
+function boardMerge(mine,theirs,names){const d=JSON.parse(JSON.stringify(mine)),o=JSON.parse(JSON.stringify(theirs)),id={shot:s=>s.id,place:p=>(p.scene||1)+':'+p.line,note:n=>n.id},at={shot:'shots',place:'place',note:'notes'};
+  for(const name of names){const kind=name.slice(0,name.indexOf(':')),key=name.slice(kind.length+1);if(kind==='also'){if(key in o)d[key]=o[key];else delete d[key];continue}
+    const L=d[at[kind]]||(d[at[kind]]=[]),t=(o[at[kind]]||[]).find(x=>String(id[kind](x))===key),i=L.findIndex(x=>String(id[kind](x))===key);if(t){if(i<0)L.push(t);else L[i]=t}else if(i>=0)L.splice(i,1)}
+  return d}
+const BD_HANDS={busy:()=>PL.on,read:o=>o,snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
+/* line places someone wrote by hand for the booth: a first board starts from them, so saving it doesn't move any line */
+function handPlaces(o){const n=v=>v!=null&&isFinite(+v),pl=(Array.isArray(o.place)?o.place:[]).filter(p=>p&&n(p.line)&&n(p.start)&&n(p.end)).map(p=>({...p,scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end)}));return pl.length?pl:null}
 async function writeGuide(){if(!BD.dir||BD.guided===BD.dir)return;try{const fh=await BD.dir.getFileHandle('BOARD-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(BOARD_GUIDE);await w.close();BD.guided=BD.dir}catch(e){}}
 
 /* editing operations */
@@ -777,7 +1107,8 @@ function removeShot(){const T=timed(),x=T[BD.sel];if(!x)return;if(T.length<2)ret
   change(()=>{BD.doc.shots.splice(BD.doc.shots.indexOf(x.s),1)});BD.sel=Math.max(0,BD.sel-1);renderAll(true);toast('Shot removed. The one before it runs on. Ctrl+Z brings it back.',3500)}
 function setCue(s,cue){change(()=>{s.cue=cue},true)}
 async function setPainting(s,path){
-  const b=await picBitmap(path);const pw=b?b.width:1080,ph=b?b.height:1920;
+  const at=OPENING.n,b=await picBitmap(path);s=at===OPENING.n&&BD.doc&&BD.doc.shots.find(x=>x.id===s.id);if(!s)return; // he went on to another title, or took the shot away, while it loaded
+  const pw=b?b.width:1080,ph=b?b.height:1920;
   change(()=>{const keep=s.painting===path;s.painting=path;if(!keep||!s.start){const w=wideFrame(pw,ph);s.start=w;s.end=scaled(w,0.88,pw,ph)}else{s.start=fitIn(s.start,pw,ph);s.end=fitIn(s.end,pw,ph)}
     if(!keep){s.layers=[];s.plate=null;applyParts(s)}});
 }
@@ -907,9 +1238,9 @@ function drawSide(){
   g.strokeStyle=css('--line2');g.lineWidth=1;g.beginPath();g.moveTo(60,H/2);g.lineTo(W-20,H/2);g.stroke();
   g.strokeStyle=css('--mute');g.lineWidth=4;g.beginPath();g.moveTo(X(0),8);g.lineTo(X(0),H-8);g.stroke();g.fillStyle=css('--mute');g.font='600 11px Archivo,system-ui';g.fillText('plate',X(0)-32,H-8);
   L.forEach((l,i)=>{const xx=X(l.depth||0),y=24+i*26;g.strokeStyle=css('--gold')||'#d4a017';g.lineWidth=4;g.beginPath();g.moveTo(xx,y-10);g.lineTo(xx,y+10);g.stroke();g.fillStyle=css('--ink');g.font='600 12px Archivo,system-ui';const t=lname(l.file);g.fillText(t,Math.min(xx+8,W-g.measureText(t).width-4),y+4)});
-  cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),py=(e.clientY-r.top)*H/r.height,i=clamp(Math.round((py-24)/26),0,L.length-1);if(!L.length)return;cv.setPointerCapture(e.pointerId);LV.drag={i,undo:snap()};move(e)};
-  const move=e=>{if(!LV.drag)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,d=clamp((W-30-px)/(W-100)*10,0,10);L[LV.drag.i].depth=Math.round(d*10)/10;drawSide();CAM.draw();const dd=$$('#layers .ly-d')[LV.drag.i];if(dd)dd.textContent='depth '+L[LV.drag.i].depth.toFixed(1)};
-  cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;BD.undo.push(LV.drag.undo);BD.redo=[];LV.drag=null;touched(true);renderLayers()};
+  cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),py=(e.clientY-r.top)*H/r.height,i=clamp(Math.round((py-24)/26),0,L.length-1);if(!L.length)return;cv.setPointerCapture(e.pointerId);LV.drag={i,on:BD.doc};move(e)};
+  const move=e=>{if(!LV.drag)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width,d=clamp((W-30-px)/(W-100)*10,0,10);if(!HAND.live(()=>{L[LV.drag.i].depth=Math.round(d*10)/10},{on:LV.drag.on})){LV.drag=null;return}drawSide();CAM.draw();const dd=$$('#layers .ly-d')[LV.drag.i];if(dd)dd.textContent='depth '+L[LV.drag.i].depth.toFixed(1)};
+  cv.onpointermove=move;cv.onpointerup=cv.onpointercancel=()=>{if(!LV.drag)return;LV.drag=null;HAND.done();renderLayers()};
 }
 
 /* ---------- stage 3: versions and approval, notes on shots, the Review page, the frames sheet, the animatic ---------- */
@@ -917,7 +1248,7 @@ const STATUS={draft:'Draft','for-author':'For the author',approved:'Approved'};
 const RV={msg:''};function rvOut(t){RV.msg=t;const o=$('#rvOut');if(o)o.textContent=t}
 function verChip(){const c=$('#verChip');if(!c)return;if(!BD.doc){c.hidden=true;return}c.hidden=false;const s=BD.doc.status||'draft';c.className='chip'+(s==='approved'?' ok':s==='for-author'?' warn':'');c.textContent='v'+BD.ver+' · '+STATUS[s];c.title=s==='approved'&&BD.doc.approved?'Approved '+new Date(BD.doc.approved.at).toLocaleString():''}
 function setStatus(s,note){
-  if(!BD.doc)return;
+  HAND.done();if(!BD.doc)return;
   BD.undo.push(snap());BD.redo=[];(()=>{BD.doc.status=s;if(s==='approved')BD.doc.approved={at:new Date().toISOString(),note:(note||'').slice(0,600),version:BD.ver};else if(BD.doc.approved&&BD.doc.approved.version===BD.ver)BD.doc.approved=null;(BD.doc.history||(BD.doc.history=[])).push({version:BD.ver,status:s,at:new Date().toISOString()})})();touched(true);
   verChip();renderReview();
 }
@@ -928,21 +1259,22 @@ function bumpIfApproved(){if(!BD.doc||BD.doc.status!=='approved')return;const wa
 /* notes: N speaks one, Shift+N types one; each is pinned to a shot and a moment */
 const NT={rec:null};
 function notesFor(id){return(BD.doc&&BD.doc.notes||[]).filter(n=>n.shot===id)}
-function addNote(text,audio){const x=selShot();if(!x)return;const n={id:uid(),shot:x.s.id,at:r3(PL.t),text:(text||'').slice(0,800),audio:audio||null,by:'author',done:false,reply:'',replyBy:'',created:new Date().toISOString()};change(()=>{(BD.doc.notes||(BD.doc.notes=[])).push(n)},true);renderNotesInsp();renderReview();toast('Note on shot '+x.n+(text?': '+text.slice(0,60).replace(/[.!?]+$/,''):'')+'.',3000)}
-function typeNote(){if(!BD.doc)return;const x=selShot();if(!x)return;const was=PL.on;if(was)PL.stop();
+/* x: the shot and at: the moment it was started on, which may not be the ones on screen any more */
+function addNote(text,audio,x,at){if(!x)return;const n={id:uid(),shot:x.s.id,at:r3(at),text:(text||'').slice(0,800),audio:audio||null,by:'author',done:false,reply:'',replyBy:'',created:new Date().toISOString()};change(()=>{(BD.doc.notes||(BD.doc.notes=[])).push(n)},true);renderNotesInsp();renderReview();toast('Note on shot '+x.n+(text?': '+text.slice(0,60).replace(/[.!?]+$/,''):'')+'.',3000)}
+function typeNote(){if(!BD.doc||$('#ntTa'))return;const x=selShot();if(!x)return;const on=SH.def,si=SH.si,at=PL.t;const was=PL.on;if(was)PL.stop();
   const o=document.createElement('div');o.className='modal';o.innerHTML='<div class="box"><h3>Note on shot '+x.n+' at '+fmt(PL.t)+'</h3><textarea id="ntTa" rows="4" style="width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:10px;font:inherit;color:inherit" placeholder="What should change?"></textarea><div class="row"><button data-x="0">Cancel</button><button data-x="1" class="primary">Pin it</button></div></div>';document.body.appendChild(o);const ta=$('#ntTa');ta.focus();
-  const done=ok=>{const v=ta.value.trim();o.remove();if(ok&&v)addNote(v)};o.querySelector('[data-x="1"]').onclick=()=>done(true);o.querySelector('[data-x="0"]').onclick=()=>done(false);ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.ctrlKey||!e.shiftKey)){e.preventDefault();done(true)}if(e.key==='Escape')done(false)}}
+  const done=ok=>{const v=ta.value.trim();if(ok&&v&&(BD.opening||!BD.doc||SH.def.id!==on.id||SH.si!==si))return toast('This note is for '+on.title+'. Open it again to pin it, or copy the words.',7000);o.remove();if(ok&&v)addNote(v,null,x,at)};o.querySelector('[data-x="1"]').onclick=()=>done(true);o.querySelector('[data-x="0"]').onclick=()=>done(false);ta.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&(e.ctrlKey||!e.shiftKey)){e.preventDefault();done(true)}if(e.key==='Escape')done(false)}}
 async function voiceNote(){
   if(NT.rec){NT.rec.stop();return}if(!BD.doc)return;const x=selShot();if(!x)return;
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('No microphone. Shift+N types a note instead.',5000);return}
   const chunks=[],mr=new MediaRecorder(stream),SR=window.SpeechRecognition||window.webkitSpeechRecognition;let words='',sr=null;
   if(SR){try{sr=new SR();sr.lang='en-US';sr.continuous=true;sr.interimResults=false;sr.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)words+=e.results[i][0].transcript+' '};sr.start()}catch(e){sr=null}}
-  NT.rec=mr;const t0=PL.t,id=x.s.id;mr.ondataavailable=e=>chunks.push(e.data);
+  NT.rec=mr;let pinned;NT.done=new Promise(r=>{pinned=r});const t0=PL.t;mr.ondataavailable=e=>chunks.push(e.data);
   const tm=setTimeout(()=>{try{mr.stop()}catch(e){}},30000);
-  mr.onstop=async()=>{clearTimeout(tm);stream.getTracks().forEach(t=>t.stop());try{sr&&sr.stop()}catch(e){}NT.rec=null;$('#bNote').classList.remove('on');
+  mr.onstop=async()=>{try{clearTimeout(tm);stream.getTracks().forEach(t=>t.stop());try{sr&&sr.stop()}catch(e){}NT.rec=null;$('#bNote').classList.remove('on');
     await new Promise(r=>setTimeout(r,500));const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});let path=null;
     if(BD.dir||F.titlesOk){try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);const name='note_'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.webm',d=await BD.dir.getDirectoryHandle('notes',{create:true}),fh=await d.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();path='notes/'+name}catch(e){}}
-    const keep=PL.t;PL.t=t0;const cur=BD.sel,T=timed(),i=T.findIndex(y=>y.s.id===id);if(i>=0)BD.sel=i;addNote(words.trim(),path);BD.sel=cur;PL.t=keep};
+    addNote(words.trim(),path,x,t0)}finally{pinned()}}; // opening another title waits for this (openShortNow)
   mr.start();$('#bNote').classList.add('on');toast('Listening. Press N again to pin the note.',3000);
 }
 async function playNote(n){if(!n.audio||!BD.dir)return;try{const parts=n.audio.split('/'),d=await BD.dir.getDirectoryHandle(parts[0]),f=await(await d.getFileHandle(parts[1])).getFile(),a=new Audio(URL.createObjectURL(f));a.play()}catch(e){toast('Couldn\'t open that note\'s sound.')}}
@@ -962,7 +1294,7 @@ function renderReview(){
     '<div class="panel"><h2>Notes</h2><p class="hint" style="margin:0 0 10px">N speaks a note on the shot on screen, Shift+N types one. Whoever drafted the board answers each and ticks it done.</p>'+
     (ns.length?ns.map(n=>{const x=T.find(y=>y.s.id===n.shot);return'<div class="nt'+(n.done?' done':'')+'"><span class="nt-at">'+(x?'Shot '+x.n:'gone')+' · '+fmt(n.at)+'</span><span class="nt-t">'+(n.text?esc(n.text):'<i>a spoken note</i>')+(n.reply?'<span class="nt-r">'+esc(n.replyBy||'reply')+': '+esc(n.reply)+'</span>':'')+'</span>'+(n.audio?'<button data-play="'+n.id+'">▶</button>':'')+'<button data-go="'+n.id+'" title="Go there">Go</button><label title="Done"><input type="checkbox" data-done="'+n.id+'"'+(n.done?' checked':'')+'></label></div>'}).join(''):'<p class="hint">No notes yet.</p>')+'</div>';
   const b=id=>$('#'+id);if(b('rvSend'))b('rvSend').onclick=()=>{setStatus('for-author');toast('v'+BD.ver+' is with the author.',3000)};
-  if(b('rvApprove'))b('rvApprove').onclick=async()=>{const o=open?await ask('Approve with notes open?',open+' note'+(open>1?'s are':' is')+' still open. Approve v'+BD.ver+' anyway?','Approve'):true;if(o){setStatus('approved');toast('v'+BD.ver+' approved. It\'s locked: a change starts v'+(BD.ver+1)+'.',6000)}};
+  if(b('rvApprove'))b('rvApprove').onclick=async()=>{const still=onThis(),o=open?await ask('Approve with notes open?',open+' note'+(open>1?'s are':' is')+' still open. Approve v'+BD.ver+' anyway?','Approve'):true;if(o&&still()){setStatus('approved');toast('v'+BD.ver+' approved. It\'s locked: a change starts v'+(BD.ver+1)+'.',6000)}};
   if(b('rvDraft'))b('rvDraft').onclick=()=>setStatus('draft');
   b('rvPdf').onclick=framesPdf;b('rvMp4').onclick=saveAnimatic;if(b('rvHand'))b('rvHand').onclick=handOff;
   $$('#revSide [data-play]').forEach(q=>q.onclick=()=>playNote(BD.doc.notes.find(n=>n.id===q.dataset.play)));
@@ -974,8 +1306,9 @@ function drawReview(){const cv=$('#revCv');if(cv&&curPage()==='review')CAM.draw(
 
 /* the frames sheet: one row per shot, start and end frames, the move, the word, the length */
 async function framesPdf(){
-  const T=timed();if(!T.length)return;rvOut('Drawing the frames sheet…');
-  const paths=new Set();for(const x of T){if(x.s.painting)paths.add(x.s.painting)}for(const p of paths)await picBitmap(p);
+  const T=frozen();if(!T.length)return false;const still=onThis(),def=SH.def,ver=BD.ver,moved=()=>{if(still())return false;rvOut(MOVED);return true};rvOut('Drawing the frames sheet…');
+  const paths=new Set();for(const x of T){if(x.s.painting)paths.add(x.s.painting)}ART.hold=true; // all of them at once, however many there are
+  try{for(const p of paths)await picBitmap(p);if(moved())return false;
   const PW=1240,PH=1754,rows=4,rh=(PH-180)/rows,pages=[];
   for(let p0=0;p0<T.length;p0+=rows){const c=new OffscreenCanvas(PW,PH),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,PW,PH);g.fillStyle='#111';g.font='700 30px Archivo,Arial';g.fillText(SH.def.title+' · board v'+BD.ver+' · '+STATUS[BD.doc.status||'draft'],60,80);g.font='18px Archivo,Arial';g.fillStyle='#666';g.fillText(T.length+' shots · '+fmtLen(TM.end)+' · 1080 × 1920, 24 fps · '+(TM.src==='booth'?'timed to the Voice Magic read':TM.src==='file'?'timed to '+TM.readName:'timing estimated')+' · page '+(pages.length+1)+' of '+Math.ceil(T.length/rows),60,112);
     for(let r=0;r<rows&&p0+r<T.length;r++){const x=T[p0+r],y=150+r*rh,th=rh-40,tw=th*AR;g.strokeStyle='#ddd';g.beginPath();g.moveTo(60,y-10);g.lineTo(PW-60,y-10);g.stroke();
@@ -988,10 +1321,14 @@ async function framesPdf(){
       g.fillStyle='#666';g.font='15px Archivo,Arial';yy=wrap((x.s.painting||'no painting')+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):''),PW-60-tx,yy+8,20);
       if(x.s.note){g.fillStyle='#8a5a00';g.font='italic 17px Archivo,Arial';yy=wrap('Note: '+x.s.note,PW-60-tx,yy+8,22)}
       const ns=notesFor(x.s.id).filter(n=>!n.done);if(ns.length){g.fillStyle='#b45f00';g.font='17px Archivo,Arial';wrap(ns.length+' open note'+(ns.length>1?'s':'')+': '+ns.map(n=>n.text||'spoken').join(' / '),PW-60-tx,yy+8,22)}}
-    pages.push(await c.convertToBlob({type:'image/jpeg',quality:0.86}))}
-  const pdf=await jpegsToPdf(pages,595.28,841.89),name=SH.def.titleId+'_board_v'+BD.ver+'_frames.pdf';
-  await saveOut(name,pdf,'application/pdf');rvOut('Saved '+name+(BD.dir?' in the board folder.':' to Downloads.'));
+    pages.push(await c.convertToBlob({type:'image/jpeg',quality:0.86}));if(moved())return false}
+  const pdf=await jpegsToPdf(pages,595.28,841.89),name=def.titleId+'_board_v'+ver+'_frames.pdf';if(moved())return false;
+  const where=await saveOut(name,pdf,def);rvOut('Saved '+name+where+'.');return where===INFOLDER;
+  }finally{ART.hold=false}
 }
+/* the shots as they are now: what's being drawn doesn't change under the pen */
+function frozen(){return timed().map(x=>({...x,s:JSON.parse(JSON.stringify(x.s))}))}
+const INFOLDER=' in the board folder';
 async function jpegsToPdf(blobs,w,h){
   const enc=new TextEncoder(),parts=[],offs=[];let len=0;const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
   const obj=(n,body)=>{offs[n]=len;push(n+' 0 obj\n');for(const b of [].concat(body))push(b);push('\nendobj\n')};
@@ -1004,51 +1341,52 @@ async function jpegsToPdf(blobs,w,h){
   const total=2+N*3,xref=len;let x='xref\n0 '+(total+1)+'\n0000000000 65535 f \n';for(let i=1;i<=total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';push(x+'trailer\n<< /Size '+(total+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(parts,{type:'application/pdf'});
 }
-async function saveOut(name,blob){
-  if(F.titlesOk){try{if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);const fh=await BD.dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return}catch(e){}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+/* saves beside def's board, or to Downloads when Drive won't take it. Says which */
+async function saveOut(name,blob,def){
+  if(F.titlesOk){try{const d=await dirAt(F.titles,boardDirPath(def),true),fh=await d.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(blob);await w.close();return INFOLDER}catch(e){}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return' to Downloads: Drive wouldn\'t take it'
 }
 
 /* the animatic as a video: 1080 x 1920, 24 fps, H.264, with the read; rendered frame by frame, not in real time */
 async function saveAnimatic(){
-  const T=timed();if(!T.length)return;const out={set textContent(v){rvOut(v)}};
-  if(!window.VideoEncoder){out.textContent='This browser can\'t make video. Use Chrome or Edge.';return}
+  const T=frozen();if(!T.length)return false;const still=onThis(),def=SH.def,ver=BD.ver,caps=BD.doc.captions,end=TM.end,buf=TM.buf,out={set textContent(v){rvOut(v)}};
+  if(!window.VideoEncoder){out.textContent='This browser can\'t make video. Use Chrome or Edge.';return false}
   out.textContent='Getting ready…';let MP;
-  try{MP=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs')}catch(e){out.textContent='Couldn\'t load the video writer (needs the internet once).';return}
-  const fps=OUT.fps,W=OUT.w,H=OUT.h,N=Math.ceil(TM.end*fps);
+  try{MP=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs')}catch(e){out.textContent='Couldn\'t load the video writer (needs the internet once).';return false}
+  const fps=OUT.fps,W=OUT.w,H=OUT.h,N=Math.ceil(end*fps);
   // every picture the board uses, loaded and held for the render
   const need=new Set();for(const x of T){if(x.s.painting)need.add(x.s.painting);if(x.s.plate)need.add(x.s.plate);for(const l of x.s.layers||[])need.add(l.file)}
-  ART.hold=true;for(const p of need){const b=await picBitmap(p);if(b)ART.ready.set(p,b)}
+  ART.hold=true;try{for(const p of need){if(!still()){out.textContent=MOVED;return false}const b=await picBitmap(p);if(b)ART.ready.set(p,b)}
   let vcodec='avc1.640028';for(const c of ['avc1.640028','avc1.4d0028','avc1.42e028']){try{if((await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:8e6,framerate:fps})).supported){vcodec=c;break}}catch(e){}}
   let acodec=null,aBuf=null;
-  if(TM.buf){for(const [c,m] of [['mp4a.40.2','aac'],['opus','opus']]){try{if(window.AudioEncoder&&(await AudioEncoder.isConfigSupported({codec:c,sampleRate:48000,numberOfChannels:2,bitrate:160000})).supported){acodec=[c,m];break}}catch(e){}}
-    if(acodec){const oc=new OfflineAudioContext(2,Math.ceil(TM.end*48000),48000),src=oc.createBufferSource();src.buffer=TM.buf;src.connect(oc.destination);src.start(0);aBuf=await oc.startRendering()}}
+  if(buf){for(const [c,m] of [['mp4a.40.2','aac'],['opus','opus']]){try{if(window.AudioEncoder&&(await AudioEncoder.isConfigSupported({codec:c,sampleRate:48000,numberOfChannels:2,bitrate:160000})).supported){acodec=[c,m];break}}catch(e){}}
+    if(acodec){const oc=new OfflineAudioContext(2,Math.ceil(end*48000),48000),src=oc.createBufferSource();src.buffer=buf;src.connect(oc.destination);src.start(0);aBuf=await oc.startRendering()}}
   const target=new MP.ArrayBufferTarget(),mux=new MP.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},audio:acodec?{codec:acodec[1],sampleRate:48000,numberOfChannels:2}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
   let err=null;const ve=new VideoEncoder({output:(ch,meta)=>mux.addVideoChunk(ch,meta),error:e=>err=e});ve.configure({codec:vcodec,width:W,height:H,bitrate:8e6,framerate:fps,avc:{format:'avc'}});
   const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d'),noop=()=>{};
-  for(let i=0;i<N;i++){if(err)break;const t=i/fps,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];g.fillStyle='#000';g.fillRect(0,0,W,H);drawShot(g,W,H,x,t,noop);if(BD.doc.captions)CAM.caption(g,W,H,t);
+  for(let i=0;i<N;i++){if(err)break;if(!still()){ve.close();out.textContent=MOVED;return false}const t=i/fps,x=T.find(y=>t>=y.at&&t<y.end)||T[T.length-1];g.fillStyle='#000';g.fillRect(0,0,W,H);drawShot(g,W,H,x,t,noop);if(caps)CAM.caption(g,W,H,t);
     const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
     if(ve.encodeQueueSize>8)await new Promise(r=>setTimeout(r,5));if(i%12===0){out.textContent='Drawing frame '+(i+1)+' of '+N+'…';await new Promise(r=>setTimeout(r,0))}}
   await ve.flush();ve.close();
   if(acodec&&aBuf&&!err){const ae=new AudioEncoder({output:(ch,meta)=>mux.addAudioChunk(ch,meta),error:e=>err=e});ae.configure({codec:acodec[0],sampleRate:48000,numberOfChannels:2,bitrate:160000});
     const L=aBuf.getChannelData(0),R=aBuf.getChannelData(1),n=L.length,step=1024;for(let i=0;i<n;i+=step){const m=Math.min(step,n-i),d=new Float32Array(m*2);d.set(L.subarray(i,i+m),0);d.set(R.subarray(i,i+m),m);const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:m,numberOfChannels:2,timestamp:Math.round(i*1e6/48000),data:d});ae.encode(ad);ad.close()}
     await ae.flush();ae.close()}
-  ART.hold=false;
-  if(err){out.textContent='The video didn\'t finish: '+(err.message||err);return}
-  mux.finalize();const name=SH.def.titleId+'_board_v'+BD.ver+'_animatic.mp4',blob=new Blob([target.buffer],{type:'video/mp4'});
-  await saveOut(name,blob);BD.doc.animatic={file:name,version:BD.ver,at:new Date().toISOString(),seconds:r3(TM.end)};touched(true);
-  out.textContent='Saved '+name+' ('+(blob.size/1048576).toFixed(1)+' MB, '+fmt(TM.end)+(acodec?', with the read':', no sound')+')'+(BD.dir?' in the board folder.':' to Downloads.');
+  if(err){out.textContent='The video didn\'t finish: '+(err.message||err);return false}if(!still()){out.textContent=MOVED;return false}
+  mux.finalize();const name=def.titleId+'_board_v'+ver+'_animatic.mp4',blob=new Blob([target.buffer],{type:'video/mp4'});
+  const where=await saveOut(name,blob,def);if(still())stamp(()=>{BD.doc.animatic={file:name,version:ver,at:new Date().toISOString(),seconds:r3(end)}});
+  out.textContent='Saved '+name+' ('+(blob.size/1048576).toFixed(1)+' MB, '+fmt(end)+(acodec?', with the read':', no sound')+')'+where+'.';return where===INFOLDER;
+  }catch(e){out.textContent='The video didn\'t finish: '+(e.message||e);return false}finally{ART.hold=false}
 }
 
 /* the hand-off: the approved board, its frames sheet and animatic, and a note telling the Editor how to build from it */
 async function handOff(){
   if(!BD.doc||BD.doc.status!=='approved')return toast('Only an approved board is handed off.');
   if(!F.titlesOk)return toast('Choose the Titles folder in Settings first.');
-  const v=BD.ver,base=SH.def.titleId+'_board_v'+v,has=async n=>{try{await BD.dir.getFileHandle(n);return true}catch(e){return false}};
-  if(!BD.dir)BD.dir=await dirAt(F.titles,boardDirPath(SH.def),true);
-  await saveBoard();
-  if(!await has(base+'_frames.pdf'))await framesPdf();
-  if(!await has(base+'_animatic.mp4'))await saveAnimatic();
+  const still=onThis(),def=SH.def,v=BD.ver,base=def.titleId+'_board_v'+v;
+  await saveBoard();if(!still())return;if(BD.dirty)return toast('The board isn\'t saved in the folder yet, so it can\'t be handed off.',6000);
+  // both are always made again: ones from before his last change carry the same name
+  const made=await framesPdf()&&await saveAnimatic();if(!still())return rvOut('Not handed off: you opened another title.');
+  if(!made)return rvOut('Not handed off. '+RV.msg);
   const T=timed(),ap=BD.doc.approved||{},open=(BD.doc.notes||[]).filter(n=>!n.done),L=[];
   L.push('# '+SH.def.title+': board v'+v+' for the Editor','',new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+', from Eye Magic.','');
   L.push('The author approved this board'+(ap.at?' on '+new Date(ap.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'')+(ap.note?': “'+ap.note+'”':'')+'. Build the cut from it.','');
@@ -1057,20 +1395,22 @@ async function handOff(){
   L.push('## Shots','');for(const x of T)L.push('- **'+x.n+'** · '+fmt(x.at)+' · '+fmtLen(x.len)+' · '+shotName(x.s)+' · starts on '+cueLabel(x.s.cue)+(x.s.layers&&x.s.layers.length?' · plate and '+x.s.layers.length+' layer'+(x.s.layers.length>1?'s':''):'')+(x.s.note?' · note: '+x.s.note:''));
   L.push('');if(open.length){L.push('## Open notes','');for(const n of open){const x=T.find(y=>y.s.id===n.shot);L.push('- Shot '+(x?x.n:'?')+' at '+fmt(n.at)+': '+(n.text||'spoken note '+(n.audio||'')))}L.push('')}
   L.push('The board is the camera guide. Build the real moves from it and improve on them where the picture asks for it; send anything that changes the board back through the Hub.');
-  await saveOut('HANDOFF-board_v'+v+'.md',new Blob([L.join('\n')+'\n'],{type:'text/markdown'}));
-  BD.doc.handoff={version:v,at:new Date().toISOString()};touched(true);renderReview();
+  if(await saveOut('HANDOFF-board_v'+v+'.md',new Blob([L.join('\n')+'\n'],{type:'text/markdown'}),def)!==INFOLDER)return rvOut('Not handed off: Drive wouldn\'t take the note for the Editor, so it went to Downloads.');
+  if(still())stamp(()=>{BD.doc.handoff={version:v,at:new Date().toISOString()}});renderReview();
   rvOut('Handed off: HANDOFF-board_v'+v+'.md is in the board folder with the board, its frames sheet and its animatic. The Hub tells the Editor.');
 }
 
+ART.changed=()=>{ED.path='';ED.bmp=null;ED.none=false}; // the pictures were read again: the editor asks for its own
 /* ---------- the editor: the painting with the shot's start and end frames ---------- */
 const ED={bmp:null,path:'',v:null,drag:null,
   size(){const c=$('#edCv'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}return{c,d,W:r.width,H:r.height}},
-  async ensure(path){if(this.path===path&&this.bmp)return this.bmp;this.path=path;this.bmp=null;if(!path)return null;const b=await picBitmap(path);if(this.path===path){this.bmp=b;this.draw()}return b},
+  async ensure(path){if(this.path===path&&this.bmp)return this.bmp;this.path=path;this.bmp=null;this.none=false;if(!path)return null;const b=await picBitmap(path);if(this.path===path){this.bmp=b;this.none=!b;this.draw()}return b},
   draw(){
     const x=selShot(),{c,d,W,H}=this.size(),g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
     const empty=$('#edEmpty');
     if(!SH.def||!x){empty.hidden=false;empty.innerHTML=SH.def?'<b>No shots yet</b>':'<b>Pick a short</b><span>Choose the folders in Settings if the list is empty.</span>';this.v=null;return}
     const s=x.s;if(!s.painting){empty.hidden=false;empty.innerHTML='<b>Shot '+x.n+' has no painting yet</b><span>Pick one above, or on the Art page.</span>'+(ART.items.length?'':'<span>There are no pictures in this short\'s folder in 20 Titles yet. When GPT\'s paintings land there, they show up here.</span>');this.v=null;return}
+    if(this.path===s.painting&&this.none){empty.hidden=false;empty.innerHTML='<b>Shot '+x.n+'\'s painting won\'t open</b><span>'+esc(s.painting)+(ART.byPath.has(s.painting)?' is there, but it can\'t be read right now. Google Drive may be offline.':' isn\'t in this title\'s folder. It may have been renamed or moved. Pick one above, or on the Art page.')+'</span>';this.v=null;return}
     if(this.path!==s.painting||!this.bmp){this.ensure(s.painting);empty.hidden=false;empty.innerHTML='<span>Loading the painting…</span>';this.v=null;return}
     empty.hidden=true;const b=this.bmp,pad=22,k=Math.min((W-pad*2)/b.width,(H-pad*2)/b.height),ox=(W-b.width*k)/2,oy=(H-b.height*k)/2;this.v={k,ox,oy,pw:b.width,ph:b.height};
     g.imageSmoothingQuality='high';g.drawImage(b,ox,oy,b.width*k,b.height*k);
@@ -1097,7 +1437,7 @@ const ED={bmp:null,path:'',v:null,drag:null,
     const c=$('#edCv');
     if(LS.get('tipSeen',false))$('#edTip').hidden=true;
     c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;if(!LS.get('tipSeen',false)){LS.set('tipSeen',true);$('#edTip').hidden=true}const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
-      c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,undo:snap(),moved:false};e.preventDefault()});
+      c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,on:BD.doc};e.preventDefault()});
     c.addEventListener('pointermove',e=>{if(!this.v)return;const p=this.toP(e);
       if(!this.drag){const h=this.hit(p);c.style.cursor=!h?'default':h.h==='move'?'move':(h.h==='tl'||h.h==='br')?'nwse-resize':'nesw-resize';return}
       const D=this.drag,f0=D.f0,v=this.v;let f;
@@ -1105,11 +1445,11 @@ const ED={bmp:null,path:'',v:null,drag:null,
       else{const ax=D.h.includes('l')?f0.x+f0.w:f0.x,ay=D.h.includes('t')?f0.y+f0.h:f0.y;let w=Math.max(Math.abs(p.x-ax),Math.abs(p.y-ay)*AR);w=clamp(w,Math.min(v.pw,v.ph)*0.06,wideFrame(v.pw,v.ph).w);const h=w/AR;
         f={x:D.h.includes('l')?ax-w:ax,y:D.h.includes('t')?ay-h:ay,w,h};f.x=clamp(f.x,0,v.pw-w);f.y=clamp(f.y,0,v.ph-h)}
       if(D.h==='move'){f.x=clamp(f.x,0,v.pw-f.w);f.y=clamp(f.y,0,v.ph-f.h)}
-      D.s[D.which]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)};D.moved=true;this.draw();CAM.draw()});
-    const up=()=>{const D=this.drag;this.drag=null;if(D&&D.moved){BD.undo.push(D.undo);BD.redo=[];touched(true)}};
+      if(!HAND.live(()=>{D.s[D.which]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)}},{on:D.on})){this.drag=null;return}this.draw();CAM.draw()});
+    const up=()=>{if(this.drag){this.drag=null;HAND.done()}};
     c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
     c.addEventListener('dblclick',e=>{if(!this.v)return;const x=selShot();change(()=>{x.s[BD.edit]=wideFrame(this.v.pw,this.v.ph)},true);toast((BD.edit==='start'?'Start':'End')+' frame set to the whole painting.',1600)});
-    c.addEventListener('wheel',e=>{if(!this.v)return;e.preventDefault();const x=selShot();const k=Math.pow(1.0015,e.deltaY);this.wheelUndo=this.wheelUndo||snap();x.s[BD.edit]=scaled(x.s[BD.edit],k,this.v.pw,this.v.ph);this.draw();CAM.draw();clearTimeout(this.wt);this.wt=setTimeout(()=>{BD.undo.push(this.wheelUndo);this.wheelUndo=null;BD.redo=[];touched(true)},400)},{passive:false});
+    c.addEventListener('wheel',e=>{if(!this.v)return;e.preventDefault();const x=selShot();if(!x)return;const k=Math.pow(1.0015,e.deltaY);HAND.live(()=>{x.s[BD.edit]=scaled(x.s[BD.edit],k,this.v.pw,this.v.ph)},{rest:400});this.draw();CAM.draw()},{passive:false});
     new ResizeObserver(()=>this.draw()).observe($('#ed'));
   },
   nudge(dx,dy,k){const x=selShot();if(!x||!this.v)return;const v=this.v,step=v.pw*0.005;change(()=>{let f={...x.s[BD.edit]};if(k)f=scaled(f,k,v.pw,v.ph);else{f.x=clamp(f.x+dx*step,0,v.pw-f.w);f.y=clamp(f.y+dy*step,0,v.ph-f.h)}x.s[BD.edit]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)}},true)}
@@ -1138,7 +1478,7 @@ const CAM={cv:null,want:new Set(),
 const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
   now(){if(!this.on)return this.t;return TM.buf?this.t0+(actx().currentTime-this.c0):this.t0+(performance.now()-this.c0)/1000},
   async play(){if(this.on)return this.stop();if(!timed().length)return;if(this.t>=TM.end-0.05)this.t=0;this.t0=this.t;
-    if(TM.buf){const c=actx();await c.resume();const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
+    const still=onThis();if(TM.buf){const c=actx();await c.resume();if(!still()||this.on)return;const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
     this.on=true;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';this.loop()},
   stop(){if(!this.on)return;this.t=this.now();this.on=false;try{this.src&&this.src.stop()}catch(e){}this.src=null;$('#bPlay').classList.remove('on');$('#bPlay').textContent='▶ Play';renderAll(true)},
   loop(){if(!this.on)return;this.t=this.now();
@@ -1182,6 +1522,7 @@ const TL={pps:80,fit:true,drag:null,
     const b=$('#tlLines .ln[data-ln="'+D.line+'"]');if(b){b.style.left=(D.s*this.pps)+'px';b.style.width=Math.max(14,(D.e-D.s)*this.pps-2)+'px'}
     $('#tlHint').textContent='Line '+D.line+': '+fmt(D.s)+' to '+fmt(D.e)+' ('+fmtLen(D.e-D.s)+')'+(D.free?'':' · snaps to frames, Alt places it freely')},
   async dropLine(D){if(D.s==null||(D.s===D.s0&&D.e===D.e0))return;const sc=SH.si+1;
+    if(TM.cant&&!placesHere().length){renderAll();return toast('Voice Magic\'s timing can\'t be read right now, so the lines can\'t be placed yet. Try again when the read is back.',6000)}
     change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line};all.push(p)}p.start=D.s;p.end=D.e},true);
     await loadTiming();renderAll();toast('Line '+D.line+' now has '+fmt(D.s)+' to '+fmt(D.e)+' on the picture. The shots stayed put.',2400)},
 
@@ -1250,7 +1591,7 @@ function renderInsp(soft){
   renderNotesInsp();
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
-async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
+async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const on=BD.doc,b=await picBitmap(x.s.painting);if(!b||on!==BD.doc)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
   change(()=>{x.s[BD.edit]=fitIn({x:cx-nw/2,y:cy-nh/2,w:nw,h:nh},b.width,b.height)},true)}
 function flagsHtml(x){const f=flagsOf(x);return f.map(t=>'<span class="chip warn">'+esc(t)+'</span>').join('')}
 function renderStrip(){
@@ -1268,6 +1609,8 @@ function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body
   $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Eye Magic';
   try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
 function renderAll(soft){
+  if(BD.opening)return; // a title is opening: it's drawn when it's all in
+  if(BD.lock){$('#pgSub').textContent=SH.def?SH.def.title:'';verChip();if(curPage()==='settings')renderSettings();savedUi('Nothing is being saved.');return}
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
   if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();renderLayers();tick()}
   CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));
@@ -1314,8 +1657,8 @@ async function renderSettings(){
   if(TM.src==='booth'){const n=TM.lines.filter(l=>!l.sfx&&!l.note).length,w=TM.lines.filter(l=>!l.sfx&&!l.note&&!l.wordsEst&&!l.est).length;
     box.innerHTML='<p>This short\'s read comes from <b>Voice Magic</b> (scene '+(SH.si+1)+'): '+n+' lines, word timing on '+w+'. When the read changes there, the board re-times itself within a few seconds.</p>'+(w<n?'<p class="hint">For word timing on every line, open the short in Voice Magic and use Find word timing on the Mix page.</p>':'');return}
   box.innerHTML='<p class="hint">Looking for audio in 20 Titles\\'+esc(SH.def.titleId)+'…</p>';
-  const files=await audioFiles();
-  box.innerHTML=(TM.src==='none'?'<p>There\'s no read from Voice Magic for this short yet'+(files.length?'. You can use an audio file from the short\'s folder instead.':', and no audio in its folder. Until there is one, the timing is estimated from the script.')+'</p>':'<p>Using <b>'+esc(ext.file)+'</b> as the read. '+(ext.lines&&ext.lines.length?'Word timing found '+new Date(ext.sttAt||0).toLocaleDateString()+'.':'Its word timing is estimated until you find it.')+'</p>')+
+  const still=onThis(),files=await audioFiles();if(!still())return;
+  box.innerHTML=(TM.cant?'<p>'+esc(TM.cant)+' is there but can\'t be read right now, so the timing is estimated. It comes in by itself when it can.</p>':TM.src==='none'?'<p>There\'s no read from Voice Magic for this short yet'+(files.length?'. You can use an audio file from the short\'s folder instead.':', and no audio in its folder. Until there is one, the timing is estimated from the script.')+'</p>':'<p>Using <b>'+esc(ext.file)+'</b> as the read. '+(ext.lines&&ext.lines.length?'Word timing found '+new Date(ext.sttAt||0).toLocaleDateString()+'.':'Its word timing is estimated until you find it.')+'</p>')+
     (files.length?'<div class="row"><select id="rdFile" style="max-width:520px">'+files.map(f=>'<option value="'+esc(f.path)+'"'+(ext&&ext.file===f.path?' selected':'')+'>'+esc(f.path)+'</option>').join('')+'</select><button id="rdUse">Use this read</button>'+(ext?'<button id="rdClear">Stop using it</button>':'')+'</div>':'')+
     (ext?'<div class="row" style="margin-top:14px"><button id="rdStt" class="primary">Find word timing</button><span class="hint">Uses ElevenLabs Speech to Text with the key saved in Voice Magic. It costs a few credits per minute of audio; the board says how many it used afterwards.</span></div>':'')+
     '<p class="hint" style="margin-top:14px">A read from Voice Magic always wins over a picked file.</p>';
@@ -1327,19 +1670,26 @@ function xiKey(){try{return localStorage.getItem('mpbooth.xi')||''}catch(e){retu
 async function xi(path,opt){const k=xiKey();if(!k)throw new Error('No ElevenLabs key yet. Paste it on the Voices page in Voice Magic.');const r=await fetch('https://api.elevenlabs.io'+path,{...(opt||{}),headers:{'xi-api-key':k}});if(!r.ok){let d=null;try{d=await r.json()}catch(e){}const det=d&&d.detail;throw Object.assign(new Error(typeof det==='string'?det:(det&&det.message)||'ElevenLabs answered '+r.status),{status:r.status})}return r}
 async function credits(){try{const j=await(await xi('/v1/user/subscription')).json();return j.character_limit-j.character_count}catch(e){return null}}
 const norm=w=>String(w).toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]/g,'');
+/* what ElevenLabs heard, kept until it's used: it's paid for once, also when he has gone on to another title before it came back */
+const HEARD=new Map();
 async function findWordTiming(){
+  const still=onThis(),def=SH.def,ver=BD.ver;
   const ext=BD.doc.read;if(!ext||!ext.file)return;if(!xiKey())return toast('Paste your ElevenLabs key in Voice Magic first (Voices page).',6000);
-  const root=await titleDir(SH.def),f=root&&await tryFile(root,ext.file);if(!f)return toast('Couldn\'t open '+ext.file+'.');
+  const root=await titleDir(SH.def),f=root&&await tryFile(root,ext.file);if(!still())return;if(!f)return toast('Couldn\'t open '+ext.file+'.');
   const len=TM.buf?TM.buf.duration:0;
-  if(!await ask('Find the word timing?','ElevenLabs Speech to Text listens to '+ext.file.split('/').pop()+(len?' ('+fmt(len)+')':'')+' and returns when each word is said. It uses a few credits from your ElevenLabs account. The board then lines every word up with the script.','Find it'))return;
-  const b=$('#rdStt');b.disabled=true;b.textContent='Listening…';
-  try{const before=await credits();let j=null,model='';
+  const key=[def.id,SH.si,ext.file,f.lastModified,f.size].join('|');
+  if(!HEARD.has(key)&&!await ask('Find the word timing?','ElevenLabs Speech to Text listens to '+ext.file.split('/').pop()+(len?' ('+fmt(len)+')':'')+' and returns when each word is said. It uses a few credits from your ElevenLabs account. The board then lines every word up with the script.','Find it'))return;if(!still())return;
+  const b=$('#rdStt')||{};b.disabled=true;b.textContent='Listening…';
+  try{if(!HEARD.has(key)){const before=await credits();let j=null,model='';
     for(const mid of ['scribe_v2','scribe_v1']){const fd=new FormData();fd.append('file',f,f.name);fd.append('model_id',mid);fd.append('timestamps_granularity','word');fd.append('tag_audio_events','false');fd.append('language_code','en');
       try{j=await(await xi('/v1/speech-to-text',{method:'POST',body:fd})).json();model=mid;break}catch(e){if((e.status===400||e.status===422)&&/model/i.test(e.message)&&mid==='scribe_v2')continue;throw e}}
     const heard=(j.words||[]).filter(w=>(w.type==='word'||w.type==null)&&norm(w.text)).map(w=>({n:norm(w.text),at:w.start,end:w.end}));
-    const lines=alignToScript(heard),after=await credits(),used=before!=null&&after!=null&&before>=after?before-after:null;
+    const after=await credits(),used=before!=null&&after!=null&&before>=after?before-after:null;
+    HEARD.set(key,{heard,model,used});await aiRow(model,ext.file,len,used,def,ver)}
+    if(!still())return toast('The word timing for '+def.title+' is back. Open it and press Find word timing again to use it: it won\'t be paid for twice.',9000);
+    const {heard,model,used}=HEARD.get(key),lines=alignToScript(heard);
     change(()=>{BD.doc.read={file:ext.file,lines,sttAt:Date.now(),model,credits:used}});
-    await aiRow(model,ext.file,len,used);await loadTiming();renderAll();
+    HEARD.delete(key);await loadTiming();renderAll();
     const got=lines.filter(l=>l.start!=null).length;toast('Word timing found for '+got+' of '+lines.length+' lines'+(used!=null?', '+used.toLocaleString()+' credits':'')+'. The shots moved onto their words.',8000);
   }catch(e){const perm=e.status===401||e.status===403;toast(perm?'Your ElevenLabs key isn\'t allowed to transcribe. In ElevenLabs: Developers, API keys, edit the key and turn on Speech to Text.':'Word timing didn\'t work: '+(e.message||e),10000)}
   b.disabled=false;b.textContent='Find word timing';
@@ -1358,12 +1708,12 @@ function alignToScript(heard){ // line the heard words up with the script's word
     out.push({line:L.line,start:ws.length?ws[0].at:null,end:ws.length?ws[ws.length-1].end:null,words:ws})}
   return out;
 }
-async function aiRow(model,file,secs,used){
-  if(!F.titlesOk)return;try{const dir=await dirAt(F.titles,boardDirPath(SH.def),true);BD.dir=BD.dir||dir;let old='';try{old=await(await(await dir.getFileHandle('ai-log-rows.csv')).getFile()).text()}catch(e){}
+async function aiRow(model,file,secs,used,def=SH.def,ver=BD.ver){
+  if(!F.titlesOk)return;try{const dir=await dirAt(F.titles,boardDirPath(def),true);let old='',name='ai-log-rows.csv';try{const f=await fileIfAny(dir,name);if(f)old=await f.text()}catch(e){old='';name='ai-log-rows_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.csv'} // rows that can't be read are never replaced
     const d=new Date(),ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()),cell=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const head=old?'':['Date','Tool','What went in','What came out','Saved where','Used in','Notes'].map(cell).join(',')+'\r\n';
-    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(SH.def).replace(/\//g,'\\')+'\\'+SH.def.titleId+'_board_v'+BD.ver+'.board.json',SH.def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Eye Magic.'].map(cell).join(',')+'\r\n';
-    const fh=await dir.getFileHandle('ai-log-rows.csv',{create:true}),w=await fh.createWritable();await w.write(old+head+row);await w.close()}catch(e){}
+    const row=[ds,'ElevenLabs Speech to Text ('+model+')','The read '+file+' ('+fmt(secs)+')','Word timing for the board',boardDirPath(def).replace(/\//g,'\\')+'\\'+def.titleId+'_board_v'+ver+'.board.json',def.title+' board',(used!=null?used.toLocaleString()+' credits (account before and after)':'credits not read')+'. Eye Magic.'].map(cell).join(',')+'\r\n';
+    const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(old+head+row);await w.close()}catch(e){}
 }
 
 /* ---------- keys ---------- */
@@ -1376,7 +1726,7 @@ function onKey(e){
   if(!$('#modal').hidden||document.querySelector('.modal:not(#modal):not(#keys)'))return;if(!$('#keys').hidden){if(e.key==='Escape'||e.key==='?'){$('#keys').hidden=true;e.preventDefault()}return}
   const ae=document.activeElement,tag=ae&&ae.tagName;if((tag==='INPUT'&&!/^(checkbox|range)$/.test(ae.type))||tag==='TEXTAREA'||tag==='SELECT')return;
   const k=e.key,ctrl=e.ctrlKey||e.metaKey;
-  if(k==='?'){e.preventDefault();return keysSheet()}
+  if(k==='?'){e.preventDefault();return keysSheet()}if(!BD.doc||BD.opening)return; // nothing open, nothing to change
   if(ctrl&&(k==='z'||k==='Z')){e.preventDefault();return e.shiftKey?redo():undo()}
   if(ctrl&&(k==='y'||k==='Y')){e.preventDefault();return redo()}
   if(ctrl||e.altKey)return;
@@ -1413,22 +1763,39 @@ function playFromShot(){const x=selShot();if(!x)return;if(PL.on)PL.stop();PL.t=x
 /* ---------- proposals: Claude or GPT writes <short>_board.from-<who>-vN.json beside the board ---------- */
 const PROP={cur:null,seen:{}};
 async function checkProposals(){
-  if(!BD.dir||!BD.doc)return;const pre=SH.def.titleId+'_board.from-';let best=null;
-  try{for await(const [name,h] of BD.dir.entries()){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
-  if(!best)return;const key=best.name+'@'+best.f.lastModified;const done=BD.doc.proposals||{};if(done[key]||PROP.seen[key])return;
-  let o;try{o=JSON.parse(await best.f.text())}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
+  if(!BD.dir||!BD.doc||BD.opening)return;const at=OPENING.n,pre=SH.def.titleId+'_board.from-';let best=null;
+  try{for(const [name,h] of await listFolder(BD.dir)){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
+  if(at!==OPENING.n)return;const key=best&&best.name+'@'+best.f.lastModified,done=BD.doc.proposals||{};if(!best||done[key]||PROP.seen[key])return checkWaiting(at);
+  let txt;try{txt=await best.f.text()}catch(e){return}if(at!==OPENING.n)return;let o;try{o=JSON.parse(txt)}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
   const shots=normShots(o.shots);if(!shots.length){PROP.seen[key]=1;return}
-  PROP.cur={key,name:best.name,o,shots,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
+  // a shot of his that it says nothing about the layers of keeps the ones it has, on the same painting
+  for(const s of shots){const was=BD.doc.shots.find(x=>x.id===s.id);if(was&&was.painting===s.painting)for(const k of['layers','plate'])if(!(k in s)&&k in was)s[k]=JSON.parse(JSON.stringify(was[k]))}
+  const sc=SH.si+1,what=whatsTheirs(BD,BD_HANDS,a=>({...a,shots:a.shots.filter(s=>(s.scene||1)!==sc).concat(shots)}));
+  PROP.cur={key,name:best.name,o,shots,what,who:o.updatedBy||best.name.slice(pre.length).replace(/-v\d+\.json$/i,'').replace(/\.json$/i,'')};showProposal();
 }
+/* a version somebody else saved while he was working on his (safe.js): it waits in the same bar */
+async function checkWaiting(at){let t;try{t=await waitingFor(BD,BD.dir,'board')}catch(e){return}if(at!==OPENING.n||!BD.doc)return;
+  if(!t){if(PROP.cur&&PROP.cur.theirs){PROP.cur=null;showProposal()}return}
+  if(PROP.cur&&PROP.cur.key===t.key)return;const shots=normShots(t.o.shots);if(shots.length){PROP.cur={key:t.key,name:t.name,o:t.o,shots,who:whoSaved(t.o),theirs:true,what:t.what};showProposal()}}
 function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
-  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{};return{id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+  return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{},more={...s};for(const k of WORKED_OUT)delete more[k]; // its layers, its plate, and whatever else it carries
+    if('layers' in more)more.layers=(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&typeof l.file==='string').map(l=>({...l,file:l.file.replace(/\\/g,'/')}));if('plate' in more)more.plate=typeof s.plate==='string'?s.plate.replace(/\\/g,'/'):null;return{...more,id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
-  el.innerHTML='<span><b>A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots'+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+'</span><span class="grow"></span><button id="pKeep" class="primary" title="Use it (K). Ctrl+Z puts yours back.">Keep it</button><button id="pDrop">Throw it out</button>';
+  el.innerHTML='<span><b>'+(p.theirs?esc(cap1(p.who))+' saved this board too, while you were working on it.</b> Yours is the one on the page. '+theirWords(p):'A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots')+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+(p.theirs?'':sinceWords(p))+'</span><span class="grow"></span><button id="pKeep" class="primary" title="'+(p.theirs?'Bring in what they changed (K). What you changed yourself stays. Ctrl+Z takes it back out.':'Use it (K). Ctrl+Z puts yours back.')+'">'+(p.theirs?'Bring theirs in':'Keep it')+'</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
-function keepProposal(){const p=PROP.cur;if(!p)return;change(()=>{BD.doc.shots=BD.doc.shots.filter(s=>(s.scene||1)!==SH.si+1).concat(p.shots);if(TM.picture)for(const s of p.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
+/* he has gone on working since it was written: keeping it leaves what only he changed */
+function sinceWords(p){const his=p.what.his.filter(k=>k.startsWith('shot:')),both=p.what.both.length;if(!his.length)return'';
+  return' · You\'ve changed '+his.length+' shot'+(his.length===1?'':'s')+' since this was made. '+(both?both+' of them '+(both===1?'is':'are')+' in this too: keeping it uses its version. ':'')+(his.length>both?(both?'The rest stay yours.':'They stay yours.'):'')}
+/* what they changed, in words */
+function theirWords(p){const w=p.what,r=w?w.real:boardDiffer(BD.doc,p.o),n=k=>r.filter(x=>x.startsWith(k)).length,both=w?w.both.filter(x=>x.startsWith('shot:')).length:0;if(!r.length)return'They changed nothing you don\'t already have.';
+  return'They made '+r.length+' change'+(r.length===1?'':'s')+(n('shot:')===r.length?' to the shots':n('shot:')?', '+n('shot:')+' to the shots':'')+(both?'. You changed '+(both===1?'one':both)+' of those shots too: bringing theirs in uses their version of '+(both===1?'it':'them'):'')+'.'}
+function keepTheirs(p){const w=p.what,names=w?w.real:boardDiffer(BD.doc,p.o);
+  change(()=>{const d=boardMerge(BD.doc,p.o,names);for(const s of d.shots)if(TM.picture&&s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);settle(d,p.key,'kept');BD.doc=d});
+  BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Theirs is in: '+names.length+' change'+(names.length===1?'':'s')+'. What you changed yourself is still there. Ctrl+Z takes it back out.',6000)}
+function keepProposal(){const p=PROP.cur;if(!p)return;if(p.theirs)return keepTheirs(p);change(()=>{BD.doc.shots=boardMerge(BD.doc,{shots:p.shots},p.what.real.filter(k=>k.startsWith('shot:'))).shots;if(TM.picture)for(const s of BD.doc.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
     if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};
-    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='kept'});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
-function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{(BD.doc.proposals||(BD.doc.proposals={}))[p.key]='thrown out'},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
+    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}settle(BD.doc,p.key,'kept')});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{settle(BD.doc,p.key,'thrown out')},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
 function appUrl(app){const id=SH.def?SH.def.id:'',q=id?'?short='+encodeURIComponent(id)+'&scene='+(SH.si+1):'';return app==='voice'?'../'+q+'#mix':app==='progress'?'../progress/':app==='eye'?'../eye/'+q+'#board':app==='slice'?'../slice/'+(id?'?short='+encodeURIComponent(id):''):'./'+q+'#board'}
@@ -1437,37 +1804,55 @@ function switcherInit(){const b=$('#lzSw'),m=$('#lzMenu');b.onclick=e=>{e.stopPr
   m.querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();if(a.dataset.app==='board'){m.hidden=true;return}if(BD.dirty)await saveBoard();location.href=appUrl(a.dataset.app)})}
 
 /* ---------- opening a short ---------- */
-async function openShort(id,scene){
-  if(PL.on)PL.stop();if(BD.dirty)await saveBoard();
-  const def=SH.list.find(d=>d.id===id)||SH.list[0];if(!def){SH.def=null;renderAll();return}
-  SH.def=def;SH.scenes=parseScript(def.body);SH.si=clamp((scene||1)-1,0,SH.scenes.length-1);LS.set('short',def.id);$('#shortSel').value=def.id;
-  ED.path='';ED.bmp=null;PL.t=0;
-  const had=await loadBoard();
-  await Promise.all([scanArt(true),loadTiming()]);
-  if(!had){BD.doc=newDoc(def);await seedShots();BD.dirty=false}
-  else if(BD.doc.shots.length&&BD.doc.shots.every(s=>!s.painting)&&ART.items.some(i=>i.kind==='painting')){ // the art has landed since the first board
-    const paint=ART.items.find(i=>i.kind==='painting'),bm=await picBitmap(paint.path),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
-    change(()=>{for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}},true);
-    setTimeout(()=>toast('The art is here: every shot is on '+paint.name+' for now. Pick a painting per shot above, or on the Art page.',8000),400)}
-  // picture leads: a board that has no line places yet takes the timing it has now, and keeps it
-  if(BD.doc&&!placesHere().length&&freezePlace()){await loadTiming();if(had){touched()}}
+function openShort(id,scene){SH.asked=id;return openInTurn(()=>openShortNow(id,scene))}
+async function openShortNow(id,scene){
+  if(PL.on)PL.stop();if(NT.rec){NT.rec.stop();await want(NT.done)}HAND.done();if(BD.dirty)saveBoard(); // its keeper sees that through, whatever opens next
+  const def=SH.list.find(d=>d.id===id)||(SH.cant?null:SH.list[0]);
+  BD.opening=true;document.body.classList.add('opening');let had=false;
+  try{
+    if(def){
+      SH.def=def;SH.scenes=parseScript(def.body);SH.si=clamp((scene||1)-1,0,SH.scenes.length-1);LS.set('short',def.id);$('#shortSel').value=def.id;
+      try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
+      PL.t=0;PROP.cur=null;had=await loadBoard();if(!BD.lock)await layOut(had);
+    }else{SH.def=null;BD.doc=null;BD.lock=SH.cant}
+  }catch(e){if(e instanceof NewerPick)throw e;console.error(e);BD.doc=null;BD.lock={what:'board',why:'broke',name:e.message||String(e)}}
+  BD.opening=false;document.body.classList.remove('opening');
+  showProposal();showLock(BD.lock);if(BD.lock||!def)return renderAll();
   const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
-  PROP.cur=null;showProposal();checkProposals();
-  TL.fit=true;try{history.replaceState(null,'',location.pathname+'?short='+encodeURIComponent(def.id)+'&scene='+(SH.si+1)+'#'+curPage())}catch(e){}
-  renderAll();
-  if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
+  if(had&&BD.frozen&&BD.doc.status!=='approved')touched(); // an approved file is never rewritten by opening it: the places it's shown with are saved with his next version
+  checkProposals();TL.fit=true;renderAll();
+  if(BD.artIn)toast('The art is here: every shot is on '+BD.artIn+' for now. Pick a painting per shot above, or on the Art page.',8000);
+  else if(BD.handIn)toast('The line places in '+BD.handIn+' are newer than this board, so they\'re the ones shown. That file stays as it is.',8000);
+  else if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
+}
+/* the board is read: its art, its times, and its first shots if it has none */
+async function layOut(had){
+  const def=SH.def;BD.artIn='';BD.frozen=BD.unplaced=false;
+  if(!had&&BD.hand){BD.doc=newDoc(def);BD.doc.place=BD.hand}
+  await scanArt(true);await loadTiming();
+  if(!had){if(!BD.doc)BD.doc=newDoc(def);await seedShots()}
+  else if(BD.doc.shots.length&&BD.doc.shots.every(s=>!s.painting)&&ART.items.some(i=>i.kind==='painting')){ // the art has landed since the first board
+    const paint=ART.items.find(i=>i.kind==='painting'),bm=await want(picBitmap(paint.path)),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
+    if(bm){BD.undo.push(snap());bumpIfApproved();for(const s of BD.doc.shots){const w=wideFrame(pw,ph);s.painting=paint.path;s.start=w;s.end=scaled(w,0.88,pw,ph)}BD.artIn=paint.name;BD.frozen=true}}
+  // picture leads: a board that has no line places yet takes the timing it has now, and keeps it. Never a guess made because a file can't be read
+  if(!placesHere().length){if(TM.cant)BD.unplaced=true;else if(freezePlace()){BD.frozen=true;await loadTiming()}}
 }
 async function boot2(){
   await loadShorts();shortsSelect();
-  const q=new URLSearchParams(location.search),want=q.get('short')||LS.get('short',null),sc=+q.get('scene')||1;
-  const first=SH.list.find(d=>d.status==='working')||SH.list[0];
-  await openShort(SH.list.some(d=>d.id===want)?want:first&&first.id,sc);
+  const q=new URLSearchParams(location.search),ask=SH.asked||q.get('short')||LS.get('short',null),sc=SH.def&&SH.def.id===ask?SH.si+1:+q.get('scene')||1,has=SH.list.some(d=>d.id===ask);
+  if(!has&&ask&&SH.skipped.length&&!SH.cant)SH.cant={what:'titles',why:'file',name:SH.skipped[0]}; // the one he wants may be the one that won't open
+  if(!has&&ask&&EMBED&&!SH.cant&&SH.list.length)SH.cant={what:'titles',why:'noscript',name:ask}; // Eye Magic asked for a title this half doesn't know
+  const first=SH.list.find(d=>d.status==='working')||SH.list[0],opened=openShort(has||SH.cant?ask:first&&first.id,sc);SH.asked=ask||SH.asked;await opened;
 }
 async function poll(){
-  if(document.hidden||!SH.def||PL.on)return;checkProposals();if(!F.recOk)return;
-  const pf=await tryFile(F.rec,planPath(SH.si)),rf=await tryFile(F.rec,readPath(SH.si));
-  const pm=pf?pf.lastModified:0,rm=rf?rf.lastModified:0;
-  if(pm!==TM.planMod||rm!==TM.readMod){const before=TM.src;await loadTiming();renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000)}
+  if(document.hidden||PL.on||OPENING.busy)return;if(LOCK.now)return lockRetry();if(!SH.def||!BD.doc)return;
+  try{
+    await othersSaved(BD,'board',BD_HANDS);if(OPENING.busy||!BD.doc)return;checkProposals();if(ART.cant&&!(await want(findArt(SH.def))).cant){await scanArt(true);renderAll(true)}if(!F.recOk)return;
+    let pf,rf;try{pf=await want(fileIfAny(F.rec,planPath(SH.si)));rf=await want(fileIfAny(F.rec,readPath(SH.si)))}catch(e){return} // can't look right now: what's on the page stays
+    const pm=pf&&pf.size?pf.lastModified:0,rm=rf&&rf.size?rf.lastModified:0;if(pm===TM.planMod&&rm===TM.readMod)return;
+    const before=TM.src;await loadTiming();if(BD.unplaced&&!TM.cant){BD.unplaced=false;if(!placesHere().length&&freezePlace())await loadTiming()}
+    renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000);
+  }catch(e){if(!(e instanceof NewerPick))throw e}
 }
 async function boot(){
   applyTheme();switcherInit();ED.init();TL.init();
@@ -1482,9 +1867,10 @@ async function boot(){
   $('#artKind').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;AV.kind=b.dataset.k;$$('#artKind button').forEach(x=>x.classList.toggle('on',x===b));renderArt()};
   $('#artMore').onclick=()=>{AV.n+=60;renderArt()};$('#bRescan').onclick=async()=>{await scanArt(true);renderAll()};
   addEventListener('keydown',onKey);
-  addEventListener('beforeunload',e=>{if(BD.dirty){saveBoard();e.preventDefault();e.returnValue=''}});
+  addEventListener('beforeunload',e=>{HAND.done();if(BD.dirty)saveBoard();if(KEEPERS.size){e.preventDefault();e.returnValue=''}});
   document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&FSV.on)FSV.close()});
   const h=location.hash.slice(1);document.body.dataset.page=PAGES[h]?h:LS.get('page','board');go(curPage());
+  LOCK.reopen=()=>openShort(SH.asked||SH.def.id,SH.si+1);LOCK.boot=boot2;
   await idbOpen();await foldersLoad();
   if(!F.rec||!F.titles){go('settings');$('#saved').textContent='Choose the folders to start.'}
   await boot2();
@@ -1500,11 +1886,13 @@ const EMBED=/[?&]embed=1/.test(location.search)&&window.parent!==window;
 if(EMBED){document.documentElement.classList.add('embed');
   const tell=m=>{try{parent.postMessage(Object.assign({lz:EMBED_APP},m),location.origin)}catch(e){}};
   const brief=()=>({type:'short',id:SH.def?SH.def.id:null,scene:(SH.si||0)+1,scenes:(SH.scenes||[]).map((p,i)=>p.title||('Scene '+(i+1))),list:(SH.list||[]).map(d=>({id:d.id,title:d.title}))});
-  const _open=openShort;openShort=async function(){const r=await _open.apply(this,arguments);tell(brief());return r};
+  const _open=openShort;openShort=async function(){const r=await _open.apply(this,arguments);if(r!==false)tell(brief());return r};
   const _go=go;go=function(p){_go(p);const pg=document.body.dataset.page;if(EMBED_APP==='slice'){const t={cut:'Finish',review:'Film',settings:'Film settings'}[pg];if(t)$('#pgTitle').textContent=t}tell({type:'page',page:pg})};
   addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data||{};
     if(d.type==='go'&&d.page){if(document.body.dataset.page!==d.page||d.force)go(d.page)}
-    else if(d.type==='short'&&d.id){const sc=Math.max(1,+d.scene||1);if(!SH.def||d.id!==SH.def.id||sc-1!==(SH.si||0))openShort(d.id,EMBED_APP==='slice'?sc-1:sc)}
+    else if(d.type==='short'&&d.id){const sc=Math.max(1,+d.scene||1);// a title that isn't in this half's list: the list is read again, once. If it still isn't there, the page says so
+      if(!SH.list.some(x=>x.id===d.id)){if(SH.asked!==d.id&&LOCK.boot){SH.asked=d.id;LOCK.boot()}return}
+      if(!SH.def||d.id!==SH.def.id||sc-1!==(SH.si||0))openShort(d.id,EMBED_APP==='slice'?sc-1:sc)}
     else if(d.type==='hello')tell(brief())
     else if(d.type==='theme'){try{applyTheme();if(EMBED_APP==='board')renderAll(true);else{renderCut();pvDraw()}}catch(_){}}
     else if(d.type==='wake'){if(typeof F!=='undefined'&&(!F.titlesOk||!F.recOk))foldersLoad().then(()=>{if(F.titlesOk&&!SH.def)boot2()}).catch(()=>{})}});

@@ -1,12 +1,14 @@
+ART.changed=()=>{ED.path='';ED.bmp=null;ED.none=false}; // the pictures were read again: the editor asks for its own
 /* ---------- the editor: the painting with the shot's start and end frames ---------- */
 const ED={bmp:null,path:'',v:null,drag:null,
   size(){const c=$('#edCv'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}return{c,d,W:r.width,H:r.height}},
-  async ensure(path){if(this.path===path&&this.bmp)return this.bmp;this.path=path;this.bmp=null;if(!path)return null;const b=await picBitmap(path);if(this.path===path){this.bmp=b;this.draw()}return b},
+  async ensure(path){if(this.path===path&&this.bmp)return this.bmp;this.path=path;this.bmp=null;this.none=false;if(!path)return null;const b=await picBitmap(path);if(this.path===path){this.bmp=b;this.none=!b;this.draw()}return b},
   draw(){
     const x=selShot(),{c,d,W,H}=this.size(),g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
     const empty=$('#edEmpty');
     if(!SH.def||!x){empty.hidden=false;empty.innerHTML=SH.def?'<b>No shots yet</b>':'<b>Pick a short</b><span>Choose the folders in Settings if the list is empty.</span>';this.v=null;return}
     const s=x.s;if(!s.painting){empty.hidden=false;empty.innerHTML='<b>Shot '+x.n+' has no painting yet</b><span>Pick one above, or on the Art page.</span>'+(ART.items.length?'':'<span>There are no pictures in this short\'s folder in 20 Titles yet. When GPT\'s paintings land there, they show up here.</span>');this.v=null;return}
+    if(this.path===s.painting&&this.none){empty.hidden=false;empty.innerHTML='<b>Shot '+x.n+'\'s painting won\'t open</b><span>'+esc(s.painting)+(ART.byPath.has(s.painting)?' is there, but it can\'t be read right now. Google Drive may be offline.':' isn\'t in this title\'s folder. It may have been renamed or moved. Pick one above, or on the Art page.')+'</span>';this.v=null;return}
     if(this.path!==s.painting||!this.bmp){this.ensure(s.painting);empty.hidden=false;empty.innerHTML='<span>Loading the painting…</span>';this.v=null;return}
     empty.hidden=true;const b=this.bmp,pad=22,k=Math.min((W-pad*2)/b.width,(H-pad*2)/b.height),ox=(W-b.width*k)/2,oy=(H-b.height*k)/2;this.v={k,ox,oy,pw:b.width,ph:b.height};
     g.imageSmoothingQuality='high';g.drawImage(b,ox,oy,b.width*k,b.height*k);
@@ -33,7 +35,7 @@ const ED={bmp:null,path:'',v:null,drag:null,
     const c=$('#edCv');
     if(LS.get('tipSeen',false))$('#edTip').hidden=true;
     c.addEventListener('pointerdown',e=>{if(!this.v)return;const p=this.toP(e),h=this.hit(p);if(!h)return;if(!LS.get('tipSeen',false)){LS.set('tipSeen',true);$('#edTip').hidden=true}const x=selShot();if(h.which!==BD.edit){BD.edit=h.which;renderInsp()}
-      c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,undo:snap(),moved:false};e.preventDefault()});
+      c.setPointerCapture(e.pointerId);this.drag={h:h.h,p0:p,f0:{...x.s[h.which]},s:x.s,which:h.which,on:BD.doc};e.preventDefault()});
     c.addEventListener('pointermove',e=>{if(!this.v)return;const p=this.toP(e);
       if(!this.drag){const h=this.hit(p);c.style.cursor=!h?'default':h.h==='move'?'move':(h.h==='tl'||h.h==='br')?'nwse-resize':'nesw-resize';return}
       const D=this.drag,f0=D.f0,v=this.v;let f;
@@ -41,11 +43,11 @@ const ED={bmp:null,path:'',v:null,drag:null,
       else{const ax=D.h.includes('l')?f0.x+f0.w:f0.x,ay=D.h.includes('t')?f0.y+f0.h:f0.y;let w=Math.max(Math.abs(p.x-ax),Math.abs(p.y-ay)*AR);w=clamp(w,Math.min(v.pw,v.ph)*0.06,wideFrame(v.pw,v.ph).w);const h=w/AR;
         f={x:D.h.includes('l')?ax-w:ax,y:D.h.includes('t')?ay-h:ay,w,h};f.x=clamp(f.x,0,v.pw-w);f.y=clamp(f.y,0,v.ph-h)}
       if(D.h==='move'){f.x=clamp(f.x,0,v.pw-f.w);f.y=clamp(f.y,0,v.ph-f.h)}
-      D.s[D.which]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)};D.moved=true;this.draw();CAM.draw()});
-    const up=()=>{const D=this.drag;this.drag=null;if(D&&D.moved){BD.undo.push(D.undo);BD.redo=[];touched(true)}};
+      if(!HAND.live(()=>{D.s[D.which]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)}},{on:D.on})){this.drag=null;return}this.draw();CAM.draw()});
+    const up=()=>{if(this.drag){this.drag=null;HAND.done()}};
     c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
     c.addEventListener('dblclick',e=>{if(!this.v)return;const x=selShot();change(()=>{x.s[BD.edit]=wideFrame(this.v.pw,this.v.ph)},true);toast((BD.edit==='start'?'Start':'End')+' frame set to the whole painting.',1600)});
-    c.addEventListener('wheel',e=>{if(!this.v)return;e.preventDefault();const x=selShot();const k=Math.pow(1.0015,e.deltaY);this.wheelUndo=this.wheelUndo||snap();x.s[BD.edit]=scaled(x.s[BD.edit],k,this.v.pw,this.v.ph);this.draw();CAM.draw();clearTimeout(this.wt);this.wt=setTimeout(()=>{BD.undo.push(this.wheelUndo);this.wheelUndo=null;BD.redo=[];touched(true)},400)},{passive:false});
+    c.addEventListener('wheel',e=>{if(!this.v)return;e.preventDefault();const x=selShot();if(!x)return;const k=Math.pow(1.0015,e.deltaY);HAND.live(()=>{x.s[BD.edit]=scaled(x.s[BD.edit],k,this.v.pw,this.v.ph)},{rest:400});this.draw();CAM.draw()},{passive:false});
     new ResizeObserver(()=>this.draw()).observe($('#ed'));
   },
   nudge(dx,dy,k){const x=selShot();if(!x||!this.v)return;const v=this.v,step=v.pw*0.005;change(()=>{let f={...x.s[BD.edit]};if(k)f=scaled(f,k,v.pw,v.ph);else{f.x=clamp(f.x+dx*step,0,v.pw-f.w);f.y=clamp(f.y+dy*step,0,v.ph-f.h)}x.s[BD.edit]={x:r3(f.x),y:r3(f.y),w:r3(f.w),h:r3(f.h)}},true)}
@@ -74,7 +76,7 @@ const CAM={cv:null,want:new Set(),
 const PL={on:false,t:0,t0:0,c0:0,src:null,scrub:false,
   now(){if(!this.on)return this.t;return TM.buf?this.t0+(actx().currentTime-this.c0):this.t0+(performance.now()-this.c0)/1000},
   async play(){if(this.on)return this.stop();if(!timed().length)return;if(this.t>=TM.end-0.05)this.t=0;this.t0=this.t;
-    if(TM.buf){const c=actx();await c.resume();const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
+    const still=onThis();if(TM.buf){const c=actx();await c.resume();if(!still()||this.on)return;const s=c.createBufferSource();s.buffer=TM.buf;s.connect(c.destination);this.c0=c.currentTime+0.03;s.start(this.c0,Math.min(this.t,TM.buf.duration));this.src=s}else this.c0=performance.now();
     this.on=true;$('#bPlay').classList.add('on');$('#bPlay').textContent='■ Stop';this.loop()},
   stop(){if(!this.on)return;this.t=this.now();this.on=false;try{this.src&&this.src.stop()}catch(e){}this.src=null;$('#bPlay').classList.remove('on');$('#bPlay').textContent='▶ Play';renderAll(true)},
   loop(){if(!this.on)return;this.t=this.now();
@@ -118,6 +120,7 @@ const TL={pps:80,fit:true,drag:null,
     const b=$('#tlLines .ln[data-ln="'+D.line+'"]');if(b){b.style.left=(D.s*this.pps)+'px';b.style.width=Math.max(14,(D.e-D.s)*this.pps-2)+'px'}
     $('#tlHint').textContent='Line '+D.line+': '+fmt(D.s)+' to '+fmt(D.e)+' ('+fmtLen(D.e-D.s)+')'+(D.free?'':' · snaps to frames, Alt places it freely')},
   async dropLine(D){if(D.s==null||(D.s===D.s0&&D.e===D.e0))return;const sc=SH.si+1;
+    if(TM.cant&&!placesHere().length){renderAll();return toast('Voice Magic\'s timing can\'t be read right now, so the lines can\'t be placed yet. Try again when the read is back.',6000)}
     change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line};all.push(p)}p.start=D.s;p.end=D.e},true);
     await loadTiming();renderAll();toast('Line '+D.line+' now has '+fmt(D.s)+' to '+fmt(D.e)+' on the picture. The shots stayed put.',2400)},
 
@@ -186,7 +189,7 @@ function renderInsp(soft){
   renderNotesInsp();
   $('#iSplit').onclick=()=>splitAt(PL.t);$('#iMerge').onclick=mergeNext;$('#iDel').onclick=removeShot;
 }
-async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const b=await picBitmap(x.s.painting);if(!b)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
+async function shotSize(k){const x=selShot();if(!x||!x.s.painting)return;const on=BD.doc,b=await picBitmap(x.s.painting);if(!b||on!==BD.doc)return;const w=wideFrame(b.width,b.height),f=x.s[BD.edit],cx=f.x+f.w/2,cy=f.y+f.h/2,nw=w.w*k,nh=nw/AR;
   change(()=>{x.s[BD.edit]=fitIn({x:cx-nw/2,y:cy-nh/2,w:nw,h:nh},b.width,b.height)},true)}
 function flagsHtml(x){const f=flagsOf(x);return f.map(t=>'<span class="chip warn">'+esc(t)+'</span>').join('')}
 function renderStrip(){
@@ -204,6 +207,8 @@ function go(p){if(!PAGES[p])p='board';document.body.dataset.page=p;document.body
   $$('#nav button[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('#pgTitle').textContent=PAGES[p];document.title=PAGES[p]+' · Eye Magic';
   try{history.replaceState(null,'',location.pathname+location.search+'#'+p)}catch(e){}LS.set('page',p);renderAll()}
 function renderAll(soft){
+  if(BD.opening)return; // a title is opening: it's drawn when it's all in
+  if(BD.lock){$('#pgSub').textContent=SH.def?SH.def.title:'';verChip();if(curPage()==='settings')renderSettings();savedUi('Nothing is being saved.');return}
   const p=curPage();$('#pgSub').textContent=SH.def?SH.def.title+(SH.scenes&&SH.scenes.length>1?' · '+SH.scenes[SH.si].title:'')+(isTest(SH.def)?' · practice board':''):'';
   if(p==='board'){renderInsp(soft);ED.draw();if(!soft)TL.render();else TL.renderShots();renderStrip();renderLayers();tick()}
   CAM.draw();if(FSV.on)CAM.draw($('#fsCv'));

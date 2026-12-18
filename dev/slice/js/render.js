@@ -23,7 +23,7 @@ async function encode(o){const M=await mediabunny(),fps=24,W=1080*(o.scale||1),H
   await output.start();const lumaC=new OffscreenCanvas(16,28),lg=lumaC.getContext('2d',{willReadFrequently:true}),dark=[];let darkRun=0,t0=performance.now(),pts=0,total=0;
   try{for(const sg of segs){if(sg.enter){const L=await sg.enter();sg.from=0;sg.to=L}const d=CUT.doc,N=Math.max(1,Math.round((sg.to-sg.from)*fps));total+=N;
     if(acodec){const ab=SND.buf?await soundForRender(sg.to-sg.from):new AudioBuffer({length:Math.max(1,Math.round((sg.to-sg.from)*48000)),sampleRate:48000,numberOfChannels:2});abs.push(ab)}
-    for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');const t=sg.from+i/fps;FORCE=o.shot||null;
+    for(let i=0;i<N;i++){if(REND.stop)throw new Error('stopped');if(o.still&&!o.still())throw new Error('moved');const t=sg.from+i/fps;FORCE=o.shot||null;
     // motion blur: when the picture moves fast (a shake, a whip, a punch), four looks inside a half-frame shutter, averaged
     const sub=d.finish.mblur!==false?fastAt(t,W,fps):1;
     for(let tries=0;tries<6;tries++){const want=new Set();if(sub>1){const tg=mb.getContext('2d');for(let k=0;k<sub;k++){drawFrame(tg,W,H,t+k*0.5/fps/sub,p=>want.add(p));g.globalAlpha=1/(k+1);g.drawImage(mb,0,0)}g.globalAlpha=1}else drawFrame(g,W,H,t,p=>want.add(p));if(!want.size)break;
@@ -43,15 +43,15 @@ const KINDS={publish:{suffix:'',label:'the film'},review:{suffix:'_review',scale
 async function renderFilm(kind,progress){
   if(REND.on)return;const d=CUT.doc;if(!d||!T_().length)return toast('Nothing to render yet.');
   if(!window.VideoEncoder)return progress('This browser can\'t make video. Use Chrome or Edge.',true);
-  const K=KINDS[kind]||KINDS.publish;REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');let res=null;const len=cutEnd();
+  const K=KINDS[kind]||KINDS.publish;REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');let res=null;const len=cutEnd(),still=onThis(),moved=()=>{if(!still())throw new Error('moved')};
   try{progress('Getting ready…');await mediabunny();
-    const miss=await allPictures();if(miss.length)progress('Missing: '+miss.map(p=>p.split('/').pop()).join(', ')+'. Rendering without them.');await fontsReady();
-    const e=await encode({from:0,to:len,scale:K.scale,ow:K.ow?K.ow:undefined,oh:K.oh,aspect:K.aspect,bitrate:K.scale?3e6:18e6,audio:true,progress});
-    progress('Saving…');const name=today()+'_'+cutStem()+'_cut-v'+CUT.ver+K.suffix+'.mp4',where=await saveRender(name,e.blob),sum=await sha256(e.blob),qc=runQC();
+    const miss=await allPictures();if(miss.length)progress('Missing: '+miss.map(p=>p.split('/').pop()).join(', ')+'. Rendering without them.');await fontsReady();moved();
+    const e=await encode({from:0,to:len,scale:K.scale,ow:K.ow?K.ow:undefined,oh:K.oh,aspect:K.aspect,bitrate:K.scale?3e6:18e6,audio:true,progress,still});moved();
+    progress('Saving…');const name=today()+'_'+cutStem()+'_cut-v'+CUT.ver+K.suffix+'.mp4',where=await saveRender(name,e.blob),sum=await sha256(e.blob),qc=still()?runQC():null;
     res={file:name,kind:kind==='review'?'review':kind==='publish'?'publish':kind,at:new Date().toISOString(),seconds:r3(len),frames:e.frames,bytes:e.blob.size,sha256:sum,audio:e.acodec||'none',dark:e.dark,qcFix:qc?qc.items.filter(x=>x.level==='fix').length:null,where};
-    cutChange(()=>{(d.renders||(d.renders=[])).push(res)},true);
+    if(still())cutStamp(res);
     progress('Saved '+name+' · '+(e.blob.size/1048576).toFixed(1)+' MB · '+fmt(len)+(e.acodec?' · sound '+e.acodec.toUpperCase():' · no sound')+(e.dark.length?' · '+e.dark.length+' dark stretch'+(e.dark.length>1?'es':'')+' to look at':'')+(where==='downloads'?' · to Downloads':' · in the cut folder\'s renders'));
-  }catch(e){progress(e.message==='stopped'?'Stopped.':'The render didn\'t finish: '+(e.message||e),true)}
+  }catch(e){progress(e.message==='stopped'?'Stopped.':e.message==='moved'||!still()?MOVED:'The render didn\'t finish: '+(e.message||e),true)}
   finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering');for(const v of VID.values())v.frame=null}
   return res}
 async function saveRender(name,blob){
@@ -63,11 +63,11 @@ async function saveStill(t){await allPictures();await fontsReady();const cv=new 
 
 /* the whole short: every scene's cut, one after another, as one film (an episode, a longer piece) */
 async function renderReel(progress){if(REND.on)return;const def=SH.def,n=SH.scenes.length;if(n<2)return progress('This short has one scene: Render the film does it.',true);
-  const back=SH.si;if(CUT.dirty)await saveCut();REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');const done=[],skipped=[];let res=null,len=0;
+  const back=SH.si;if(CUT.dirty)await saveCut();REND.on=true;REND.stop=false;stopPlay();document.body.classList.add('rendering');const done=[],skipped=[];let res=null,len=0,left=false,still=onThis();
   try{progress('Getting ready…');await mediabunny();await fontsReady();
-    const segs=[...Array(n).keys()].map(si=>({label:'Scene '+(si+1)+' of '+n,enter:async()=>{REND.on=false;await openShort(def.id,si);REND.on=true;if(!CUT.doc||!T_().length){skipped.push(si+1);return 0.04}await allPictures();done.push(si+1);const L=cutEnd();len+=L;return L}}));
-    const e=await encode({segs,bitrate:18e6,audio:true,progress});
+    const segs=[...Array(n).keys()].map(si=>({label:'Scene '+(si+1)+' of '+n,enter:async()=>{REND.on=false;const ok=await openShort(def.id,si);REND.on=true;if(ok===false){left=true;throw new Error('moved')}still=onThis();if(CUT.lock)throw new Error('scene '+(si+1)+' can\'t be read right now');if(!CUT.doc||!T_().length){skipped.push(si+1);return 0.04}await allPictures();if(!still())throw new Error('moved');done.push(si+1);const L=cutEnd();len+=L;return L}}));
+    const e=await encode({segs,bitrate:18e6,audio:true,progress,still:()=>still()});if(!still())throw new Error('moved');
     const name=today()+'_'+def.titleId+'_reel.mp4',where=await saveRender(name,e.blob),sum=await sha256(e.blob);res={file:name,kind:'reel',scenes:done,at:new Date().toISOString(),seconds:r3(len),frames:e.frames,bytes:e.blob.size,sha256:sum,audio:e.acodec||'none',dark:e.dark,where};
     progress('Saved '+name+' · scenes '+done.join(', ')+(skipped.length?' · no cut yet for scene '+skipped.join(', '):'')+' · '+fmt(len)+' · '+(e.blob.size/1048576).toFixed(1)+' MB');
-  }catch(err){progress(err.message==='stopped'?'Stopped.':'The render didn\'t finish: '+(err.message||err),true)}
-  finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering');await openShort(def.id,back);if(res)cutChange(()=>{(CUT.doc.renders||(CUT.doc.renders=[])).push(res)},true)}}
+  }catch(err){if(!still())left=true;progress(err.message==='stopped'?'Stopped.':left?MOVED:'The render didn\'t finish: '+(err.message||err),true)}
+  finally{REND.on=false;ART.hold=false;document.body.classList.remove('rendering');if(!left)await openShort(def.id,back);if(res&&!left)cutStamp(res)}}
