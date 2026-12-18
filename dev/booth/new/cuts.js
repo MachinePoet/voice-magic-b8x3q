@@ -21,7 +21,7 @@ function readVoice(d,sr,a,b){
   return{segs,clicks,fr,t0,mx,floor}}
 const spokenPart=t=>String(t||'').replace(/\[[^\]]*\]|\([^)]*\)/g,' ').trim();
 function syllables(t){return spokenPart(t).toLowerCase().replace(/[’']/g,'').split(/[^a-z0-9]+/).filter(Boolean).reduce((n,w)=>n+Math.max(1,(w.replace(/e$/,'').match(/[aeiouy]+/g)||[]).length),0)}
-/* a line like "Stop. Doors. Go." is short to write and slow to say: each stop inside it counts too */
+/* a line like "Lamps. Off. Now." is short to write and slow to say: each stop inside it counts too */
 function innerStops(t){return(spokenPart(t).replace(/[\s"'”’)\]]+$/,'').match(/[.!?,;:…—]+(?=\s)/g)||[]).length}
 /* ev: one entry per stretch of the read, in order: {i: line, at: seconds} plus v (the booth heard the line before end), old (a cut from before Dec 15)
    or none (no idea when). unread: how many at the end he never got to. Returns, for every entry after the first, the pause it starts after: {s: the voice stops, e: it starts again, w: how long, soft: there was no pause} */

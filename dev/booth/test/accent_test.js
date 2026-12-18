@@ -16,9 +16,9 @@ await p.evaluate(()=>{const X=window.__T,s=X.sc(),sr=48000;Object.assign(X.castO
 const go=async pg=>{await p.click('#nav button[data-page="'+pg+'"]');await p.waitForTimeout(350)};
 const state=()=>p.evaluate(()=>window.__T.trState()),clips=()=>p.evaluate(()=>window.__T.sc().clips.map(c=>({id:c.id,in:c.in,out:c.out,start:c.start,muted:c.muted,take:c.takeId,conv:c.conv&&c.conv.takeId,sig:c.conv&&c.conv.sig})));
 const translate=async()=>{await go('record');await p.click('#bTranslate');await p.waitForTimeout(700);if(await p.evaluate(()=>!document.getElementById('modal').hidden&&!document.getElementById('mYes').hidden))await p.click('#mYes');await p.waitForTimeout(1800)};
-// 1. roles he hasn't touched: the request is what it always was
+// 1. roles he hasn't touched: the voice's own settings, on the first model (Dec 17: see direct_test)
 await translate();const one=await clips();
-ok('both roles are translated the way they always were',asked.length===2&&asked.every(f=>f.model_id==='eleven_multilingual_sts_v2'&&!('accent_strength' in f)&&!('melody_strength' in f)),asked);ok('their settings are remembered in the same words as before',one.find(c=>c.id==='c1').sig==='quiet baker|0.5|0.8|0|1',one.map(c=>c.sig));
+ok('both roles are translated on the model they always had',asked.length===2&&asked.every(f=>f.model_id==='eleven_multilingual_sts_v2'&&!('accent_strength' in f)&&!('melody_strength' in f)),asked);ok('and marked with how it was made',one.find(c=>c.id==='c1').sig==='quiet baker|own|0',one.map(c=>c.sig));
 // 2. Accent and Melody on the Voices page, 0 to 100%
 await go('voices');const row=n=>'#castTable tr[data-n="'+n+'"] ';
 const there=await p.isVisible(row('NARRATOR')+'[data-k=accent]').catch(()=>false)&&await p.isVisible(row('NARRATOR')+'[data-k=melody]').catch(()=>false);ok('each role has Accent and Melody',there);
@@ -27,7 +27,7 @@ if(there){ok('empty until he sets them',await p.inputValue(row('NARRATOR')+'[dat
  const t=await state();ok('his narrator\'s lines want translating again; the baker\'s don\'t',t.keep===3&&t.conv===1,t);await go('record');ok('the button says so',/^Translate/.test(await p.textContent('#bTranslate')),await p.textContent('#bTranslate'));
  asked.length=0;await translate();const two=await clips(),f=asked[0]||{};
  ok('only the narrator is sent, once',asked.length===1&&f._voice==='CaptainVoice000001x',asked.map(x=>x._voice));ok('to the new model, accent and melody full, his own timing',f.model_id==='eleven_voice_changer_v2'&&+f.accent_strength===1&&+f.melody_strength===1&&!('cadence_strength' in f)&&!('target_accent' in f),f);
- ok('with the noise setting he chose',f.remove_background_noise==='false',f.remove_background_noise);ok('his own takes and edits haven\'t moved',JSON.stringify(two.map(({conv,sig,...c})=>c))===JSON.stringify(one.map(({conv,sig,...c})=>c)));
+ ok('with no noise removal, because he hasn\'t ticked it',f.remove_background_noise!=='true',f.remove_background_noise);ok('his own takes and edits haven\'t moved',JSON.stringify(two.map(({conv,sig,...c})=>c))===JSON.stringify(one.map(({conv,sig,...c})=>c)));
  ok('the baker keeps the voice she had',two.find(c=>c.id==='c1').conv===one.find(c=>c.id==='c1').conv);ok('the narrator has the new one',two.filter(c=>c.id!=='c1').every((c,i)=>c.conv&&c.conv!==one.find(x=>x.id===c.id).conv));ok('everything is translated',(await state()).conv===3);
  const log=await p.evaluate(()=>window.__T.st().convLog.slice(-1)[0]);ok('the log names the model and the settings',log.model==='eleven_voice_changer_v2'&&log.accent===1&&log.melody===1,log);
  // 3. ElevenLabs says no: he's told, and nothing is lost

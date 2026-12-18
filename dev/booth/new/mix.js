@@ -576,8 +576,10 @@ MX.delSel=function(){const m=mixOf(),i=m.cues.findIndex(q=>q.id===this.sel);if(i
 MX.snap=whole=>JSON.stringify({whole:whole?snapClips():undefined,starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
 MX.push=function(){this.undo.push(this.snap());if(this.undo.length>120)this.undo.shift();this.redo=[]};
 MX.restore=function(j){const o=JSON.parse(j);if(o.whole)restoreSnap(o.whole);const m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
-MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);const j=this.undo.pop();this.redo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
-MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);const j=this.redo.pop();this.undo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
+/* what brings back what's here now. A step that was a conversion stays one */
+MX.back=function(j){const w=JSON.parse(j).whole,x=JSON.parse(this.snap(!!w));if(w){const cv=JSON.parse(w).cv;if(cv)x.whole=JSON.stringify({...JSON.parse(x.whole),cv})}return JSON.stringify(x)};
+MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);const j=this.undo.pop();this.redo.push(this.back(j));this.restore(j)};
+MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);const j=this.redo.pop();this.undo.push(this.back(j));this.restore(j)};
 
 /* inspector and settings */
 MX.renderInsp=function(){

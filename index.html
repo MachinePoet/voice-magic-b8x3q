@@ -648,7 +648,7 @@ details.fold-sec>summary h2{margin:0}
 <meta name="theme-color" content="#16171a">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.__LVM_BUILD='342771cd4269';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+<script>window.__LVM_BUILD='11d3f2af69ac';if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
 </head>
 <body data-page="record">
 <div class="app">
@@ -811,7 +811,7 @@ details.fold-sec>summary h2{margin:0}
 <section class="page" data-page="voices" aria-label="Voices">
   <div class="panel" id="pCast">
     <h2>Cast &amp; voices</h2>
-    <p class="lede">Pick each character's voice from the company (Casting page), set its sliders once, then convert. Baseline: stability 0.45–0.55, similarity 0.75–0.85, style 0. Every conversion gets an AI Log row.</p>
+    <p class="lede">Pick each character's voice from the company (Casting page), then convert. Leave the number boxes empty and ElevenLabs uses the voice's own settings, the same as on its own site. Every conversion gets an AI Log row.</p>
     <p class="lede"><b>Accent</b> and <b>Melody</b>, 0 to 100%, are how much of the voice's own accent and its own tune come through. Setting either one uses ElevenLabs' newer voice model for that role. Leave both empty and the role sounds the way it always has.</p>
     <div class="xi" id="xiBox">
       <h3 class="sub">ElevenLabs</h3>
@@ -1602,13 +1602,16 @@ lanes.addEventListener('scroll',()=>{bgDirty=true;draw()});
 new ResizeObserver(()=>{if(S.story&&st()){layout();draw()}}).observe(lanes);
 
 const snapClips=()=>JSON.stringify({clips:sc().clips,pk:(st()&&st().pickups)||[]});
-function restoreSnap(j){const o=JSON.parse(j);if(o.ties&&sc().mix)for(const [id,was,now] of o.ties){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q&&tieSame(tieOf(q),now))tieSet(q,was)}if(o.free&&sc().mix)for(const [id,d] of o.free){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q)q.at=r3(Math.max(0,q.at-d))}if(Array.isArray(o))sc().clips=o;else{sc().clips=o.clips;const s_=st();if(s_)s_.pickups=(s_.pickups||[]).filter(p=>p.si!==S.scene).concat((o.pk||[]).filter(p=>p.si===S.scene))}
+/* Dec 17 2026: an Undo step holds each line whole, so undoing something done before a conversion took the paid conversion with it. The voice a line has now stays, unless the step is
+   the conversion itself (o.cv: the lines that were converted again), or only the earlier one covers the line as it's being put back */
+function keepVoices(clips,o){const now=new Map(sc().clips.map(c=>[c.id,c])),own=new Set(o.cv||[]),fits=(v,c)=>c.in>=v.cin-0.02&&c.out<=v.cout+0.02;for(const c of clips){const n=now.get(c.id);if(!n||!n.conv||n.takeId!==c.takeId||own.has(c.id))continue;if(c.conv&&fits(c.conv,c)&&!fits(n.conv,c))continue;c.conv=n.conv}return clips}
+function restoreSnap(j){const o=JSON.parse(j);keepVoices(Array.isArray(o)?o:o.clips,o);if(o.ties&&sc().mix)for(const [id,was,now] of o.ties){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q&&tieSame(tieOf(q),now))tieSet(q,was)}if(o.free&&sc().mix)for(const [id,d] of o.free){const q=(sc().mix.cues||[]).find(q=>q.id===id);if(q)q.at=r3(Math.max(0,q.at-d))}if(Array.isArray(o))sc().clips=o;else{sc().clips=o.clips;const s_=st();if(s_)s_.pickups=(s_.pickups||[]).filter(p=>p.si!==S.scene).concat((o.pk||[]).filter(p=>p.si===S.scene))}
   /* Dec 15 2026: Undo after removing a track brought its takes back without the track, where nothing could see them. The track comes back too */
   const s=sc();for(const c of s.clips)if(!s.tracks.some(t=>t.id===c.trackId)){const t=(S.goneTracks||{})[c.trackId];if(!t)continue;const now=s.tracks.find(x=>x.name===t.name&&x.role===t.role);if(now)c.trackId=now.id;else{t.armed=false;s.tracks.push(t)}}
   try{renderListen()}catch(e){}}
 function pushUndo(){S.undo.push(snapClips());if(S.undo.length>150)S.undo.shift();S.redo=[]}
 /* the snapshot that brings back what is here now, sounds that moved along with the lines included */
-function snapBack(j){const o=JSON.parse(j),n=snapClips();if(!o.free&&!o.ties)return n;const x=JSON.parse(n);if(o.free)x.free=o.free.map(([id,d])=>[id,-d]);if(o.ties)x.ties=o.ties.map(([id,a,b])=>[id,b,a]);return JSON.stringify(x)}
+function snapBack(j){const o=JSON.parse(j),n=snapClips();if(!o.free&&!o.ties&&!o.cv)return n;const x=JSON.parse(n);if(o.cv)x.cv=o.cv;if(o.free)x.free=o.free.map(([id,d])=>[id,-d]);if(o.ties)x.ties=o.ties.map(([id,a,b])=>[id,b,a]);return JSON.stringify(x)}
 function undo(){if(pickOff())return;if(!S.undo.length)return toast('Nothing to undo.',1800);const j=S.undo.pop();S.redo.push(snapBack(j));restoreSnap(j);after()}
 function redo(){if(!S.redo.length)return toast('Nothing to redo.',1800);const j=S.redo.pop();S.undo.push(snapBack(j));restoreSnap(j);after()}
 function after(){markDirty();layout();ui();renderLines()}
@@ -1890,7 +1893,7 @@ function renderExport(){
   $('#expWarn').innerHTML=warn.map(w=>'<li>'+esc(w)+'</li>').join('');
 }
 const pct=x=>x!=null?Math.round(x*100)+'%':'—';
-function castRow(n){const c=castOf(n);return'| '+n+' | '+(c.voiceName||'—')+' | '+(c.voiceId||'—')+' | '+pct(c.accent)+' | '+pct(c.melody)+' | '+c.stability+' | '+c.similarity+' | '+c.style+' | '+(c.denoise?'on':'off')+' | '+(c.convert?'yes':'no, used as recorded')+' |'}
+function castRow(n){const c=castOf(n);return'| '+n+' | '+(c.voiceName||'—')+' | '+(c.voiceId||'—')+' | '+pct(c.accent>0?c.accent:null)+' | '+pct(c.melody)+' | '+(ownVoice(c)?'own | own | own':c.stability+' | '+c.similarity+' | '+c.style)+' | '+(c.clean?'on':'off')+' | '+(c.convert?'yes':'no, used as recorded')+' |'}
 function sheet(rows,nm,lead,files){
   const def=storyDef(S.story),p=scenes()[S.scene],lat=latStored();
   const L=['# '+def.title+': '+p.title,'','Exported '+today()+' '+new Date().toLocaleTimeString()+' from the Lazarus Voice Magic.','',useConvExport()?'- Audio: mono, 48 kHz, 24-bit PCM WAV. Takes that went through ElevenLabs Voice Changer are in their converted voice; everything else is dry.':'- Audio: mono, 48 kHz, 24-bit PCM WAV, dry (no processing).','- Every stem starts at 0:00'+(lead?' with 0.40 s of silence at the head':'')+'. Drop them in at the same point and they line up.','- Headphone delay offset applied to overdubs: '+(lat?lat.ms+' ms ('+lat.how+')':latMs()+' ms (browser estimate, not measured)')+'.','- Every ElevenLabs conversion of these stems gets a row in the AI Log at the moment of spend.','','## Files',''];
@@ -1942,10 +1945,10 @@ renderVoiceList();setTimeout(loadAcctVoices,1500);
 function renderCast(){
   renderVoiceList();
   const names_=[];for(const p of scenes())for(const n of sceneChars(p))if(!names_.includes(n))names_.push(n);for(const n of Object.keys(st().cast))if(!names_.includes(n))names_.push(n);
-  $('#castTable').innerHTML='<thead><tr><th>Character</th><th>Voice</th><th>Voice ID</th><th></th><th title="How much of the voice\'s own accent comes through, 0 to 100%">Accent %</th><th title="How much of the voice\'s own tune comes through, 0 to 100%">Melody %</th><th>Stability</th><th>Similarity</th><th>Style</th><th>Noise</th><th>Convert</th><th>Notes</th></tr></thead><tbody>'+names_.map(n=>{const c=castOf(n);return'<tr data-n="'+esc(n)+'"><td style="white-space:nowrap"><span class="dot" style="--c:'+PALETTE[c.color%PALETTE.length]+'"></span><b>'+esc(n)+'</b></td><td><input type="text" data-k="voiceName" list="voiceList" value="'+esc(c.voiceName)+'" placeholder="pick or type"></td><td><input type="text" data-k="voiceId" value="'+esc(c.voiceId)+'" placeholder="found when you convert"></td><td><button data-hear title="Hear a sample of this voice">▶</button></td>'+['accent','melody'].map(k=>'<td><input type="number" data-pct data-k="'+k+'" min="0" max="100" step="5" placeholder="—" aria-label="'+(k==='accent'?'Accent':'Melody')+', percent" value="'+(c[k]!=null?Math.round(c[k]*100):'')+'"></td>').join('')+'<td><input type="number" data-k="stability" min="0" max="1" step="0.01" value="'+c.stability+'"></td><td><input type="number" data-k="similarity" min="0" max="1" step="0.01" value="'+c.similarity+'"></td><td><input type="number" data-k="style" min="0" max="1" step="0.01" value="'+c.style+'"></td><td><input type="checkbox" data-k="denoise"'+(c.denoise?' checked':'')+' aria-label="Remove background noise"></td><td><input type="checkbox" data-k="convert"'+(c.convert?' checked':'')+' aria-label="Convert with ElevenLabs"></td><td><input type="text" data-k="notes" value="'+esc(c.notes)+'"></td></tr>'}).join('')+'</tbody>';
+  $('#castTable').innerHTML='<thead><tr><th>Character</th><th>Voice</th><th>Voice ID</th><th></th><th title="How much of the voice\'s own accent comes through, 0 to 100%">Accent %</th><th title="How much of the voice\'s own tune comes through, 0 to 100%">Melody %</th><th title="Empty: the voice\'s own settings, the same as on ElevenLabs\' site">Stability</th><th title="Empty: the voice\'s own settings, the same as on ElevenLabs\' site">Similarity</th><th title="Empty: the voice\'s own settings, the same as on ElevenLabs\' site">Style</th><th title="Cleans your read before it\'s converted. It thins the voice, so it\'s off unless you tick it">Noise</th><th>Convert</th><th>Notes</th></tr></thead><tbody>'+names_.map(n=>{const c=castOf(n);return'<tr data-n="'+esc(n)+'"><td style="white-space:nowrap"><span class="dot" style="--c:'+PALETTE[c.color%PALETTE.length]+'"></span><b>'+esc(n)+'</b></td><td><input type="text" data-k="voiceName" list="voiceList" value="'+esc(c.voiceName)+'" placeholder="pick or type"></td><td><input type="text" data-k="voiceId" value="'+esc(c.voiceId)+'" placeholder="found when you convert"></td><td><button data-hear title="Hear a sample of this voice">▶</button></td>'+['accent','melody'].map(k=>'<td><input type="number" data-pct data-k="'+k+'" min="0" max="100" step="5" placeholder="—" aria-label="'+(k==='accent'?'Accent':'Melody')+', percent" value="'+(c[k]!=null&&(k==='melody'||c[k]>0)?Math.round(c[k]*100):'')+'"></td>').join('')+['stability','similarity','style'].map(k=>'<td><input type="number" data-set data-k="'+k+'" min="0" max="1" step="0.01" placeholder="own" aria-label="'+k[0].toUpperCase()+k.slice(1)+', empty for the voice\'s own" value="'+(ownVoice(c)?'':c[k])+'"></td>').join('')+'<td><input type="checkbox" data-k="clean"'+(c.clean?' checked':'')+' aria-label="Remove background noise" title="Off, the way ElevenLabs does it directly"></td><td><input type="checkbox" data-k="convert"'+(c.convert?' checked':'')+' aria-label="Convert with ElevenLabs"></td><td><input type="text" data-k="notes" value="'+esc(c.notes)+'"></td></tr>'}).join('')+'</tbody>';
 }
 $('#castTable').addEventListener('change',e=>{const tr=e.target.closest('tr');if(!tr||!e.target.dataset.k)return;const c=castOf(tr.dataset.n),k=e.target.dataset.k;
-  if(e.target.type==='checkbox')c[k]=e.target.checked;else if(e.target.dataset.pct!=null){const v=parseFloat(e.target.value);if(isFinite(v)){c[k]=Math.round(Math.max(0,Math.min(100,v)))/100;e.target.value=Math.round(c[k]*100)}else{delete c[k];e.target.value=''}}else if(e.target.type==='number'){const v=parseFloat(e.target.value);c[k]=isFinite(v)?Math.max(0,Math.min(1,v)):c[k];e.target.value=c[k]}else c[k]=e.target.value.trim();
+  if(e.target.type==='checkbox')c[k]=e.target.checked;else if(e.target.dataset.pct!=null){const v=parseFloat(e.target.value);if(isFinite(v)&&(v>0||k!=='accent')){c[k]=Math.round(Math.max(0,Math.min(100,v)))/100;e.target.value=Math.round(c[k]*100)}else{delete c[k];e.target.value=''}}else if(e.target.type==='number'){const v=parseFloat(e.target.value);if(isFinite(v)){c[k]=Math.max(0,Math.min(1,v));c.tuned=true}else{delete c.tuned;Object.assign(c,{stability:0.5,similarity:0.8,style:0})}for(const x of tr.querySelectorAll('input[data-set]'))x.value=ownVoice(c)?'':c[x.dataset.k]} /* ElevenLabs takes the three together: set one and all three are yours, empty one and all three are the voice's own */else c[k]=e.target.value.trim();
   if(k==='voiceName'){const v=allVoices().find(x=>x.name.toLowerCase()===c.voiceName.toLowerCase());if(v){c.voiceId=v.id;tr.querySelector('[data-k=voiceId]').value=v.id;const cb=tr.querySelector('[data-k=convert]');c.convert=!v.live;if(cb)cb.checked=c.convert}}
   markDirty();
 });
@@ -2337,21 +2340,28 @@ async function renderXi(refresh){
 }
 /* Dec 15 2026: ElevenLabs' second voice model can bring the voice's own accent and tune with it. A role goes to it once he sets Accent or Melody; any other role
    stays on the model it was translated with, and its settings read the same as before, so nothing already translated is asked for again. */
-const withAccent=c=>c.accent!=null||c.melody!=null;
+const withAccent=c=>c.accent>0||c.melody!=null; /* Accent 0 is ElevenLabs' own default, the same as empty. Until Dec 17 a 0 sent the role to the newer model, which brings less of the voice */
 const stsModel=c=>withAccent(c)?'eleven_voice_changer_v2':'eleven_multilingual_sts_v2';
-const castSig=c=>[(c.voiceName||'').toLowerCase(),c.stability,c.similarity,c.style,c.denoise?1:0].join('|')+(withAccent(c)?'|v2|'+(c.accent!=null?c.accent:'')+'|'+(c.melody!=null?c.melody:''):'');
+/* Dec 17 2026: a role he hasn't tuned is sent the way ElevenLabs' own site does it: no settings, no noise removal, no seed, so the voice's own saved settings count. The booth used to send
+   stability 0.5, similarity 0.8, style 0 and noise removal for every role, and the same voice came back less like itself. Those numbers are in every role he has, so on their own they
+   mean "not set". tuned: he typed a number. clean: he ticked Noise */
+const ownVoice=c=>!c.tuned&&c.stability===0.5&&c.similarity===0.8&&!c.style;
+const castSig=c=>[(c.voiceName||'').toLowerCase(),...(ownVoice(c)?['own']:[c.stability,c.similarity,c.style]),c.clean?1:0].join('|')+(withAccent(c)?'|v2|'+(c.accent>0?c.accent:'')+'|'+(c.melody!=null?c.melody:''):'');
+/* what a conversion made before that is marked with. It still counts as done: it's made again only when he ticks it */
+const oldSigs=c=>{const b=[(c.voiceName||'').toLowerCase(),c.stability,c.similarity,c.style,c.denoise?1:0].join('|');return withAccent(c)?[b+'|v2|'+(c.accent!=null?c.accent:'')+'|'+(c.melody!=null?c.melody:'')]:[b,b+'|v2|0|']}; /* an Accent of 0 then, and an empty one now, are the same wish */
+const sigNow=(sig,cast)=>sig===castSig(cast)||(!cast.tuned&&!cast.clean&&oldSigs(cast).includes(sig));
 /* translated, and with the accent he asked for */
-function convNow(c,cast){return convDone(c)&&!(cast&&(withAccent(cast)||/\|v2\|/.test(c.conv.sig||''))&&c.conv.sig!==castSig(cast))}
+function convNow(c,cast){return convDone(c)&&!(cast&&(withAccent(cast)||/\|v2\|/.test(c.conv.sig||''))&&!sigNow(c.conv.sig,cast))}
 function convPlan(scope){
   const s=st(),out={},sis=scope==='scene'?[S.scene]:scenes().map((_,i)=>i); /* only pages that are in the script: a page that was put away isn't paid for */
   for(const si of sis){const scn=s.scenes[si];for(const c of scn.clips){
     if(c.muted)continue;const tr=scn.tracks.find(t=>t.id===c.trackId);if(!tr||tr.role!=='char')continue;
     const cast=castOf(tr.name),tv=troupeFind(cast.voiceName);
-    const o=out[tr.name]||(out[tr.name]={name:tr.name,cast,clips:[],secs:0,done:0,clipped:0});
+    const o=out[tr.name]||(out[tr.name]={name:tr.name,cast,clips:[],old:[],secs:0,done:0,clipped:0});
     if(tv&&tv.live){o.live=true;continue}
     if(!cast.convert){o.skip=true;continue}
     if(!cast.voiceName&&!cast.voiceId){o.noVoice=true;continue}
-    if(c.conv&&c.conv.sig===castSig(cast)&&convDone(c)){o.done++;continue}
+    if(c.conv&&convDone(c)&&sigNow(c.conv.sig,cast)){o.done++;if(c.conv.sig!==castSig(cast))o.old.push({si,c,tr});continue}
     o.clips.push({si,c,tr});o.secs+=c.out-c.in;if(c.peak>=0.989)o.clipped++;
   }}
   return Object.values(out);
@@ -2369,21 +2379,25 @@ async function convertFlow(scope){
   if(A.recording)return toast('Stop recording first.');
   if(!xiKey())return toast('Paste your ElevenLabs key first, in Cast & voices.',6000);
   if(XI.job)return toast('Voice Magic is still translating '+XI.job+'. One at a time, so nothing is paid for twice.',6000);
-  const story0=S.story,si0=S.scene;XI.job=(storyDef(story0)||{}).title||'another title';try{
+  const story0=S.story,si0=S.scene;XI.did=0;XI.job=(storyDef(story0)||{}).title||'another title';try{
   {const s=st(),ids=[];for(const [si,scn] of s.scenes.entries())if(scope==='story'&&si<scenes().length||si===S.scene)for(const c of scn.clips)if(!c.muted)ids.push(c.takeId);await loadTakes(ids)}
   if(S.story!==story0||S.scene!==si0)return;
-  const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
+  const plan=convPlan(scope),todo=plan.filter(p=>p.clips.length);const redo=plan.filter(p=>p.old.length);for(const p of todo)p.send=sendSecs(p.clips);await xiCredits();
   if(XI.credErr&&!/missing the permission user_read/i.test(XI.credErr)&&/key id|invalid|unauthori|401|only valid api keys/i.test(XI.credErr)){await askHtml('ElevenLabs won\'t take the saved key','<p>Nothing was sent. ElevenLabs answered: <i>'+esc(XI.credErr)+'</i></p><p>The key saved here isn\'t a working API key. In ElevenLabs, open <b>API Keys</b>, create a key (it starts with <b>sk_</b>) and copy it. Then on the <b>Voices</b> page press <b>Forget key</b> and paste the new one.</p>','');return}
+  const secsOf=a=>a.reduce((n,it)=>n+it.c.out-it.c.in,0);
   const rows=plan.map(p=>{let note='';
     if(p.live)note='Lucky Guff live: used as recorded';else if(p.skip)note='set to use as recorded';else if(p.noVoice)note='<b class="lbad">no voice picked</b>';else if(!p.clips.length)note=p.done?'all converted':'nothing new';
     if(p.clipped)note='<b class="lbad">'+p.clipped+' clipped take'+(p.clipped>1?'s':'')+'</b> '+note;if(p.done&&p.clips.length)note+=(note?' · ':'')+p.done+' already converted';
-    return'<tr><td>'+(p.clips.length?'<input type="checkbox" data-n="'+esc(p.name)+'" checked aria-label="Convert '+esc(p.name)+'">':'')+'</td><td><b>'+esc(p.name)+'</b></td><td>'+esc(p.cast.voiceName||'—')+'</td><td>'+(p.clips.length||'')+'</td><td>'+(p.clips.length?fmtLen(p.secs):'')+'</td><td>'+(p.clips.length?'~'+credEst(p.send).toLocaleString():'')+'</td><td>'+note+'</td></tr>'}).join('');
-  const tot=todo.reduce((a,p)=>a+p.secs,0),est=credEst(todo.reduce((a,p)=>a+p.send,0));
-  const html='<p class="hint" style="margin:0 0 8px">'+(scope==='scene'?esc(scenes()[S.scene].title):'The whole story')+'. Only used takes on character tracks go, each character in one batch with its settings from the cast table.</p><div class="scroll"><table class="pf"><thead><tr><th></th><th>Character</th><th>Voice</th><th>Takes</th><th>Length</th><th>Credits</th><th>Check</th></tr></thead><tbody>'+(rows||'<tr><td colspan="7">No character takes yet.</td></tr>')+'</tbody></table></div><p style="margin:10px 0 0">'+(todo.length?'About <b>'+est.toLocaleString()+' credits</b> for '+fmtLen(tot)+' of takes. Voice Changer runs about 1,000 credits a minute. The booth trims the silence at each end of a take before it sends it.':'Nothing new to convert.')+(XI.credits!=null?' You have '+XI.credits.toLocaleString()+' left.':'')+'</p>'+(XI.credits!=null&&est>XI.credits?'<p class="lbad" style="margin:6px 0 0">That\'s more than you have left.</p>':'');
-  if(!todo.length){await askHtml('Convert with ElevenLabs',html,'');return}
-  if(!await askHtml('Convert with ElevenLabs',html,'Convert'))return;
+    return'<tr><td>'+(p.clips.length?'<input type="checkbox" data-n="'+esc(p.name)+'" data-s="'+p.send+'" data-l="'+p.secs+'" checked aria-label="Convert '+esc(p.name)+'">':'')+'</td><td><b>'+esc(p.name)+'</b></td><td>'+esc(p.cast.voiceName||'—')+'</td><td>'+(p.clips.length||'')+'</td><td>'+(p.clips.length?fmtLen(p.secs):'')+'</td><td>'+(p.clips.length?'~'+credEst(p.send).toLocaleString():'')+'</td><td>'+note+'</td></tr>'+(p.old.length?'<tr class="again"><td><input type="checkbox" data-again="'+esc(p.name)+'" data-s="'+sendSecs(p.old)+'" data-l="'+secsOf(p.old)+'" aria-label="Convert '+esc(p.name)+' again"></td><td colspan="2">Convert again <span class="hint">the way ElevenLabs does it directly</span></td><td>'+p.old.length+'</td><td>'+fmtLen(secsOf(p.old))+'</td><td>~'+credEst(sendSecs(p.old)).toLocaleString()+'</td><td></td></tr>':'')}).join('');
+  const bill=(tot,send)=>{const est=credEst(send);return(tot?'About <b>'+est.toLocaleString()+' credits</b> for '+fmtLen(tot)+' of takes. Voice Changer runs about 1,000 credits a minute. The booth trims the silence at each end of a take before it sends it.':todo.length?'Nothing ticked.':'Nothing new to convert.')+(XI.credits!=null?' You have '+XI.credits.toLocaleString()+' left.':'')+(XI.credits!=null&&est>XI.credits?' <b class="lbad">That\'s more than you have left.</b>':'')};
+  const tot=todo.reduce((a,p)=>a+p.secs,0),send0=todo.reduce((a,p)=>a+p.send,0);
+  const html='<p class="hint" style="margin:0 0 8px">'+(scope==='scene'?esc(scenes()[S.scene].title):'The whole story')+'. Only used takes on character tracks go, each character in one batch, the way ElevenLabs does it directly. Anything you set in the cast table goes with it.</p><div class="scroll"><table class="pf"><thead><tr><th></th><th>Character</th><th>Voice</th><th>Takes</th><th>Length</th><th>Credits</th><th>Check</th></tr></thead><tbody>'+(rows||'<tr><td colspan="7">No character takes yet.</td></tr>')+'</tbody></table></div><p id="cvBill" style="margin:10px 0 0">'+bill(tot,send0)+'</p>';
+  if(!todo.length&&!redo.length){await askHtml('Convert with ElevenLabs',html,'');return}
+  const count=()=>{const e=$('#cvBill');if(!e)return;let a=0,b=0;for(const x of $('#mBody').querySelectorAll('input[data-s]'))if(x.checked){a+=+x.dataset.l;b+=+x.dataset.s}e.innerHTML=bill(a,b)}; /* the bill is for what's ticked */
+  $('#mBody').addEventListener('change',count);let yes;try{yes=await askHtml('Convert with ElevenLabs',html,'Convert')}finally{$('#mBody').removeEventListener('change',count)}if(!yes)return;
   const picked=new Set([...$('#mBody').querySelectorAll('input[data-n]')].filter(x=>x.checked).map(x=>x.dataset.n));
-  let any=false;for(const p of todo)if(picked.has(p.name)){const ok=await convertChar(p,scope,story0);any=any||ok;if(ok===null)break}
+  const again=new Set([...$('#mBody').querySelectorAll('input[data-again]')].filter(x=>x.checked).map(x=>x.dataset.again));for(const p of plan){if(!picked.has(p.name))p.clips=[];if(again.has(p.name))p.clips=p.clips.concat(p.old)}
+  let any=false;for(const p of plan)if(p.clips.length){const ok=await convertChar(p,scope,story0);any=any||ok;if(ok===null)break}
   if(any&&prefs.hear!=='conv'){prefs.hear='conv';savePrefs();renderHear()}
   renderConvLog();renderXi(true);ui();
   }finally{XI.job=null}
@@ -2392,9 +2406,9 @@ function env(d,hop){const n=Math.floor(d.length/hop),e=new Float32Array(n);for(l
 function alignLag(a,b,sr){const hop=Math.round(sr*0.01),ea=env(a,hop),eb=env(b,hop),M=40,N=ea.length;let best=0,bv=-Infinity;for(let L=-M;L<=M;L++){let s=0;for(let i=0;i<N;i++){const j=i+L;if(j>=0&&j<eb.length)s+=ea[i]*eb[j]}if(s>bv){bv=s;best=L}}return best*hop/sr}
 async function stsRun(v,cast,src,sr,fmt_){
   const fd=new FormData();fd.append('audio',new Blob([wav16(src,sr)],{type:'audio/wav'}),'booth.wav');fd.append('model_id',stsModel(cast));
-  if(cast.accent!=null)fd.append('accent_strength',String(cast.accent));if(cast.melody!=null)fd.append('melody_strength',String(cast.melody)); /* his own timing stays: cadence isn't sent */
-  fd.append('voice_settings',JSON.stringify({stability:cast.stability,similarity_boost:cast.similarity,style:cast.style,use_speaker_boost:true}));
-  fd.append('remove_background_noise',cast.denoise?'true':'false');fd.append('seed','2026');
+  if(cast.accent>0)fd.append('accent_strength',String(cast.accent));if(cast.melody!=null)fd.append('melody_strength',String(cast.melody)); /* his own timing stays: cadence isn't sent */
+  if(!ownVoice(cast))fd.append('voice_settings',JSON.stringify({stability:cast.stability,similarity_boost:cast.similarity,style:cast.style,use_speaker_boost:true}));
+  if(cast.clean)fd.append('remove_background_noise','true');
   let r;try{r=await xi('/v1/speech-to-speech/'+encodeURIComponent(v.voice_id)+'?output_format='+(fmt_||'mp3_44100_192'),{method:'POST',body:fd})}
   catch(e){if(!fmt_&&/output.?format|tier|subscription/i.test(e.message+' '+e.code))return stsRun(v,cast,src,sr,'mp3_44100_128');throw e}
   const ab=await r.arrayBuffer();await ensureCtx();const buf=await A.ctx.decodeAudioData(ab),o=new Float32Array(buf.length);
@@ -2409,6 +2423,9 @@ async function convertChar(p,scope,story0=S.story){
   if(!cast.voiceId){cast.voiceId=v.voice_id;markDirty()}
   await ensureCtx();const sr=A.ctx.sampleRate,GAP=CV.GAP,PAD=CV.PAD,MAX=CV.MAX;
   await loadTakes(p.clips.map(x=>x.c.takeId));for(const it of p.clips)it.sp=speechSpan(it.c);
+  /* converting a line again is a step of its own: Undo brings the voice it had, Redo the new one. One step for the role, only in the scene he's in (changing scene clears Undo anyway) */
+  const again=new Set(p.clips.filter(it=>it.si===S.scene&&S.story===story0&&it.c.conv&&convDone(it.c)).map(it=>it.c.id));let step=false,si1=S.scene;
+  const land=(it,v)=>{if(again.size&&!step&&S.story===story0&&S.scene===si1&&again.has(it.c.id)){step=true;const w=JSON.stringify({...JSON.parse(snapClips()),cv:[...again]});S.undo.push(w);S.redo=[];MX.undo.push(JSON.stringify({...JSON.parse(MX.snap(false)),whole:w}));MX.redo=[]}mine(it).conv=v};
   const chunks=[];let cur=[],len=0;for(const it of p.clips){const d=it.sp.s1-it.sp.s0;if(cur.length&&len+d>MAX){chunks.push(cur);cur=[];len=0}cur.push(it);len+=d+GAP}if(cur.length)chunks.push(cur);
   const before=await xiCredits();let done=0,secs=0,sent=0,stopped=false;const scenesHit=new Set();
   for(let k=0;k<chunks.length&&!stopped;k++){
@@ -2432,24 +2449,24 @@ async function convertChar(p,scope,story0=S.story){
       const xa=Math.max(base,it.sp.s0-GAP/2),xb=Math.min(c.out+PAD,it.sp.s1+GAP/2);
       for(let q=Math.round((xa-base)*sr),qe=Math.min(segLen,Math.round((xb-base)*sr));q<qe;q++){const oi=Math.round((o0+(base+q/sr-it.sp.s0))*sr);if(oi>=0&&oi<out.length)seg[q]=out[oi]}
       const id='cv-'+uid();addTake(id,seg,sr);const okLocal=await saveTake(id,seg,sr);
-      mine(it).conv={takeId:id,base,voiceName:cast.voiceName||short,voiceId:v.voice_id,sig:castSig(cast),cin:c.in,cout:c.out,at:Date.now(),local:!!okLocal};
+      land(it,{takeId:id,base,voiceName:cast.voiceName||short,voiceId:v.voice_id,sig:castSig(cast),cin:c.in,cout:c.out,at:Date.now(),local:!!okLocal});
       if(FS.state==='ok'){const path=takePath(story0,it.si,p.name,c.name+'-'+short,Date.now()).replace('/takes/','/converted/');try{FS.busy++;await fsWrite(path,wav24(seg,sr));S.files[id]=path}catch(e){fsFail(e)}finally{FS.busy--}}
       done++;secs+=c.out-c.in;scenesHit.add(it.si);
     }
     markDirty();
   }
-  if(!done)return stopped?null:false;
+  XI.did=(XI.did||0)+done;if(!done)return stopped?null:false;
   const after=await xiCredits(),used=before!=null&&after!=null&&before>=after?before-after:null;
-  const s=S.stories[story0];(s.convLog||(s.convLog=[])).push({at:Date.now(),char:p.name,voice:cast.voiceName||short,voiceId:v.voice_id,takes:done,secs:+secs.toFixed(2),est:credEst(sent),used,model:stsModel(cast),accent:cast.accent,melody:cast.melody,scenes:[...scenesHit].sort((a,b)=>a-b).map(i=>S.parsed[story0][i].title).join(', ')});
+  const s=S.stories[story0];(s.convLog||(s.convLog=[])).push({at:Date.now(),char:p.name,voice:cast.voiceName||short,voiceId:v.voice_id,takes:done,secs:+secs.toFixed(2),est:credEst(sent),used,model:stsModel(cast),accent:cast.accent>0?cast.accent:undefined,melody:cast.melody,own:ownVoice(cast),clean:!!cast.clean,scenes:[...scenesHit].sort((a,b)=>a-b).map(i=>S.parsed[story0][i].title).join(', ')});
   markDirty();await writeAiRows(story0);
-  flash('Converted '+done+' take'+(done>1?'s':'')+' of '+p.name+' to '+short,'Above the tracks, Converted plays them. My voice plays your reads.','on done',9000);L.lastAct=performance.now();
+  flash('Converted '+done+' take'+(done>1?'s':'')+' of '+p.name+' to '+short,step?'If you liked the earlier ones better, press Undo (Ctrl+Z).':'Above the tracks, Converted plays them. My voice plays your reads.','on done',9000);L.lastAct=performance.now();
   return true;
 }
 const csvCell=x=>{x=String(x==null?'':x);return/[",\r\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
 async function writeAiRows(){
   if(FS.state!=='ok')return;const def=storyDef(S.story),rows=[['Date','Tool','What went in','What came out','Saved where','Used in','Notes']];
   for(const r of st().convLog||[]){const d=new Date(r.at),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    rows.push([ds,'ElevenLabs Voice Changer ('+(r.model||'eleven_multilingual_sts_v2')+')','The author\'s performance of '+r.char+': '+r.takes+' take'+(r.takes>1?'s':'')+', '+fmtLen(r.secs),r.char+' in '+r.voice+' (voice ID '+r.voiceId+')',fsName()+'\\'+def.titleId+'\\converted',def.title+(r.scenes?': '+r.scenes:''),(r.used!=null?r.used.toLocaleString()+' credits (account before and after)':'about '+r.est.toLocaleString()+' credits (booth estimate)')+(r.model&&(r.accent!=null||r.melody!=null)?'. Accent '+pct(r.accent)+', melody '+pct(r.melody):'')+'. Converted in Lazarus Voice Magic.'])}
+    rows.push([ds,'ElevenLabs Voice Changer ('+(r.model||'eleven_multilingual_sts_v2')+')','The author\'s performance of '+r.char+': '+r.takes+' take'+(r.takes>1?'s':'')+', '+fmtLen(r.secs),r.char+' in '+r.voice+' (voice ID '+r.voiceId+')',fsName()+'\\'+def.titleId+'\\converted',def.title+(r.scenes?': '+r.scenes:''),(r.used!=null?r.used.toLocaleString()+' credits (account before and after)':'about '+r.est.toLocaleString()+' credits (booth estimate)')+(r.model&&(r.accent!=null||r.melody!=null)?'. Accent '+pct(r.accent)+', melody '+pct(r.melody):'')+(r.own?'. The voice\'s own settings, as on ElevenLabs\' site':'')+'. Converted in Lazarus Voice Magic.'])}
   try{FS.busy++;await fsWrite(def.titleId+'/ai-log-rows.csv',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n')}catch(e){fsFail(e)}finally{FS.busy--}
 }
 function renderConvLog(){
@@ -2993,7 +3010,7 @@ function readVoice(d,sr,a,b){
   return{segs,clicks,fr,t0,mx,floor}}
 const spokenPart=t=>String(t||'').replace(/\[[^\]]*\]|\([^)]*\)/g,' ').trim();
 function syllables(t){return spokenPart(t).toLowerCase().replace(/[’']/g,'').split(/[^a-z0-9]+/).filter(Boolean).reduce((n,w)=>n+Math.max(1,(w.replace(/e$/,'').match(/[aeiouy]+/g)||[]).length),0)}
-/* a line like "Stop. Doors. Go." is short to write and slow to say: each stop inside it counts too */
+/* a line like "Lamps. Off. Now." is short to write and slow to say: each stop inside it counts too */
 function innerStops(t){return(spokenPart(t).replace(/[\s"'”’)\]]+$/,'').match(/[.!?,;:…—]+(?=\s)/g)||[]).length}
 /* ev: one entry per stretch of the read, in order: {i: line, at: seconds} plus v (the booth heard the line before end), old (a cut from before Dec 15)
    or none (no idea when). unread: how many at the end he never got to. Returns, for every entry after the first, the pause it starts after: {s: the voice stops, e: it starts again, w: how long, soft: there was no pause} */
@@ -3885,8 +3902,10 @@ MX.delSel=function(){const m=mixOf(),i=m.cues.findIndex(q=>q.id===this.sel);if(i
 MX.snap=whole=>JSON.stringify({whole:whole?snapClips():undefined,starts:sc().clips.map(c=>[c.id,c.start]),cues:mixOf().cues,duck:mixOf().duck,level:mixOf().level});
 MX.push=function(){this.undo.push(this.snap());if(this.undo.length>120)this.undo.shift();this.redo=[]};
 MX.restore=function(j){const o=JSON.parse(j);if(o.whole)restoreSnap(o.whole);const m=mixOf(),cl=sc().clips;if(o.starts){const at=new Map(o.starts);for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}else if(o.clips){const at=new Map(o.clips.map(c=>[c.id,c.start]));for(const c of cl)if(at.has(c.id))c.start=at.get(c.id)}m.cues=o.cues;m.duck=o.duck;m.level=o.level;DLGBUF.clear();this.dirty();bgDirty=true;this.render()};
-MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);const j=this.undo.pop();this.redo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
-MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);const j=this.redo.pop();this.undo.push(this.snap(!!JSON.parse(j).whole));this.restore(j)};
+/* what brings back what's here now. A step that was a conversion stays one */
+MX.back=function(j){const w=JSON.parse(j).whole,x=JSON.parse(this.snap(!!w));if(w){const cv=JSON.parse(w).cv;if(cv)x.whole=JSON.stringify({...JSON.parse(x.whole),cv})}return JSON.stringify(x)};
+MX.doUndo=function(){if(!this.undo.length)return toast('Nothing to undo.',1800);const j=this.undo.pop();this.redo.push(this.back(j));this.restore(j)};
+MX.doRedo=function(){if(!this.redo.length)return toast('Nothing to redo.',1800);const j=this.redo.pop();this.undo.push(this.back(j));this.restore(j)};
 
 /* inspector and settings */
 MX.renderInsp=function(){
@@ -4548,7 +4567,7 @@ async function translateScene(){
   const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
   const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=inScene(story0,si0,trState);trRender();
   if(after.conv<=before&&after.conv<after.keep&&XI.credErr&&!/user_read/i.test(XI.credErr)){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
-  if(after.conv>before){const m=mixOf(S.stories[story0].scenes[si0]);m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
+  if(after.conv>before||XI.did){const m=mixOf(S.stories[story0].scenes[si0]);m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(here()){if(FS.state==='ok')await writePlan(si0,true)}else{PLANS_DUE.add(story0+'|'+si0);await plansOut()}markDirty();
     if(!here()||A.recording)return toast('Translated '+after.conv+' of '+after.total+' lines of '+((storyDef(story0)||{}).title||'the other title')+'. They\'re on its Mix page.',9000);
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}

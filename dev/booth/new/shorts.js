@@ -82,7 +82,7 @@ async function translateScene(){
   const bs=[$('#bTranslate'),$('#mxTranslate')].filter(Boolean),was=bs.map(b=>b.textContent);bs.forEach(b=>{b.disabled=true;b.textContent='Translating…'});
   const before=t.conv;try{await convertFlow('scene')}finally{bs.forEach((b,i)=>{b.disabled=false;b.textContent=was[i]})}const after=inScene(story0,si0,trState);trRender();
   if(after.conv<=before&&after.conv<after.keep&&XI.credErr&&!/user_read/i.test(XI.credErr)){flash('Nothing was translated',(XI.credErr?'ElevenLabs said: '+XI.credErr+'. ':'')+'The lines are as you recorded them. Check the ElevenLabs key on the Voices page.','warn',15000)}
-  if(after.conv>before){const m=mixOf(S.stories[story0].scenes[si0]);m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
+  if(after.conv>before||XI.did){const m=mixOf(S.stories[story0].scenes[si0]);m.translated={at:Date.now(),voices:after.voices};prefs.mxConv=true;savePrefs();const cb=$('#mxConv');if(cb)cb.checked=true;DLGBUF.clear();
     if(here()){if(FS.state==='ok')await writePlan(si0,true)}else{PLANS_DUE.add(story0+'|'+si0);await plansOut()}markDirty();
     if(!here()||A.recording)return toast('Translated '+after.conv+' of '+after.total+' lines of '+((storyDef(story0)||{}).title||'the other title')+'. They\'re on its Mix page.',9000);
     toast('Translated '+after.conv+' of '+after.total+' lines. They\'re on the Mix page now'+(FS.state==='ok'?', and the mix plan in the folder is ready for GPT\'s sound.':'.'),9000);go('mix')}
