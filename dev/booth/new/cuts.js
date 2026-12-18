@@ -13,12 +13,12 @@ const CUT={LEAD:0.15,TAIL:0.3,JOIN:0.09,CLEAR:0.12,PAUSE:2.6,SAY:0.36,CAP:7,NEAR
 function readVoice(d,sr,a,b){
   const hop=Math.round(sr*0.01),i0=Math.max(0,Math.floor((a||0)*sr)),i1=Math.min(d.length,Math.floor((b==null?1e9:b)*sr)),fr=[],t0=i0/sr;
   for(let i=i0;i+hop<=i1;i+=hop){let q=0;for(let j=i;j<i+hop;j++)q+=d[j]*d[j];fr.push(10*Math.log10(q/hop+1e-12))}
-  const so=fr.filter(x=>x>-110).sort((x,y)=>x-y);if(!so.length)return{segs:[],clicks:[],fr,t0};
+  const so=fr.filter(x=>x>-110).sort((x,y)=>x-y);if(!so.length)return{segs:[],clicks:[],fr,t0,mx:-110,floor:-110};
   const mx=so[Math.floor((so.length-1)*0.995)],dead=fr.length-so.length>so.filter(x=>x<mx-20).length,floor=dead?-110:so[Math.floor(so.length*0.1)],thr=Math.min(mx-12,Math.max(floor+9,mx-38,-62)),raw=[];let c=null;
   fr.forEach((x,k)=>{const t=t0+k*0.01;if(x>thr){if(c&&t-c.e<CUT.JOIN-0.001){c.run=t-c.e<0.005?c.run+0.01:0.01;c.e=t+0.01;c.pk=Math.max(c.pk,x);c.n+=0.01;c.one=Math.max(c.one,c.run)}else{c={s:t,e:t+0.01,pk:x,n:0.01,run:0.01,one:0.01};raw.push(c)}}}); /* n: how long it really sounds. one: the longest it goes without a gap */
   const segs=[],clicks=[];raw.forEach((g,k)=>{const p=raw[k-1],n=raw[k+1],len=g.e-g.s,apart=(!p||g.s-p.e>=CUT.CLEAR)&&(!n||n.s-g.e>=CUT.CLEAR);
     (apart&&(len<0.06||(len<0.18&&g.pk<mx-14))?clicks:segs).push(g)});
-  return{segs,clicks,fr,t0}}
+  return{segs,clicks,fr,t0,mx,floor}}
 const spokenPart=t=>String(t||'').replace(/\[[^\]]*\]|\([^)]*\)/g,' ').trim();
 function syllables(t){return spokenPart(t).toLowerCase().replace(/[’']/g,'').split(/[^a-z0-9]+/).filter(Boolean).reduce((n,w)=>n+Math.max(1,(w.replace(/e$/,'').match(/[aeiouy]+/g)||[]).length),0)}
 /* a line like "Stop. Doors. Go." is short to write and slow to say: each stop inside it counts too */
@@ -42,7 +42,8 @@ function readCuts(d,sr,ev,textOf,a,b){
   const sayCost=(k,v)=>{if(v<0.05)return none(k);let r=Math.log(v/(w[k]*rate))/CUT.SAY;if(r<0&&k+1<n&&ev[k+1].i===ev[k].i)r*=0.3;return Math.min(CUT.CAP,r*r/2)};
   const whenCost=(k,g)=>{const m=ev[k];if(m.none)return 0;let x,c=0;
     if(m.old){const off=g.e-0.08-m.at;if(Math.abs(off)<0.06)return 0;x=off<0?-off*1.3:off>1.8?off-1.8:0;c=CUT.NEAR}
-    else if(m.v){const late=m.at-g.s,lump=k+1<n&&ev[k+1].v&&ev[k+1].at-m.at<0.15;x=late<0?-late*1.6:late>1.5&&!lump?(late-1.5)*0.7:0} /* two lines heard in one go: only the last says when */
+    else if(m.v){const late=g.w>WAIT&&m.at>g.e?m.at-g.e:m.at-g.s, /* the card was stuck, he waited, then read on and it caught up: it's late by what he said since, not by the wait */
+      lump=k+1<n&&ev[k+1].v&&ev[k+1].at-m.at<0.15;x=late<0?-late*1.6:late>1.5&&!lump?(late-1.5)*0.7:0} /* two lines heard in one go: only the last says when */
     else x=m.at<g.s-0.15?g.s-0.15-m.at:m.at>g.e+0.35?m.at-g.e-0.35:0;
     x/=CUT.WHEN;return Math.min(40,c+x*x/2)};
   const pauseCost=g=>-CUT.PAUSE*Math.log(Math.min(1.2,g.w)/0.4);
@@ -62,8 +63,31 @@ function cutAt(r,k){const g=r.cuts[k-1],e=cutEdges(g,r.V.clicks);return{t:+Math.
 function cutMarks(d,sr,raw,textOf){
   const ev=raw.map(m=>({i:m.i,at:Math.max(0,m.t),v:m.v})),n4=x=>+x.toFixed(3),keep=m=>m.v?{h:n4(m.at),v:1}:{h:n4(m.at)};let r=null;
   try{r=readCuts(d,sr,ev,textOf,0,d.length/sr)}catch(e){console.warn('cuts',e)}
-  return(r?ev.slice(0,ev.length-r.unread):ev).map((m,k)=>{if(k===0)return{i:m.i,t:n4(m.at)};if(!r)return{i:m.i,t:n4(m.at),...keep(m)};
-    return{i:m.i,...cutAt(r,k),...keep(m)}})}
+  const out=(r?ev.slice(0,ev.length-r.unread):ev).map((m,k)=>{if(k===0)return{i:m.i,t:n4(m.at)};if(!r)return{i:m.i,t:n4(m.at),...keep(m)};
+    return{i:m.i,...cutAt(r,k),...keep(m)}});
+  try{return heardMarks(out,r?r.V:readVoice(d,sr),d.length/sr)}catch(e){console.warn('heard',e);return out}}
+/* Dec 17 2026: each press while he records starts a new try of a line. Going back to the top he presses the last line again and then line 1, and the press with nothing said after it
+   was saved as a take: half a second of room and a click. When it was the last try of its line it even went in use over the real one.
+   A try with no voice in it isn't a take. Voice is either loud enough next to the rest of the read, or it goes on: a whisper does, the mouse and the chair don't.
+   Measured on 170 of his real lines: the quietest has 0.32 s within 28 dB of his loud ones; the noise between his lines never had more than 0.07, or went on longer than 0.25 s.
+   In a loud room nothing is called silent: better an empty take than a lost line */
+function heardMarks(ms,V,dur){
+  if(ms.length<2||!V.segs.length)return ms;
+  const mx=V.mx,over=Math.min(V.floor+12,mx-20),click=t=>V.clicks.some(c=>t>=c.s-0.005&&t<c.e);
+  const silent=ms.map((m,k)=>{const x=k?markIn(m):0,y=k+1<ms.length?markOut(ms[k+1]):dur;let loud=0,s0=-9,e0=-9,on=0;
+    for(let q=Math.max(0,Math.ceil((x-V.t0)/0.01)),z=Math.min(V.fr.length,Math.floor((y-V.t0)/0.01));q<z;q++){const t=V.t0+q*0.01,f=V.fr[q];if(f<=over||click(t))continue;
+      if(f>mx-28&&(loud+=0.01)>=0.15)return false;
+      if(t-e0>0.125){s0=t;on=0}e0=t;on+=0.01;if(e0-s0>=0.4&&on>=(e0-s0)*0.6)return false}
+    return true});
+  if(silent.every(x=>x)||!silent.includes(true))return ms;
+  const out=[];let z=null;ms.forEach((m,k)=>{if(silent[k]){if(k&&z==null)z=markOut(m);return} /* the line before stops where the empty try began, so the click goes with it */
+    const n={...m};if(!out.length)out.push({i:m.i,t:ms[0].t});else{if(z!=null)n.z=z;out.push(n)}z=null});
+  return out}
+/* a pause or a wait? In 155 gaps between his lines, the longest pause he meant was 2.5 s; every one over that was a wait, 3.8 s to 9.5 s, with the card stuck or his place lost.
+   A wait becomes the pause he usually leaves in that read. Measured between the takes' edges, which hold about half a second of the air */
+const WAIT=3;
+function waitsOut(g){const u=g.filter(x=>x<=WAIT).sort((x,y)=>x-y),usual=u.length?Math.min(1.5,Math.max(0.3,u[u.length>>1])):0.8;return g.map(x=>x>WAIT?usual:x)}
+function waitsIn(marks){const m=marks.slice().sort((x,y)=>x.t-y.t),out=[];for(let k=1;k<m.length;k++){const g=markIn(m[k])-markOut(m[k]);if(m[k].a!=null&&g>WAIT)out.push({i:m[k-1].i,air:g+0.45})}return out}
 /* a take's marks, with both edges. A read made before Dec 15 is worked out from its sound each time it's opened; nothing is saved until he cuts or retakes */
 const MARKS=new WeakMap();
 function marksOf(c,si){
@@ -105,17 +129,21 @@ async function cutReads(only){
   const todo=[],cant=[];for(const c of reads){const tk=T.get(c.takeId),tr=s.tracks.find(t=>t.id===c.trackId),p=tk&&readPieces(c,tk,readLines(c,tr));if(p)todo.push({c,p});else cant.push(c)}
   if(!todo.length)return toast(cant.some(c=>!T.has(c.takeId))?'That read\'s audio is missing from this browser.':'Couldn\'t hear separate lines in that read. Leave a clear breath between lines.',7000);
   MX.undo.push(MX.snap(true));MX.redo=[];pushUndo();
-  const before=dlgItems(),at=mixOf().cues.map(q=>[q,q.line!=null?cueAt(q,before):null]),joined=[];let n=0;
+  const before=dlgItems(),at=mixOf().cues.map(q=>[q,q.line!=null?cueAt(q,before):null]),joined=[],holes=[],others=s.clips.slice();let n=0;
+  /* Dec 17 2026: a wait in the read comes out, unless somebody else's line or an overdub was put there. Everything after it comes along */
+  const moved=t=>r3(t-holes.reduce((x,h)=>x+(t>=h.at-0.001?h.by:0),0));
+  if(!staysPut(s))for(const {c,p} of todo){const g=p.slice(1).map((x,k)=>x.in-p[k].out),w=waitsOut(g);g.forEach((x,k)=>{if(x-w[k]<0.05)return;const a=c.start+p[k].out-c.in,z=c.start+p[k+1].in-c.in;if(others.some(o=>o!==c&&!o.muted&&!isScr(s,o)&&o.start<z-0.05&&o.start+o.out-o.in>a+0.05))return;holes.push({at:z,by:x-w[k],line:p[k].lines[p[k].lines.length-1],air:x+0.45})})}
   for(const {c,p} of todo){for(const g of p){const a=g.lines[0],b=g.lines[g.lines.length-1],d=g.in-c.in,keep=c.conv&&g.in>=c.conv.cin-0.02&&g.out<=c.conv.cout+0.02;
-      const x={...c,id:uid(),cue:a,cueEnd:b,in:g.in,out:g.out,start:r3(c.start+d),marks:undefined,conv:keep?c.conv:undefined,lineId:undefined,lineText:undefined,lineEndText:undefined,muted:false,fromRun:c.id,name:(g.lines.length>1?'Lines '+(a+1)+'–'+(b+1):'Line '+(a+1))+' · from a straight read'};
+      const x={...c,id:uid(),cue:a,cueEnd:b,in:g.in,out:g.out,start:moved(c.start+d),marks:undefined,conv:keep?c.conv:undefined,lineId:undefined,lineText:undefined,lineEndText:undefined,muted:false,fromRun:c.id,name:(g.lines.length>1?'Lines '+(a+1)+'–'+(b+1):'Line '+(a+1))+' · from a straight read'};
       if(g.lines.length>1){joined.push((a+1)+' and '+(b+1));const m=marksOf(c)||[],own=m.filter(y=>g.lines.includes(y.i));if(own.length===g.lines.length)x.marks=own.map(y=>({...y}))}
       const W=wordsOf(c);if(W&&keep!==false)x.words={...c.words,_in:g.in,list:W.filter(w=>w.s>=d-0.05&&w.s<g.out-c.in).map(w=>({w:w.w,s:r3(Math.max(0,w.s-d)),e:r3(Math.min(g.out-g.in,w.e-d))}))};else delete x.words;
       stampLine(x,S.scene);s.clips.push(x);n++}
     c.muted=true}
+  if(holes.length){for(const o of others)if(!todo.some(x=>x.c===o))o.start=moved(o.start);for(const q of mixOf().cues)if(q.line==null&&q.at!=null)q.at=moved(q.at);for(const x of at)if(x[1]!=null)x[1]=moved(x[1])}
   /* a sound stays tied to its line, and at its moment */
   const now=dlgItems(),ties=[];for(const [q,t] of at){if(t==null)continue;const w=tieOf(q),it=now.find(x=>q.line>=x.line&&q.line<=x.lineEnd),d=t-cueAt(q,now);if(it&&t>it.start-1.5&&t<it.end+0.02){if(Math.abs(d)>0.0005)q.offset=r3((q.offset||0)+d)}else anchor(q,t,now);ties.push([q.id,w,tieOf(q)])}tieUndo(ties);
   DLGBUF.clear();MX.seam=0;MX.dirty();after();MX.render();wordsBar();
-  toast('Cut into '+n+' lines, each where you said it. Your read is kept whole in Takes; Undo puts it back.'+(joined.length?' Lines '+joined.join(', ')+' run together with no breath, so they stay as one.':'')+(cant.length?' One read had no clear breaths between lines, so it stays whole.':''),9000)}
+  toast('Cut into '+n+' lines, each where you said it.'+(holes.length?' The '+holes.map(h=>Math.round(h.air)+'-second wait after line '+(h.line+1)).join(', the ')+(holes.length>1?' are':' is')+' out.':'')+' Your read is kept whole in Takes; Undo puts it back.'+(joined.length?' Lines '+joined.join(', ')+' run together with no breath, so they stay as one.':'')+(cant.length?' One read had no clear breaths between lines, so it stays whole.':''),9000)}
 function readBar(){const el=$('#mxReads');if(!el||!S.story||!st())return;const r=openReads();el.hidden=!r.length;if(!r.length){el.innerHTML='';return}
   const c=r[0];el.innerHTML='<span>'+(r.length>1?r.length+' straight reads are':'Lines '+(c.cue+1)+'–'+(c.cueEnd+1)+' are')+' one long piece here.</span> <button class="primary" id="mxCutReads" title="Every line becomes its own piece, cut at your breaths. Clicks between lines drop out. The read stays whole in Takes.">✂ Cut into lines</button>';
   $('#mxCutReads').onclick=()=>cutReads()}

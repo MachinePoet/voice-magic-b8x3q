@@ -84,8 +84,11 @@ await p.evaluate(()=>{const A=window.__T.A,T0=A.recT0;A.marks=[[0,0],[1,3.4],[2,
 // 5c. he presses ↓ himself: once in the middle of unbroken talking, and twice in one breath to skip line 5
 await p.evaluate(()=>{window.__T.sc().clips.length=0});await startRun('run');
 await p.evaluate(()=>{const A=window.__T.A,T0=A.recT0;A.marks=[[0,0],[1,3.4],[2,6.3],[3,8.2],[4,11.2],[5,11.35]].map(([i,t])=>({i,at:T0+t}));window.__read([[0,0.9,2.9],[1,3.95,4.25],[1,4.75,5.05],[1,5.5,5.8],[2,6.8,8.2],[3,8.2,10.4],[5,11.9,13.1]],[],13.6)});await stop();
-{const x=(await clips()).find(y=>y.mode==='run'),m=i=>x.marks.find(y=>y.i===i);ok('a press in the middle of talking cuts there',x&&m(3)&&Math.abs(m(3).a-8.2)<0.45&&Math.abs(m(3).z-m(3).a)<0.02,x&&x.marks);
- ok('a line he skipped is empty, and the next one starts where he started it',m(4)&&m(5)&&m(5).z-m(4).a<=0.001&&m(5).t>10.4&&m(5).t<=11.9,x.marks)}
+{const x=(await clips()).filter(y=>y.mode==='run'),L=i=>x.find(y=>y.cue===i),len=i=>L(i)?L(i).out-L(i).in:-1;
+ ok('a press in the middle of talking cuts there',Math.abs(len(2)-1.4)<0.45&&Math.abs(len(3)-2.2-0.3)<0.45,[len(2),len(3)]);
+ /* Dec 17: a skipped line used to stay in the read as an empty stretch, and counted as recorded */
+ ok('a line he skipped has no take, and each line he said has its own',x.map(y=>y.cue).join()==='0,1,2,3,5'&&x.every(y=>(y.cueEnd??y.cue)===y.cue&&!y.muted),x.map(y=>[y.cue,y.cueEnd,y.muted]));
+ ok('and the next one starts where he started it',len(5)>=1.2&&len(5)<1.76,len(5))}
 
 // 6. two lines with no breath between them stay together
 await p.evaluate(()=>{const X=window.__T,s=X.sc(),tr=s.tracks.find(t=>t.name==='MP');s.clips.length=0;const d=window.__sound([[0,0.5,2.4],[1,3.6,3.9],[1,4.3,4.6],[1,4.95,5.25],[2,6.2,6.9],[3,6.9,8.6]],[],10,48000);X.addTake('nb',d,48000);s.clips.push({id:'nb1',trackId:tr.id,takeId:'nb',cue:0,cueEnd:3,in:0.3,out:9,start:0,mode:'run',takeNo:1,name:'x',at:1,marks:[{i:0,t:0},{i:1,t:3.5,z:2.7,a:3.4,h:3.3},{i:2,t:6.1,z:5.5,a:6.0,h:5.9},{i:3,t:6.8,z:6.9,a:6.9,h:6.95}]})});

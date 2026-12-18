@@ -448,13 +448,15 @@ async function stopRec(){
   if((rm==='run'||rm==='scratch'||rm==='line')&&marks.length>1){const e=readEnd(data,sr);if(e>onset+0.3)while(marks.length>1&&Math.max(marks[marks.length-1].t,markIn(marks[marks.length-1])||0)>=e-0.05)marks.pop()}
   let a=null,b=null;for(const m of marks){if(a==null||m.i<a)a=m.i;if(b==null||m.i>b)b=m.i}
   const id=uid();addTake(id,data,sr);
-  const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const split0=a!=null&&marks.some(m=>seen0[m.i]>1);
+  const passed=new Set(a==null?[]:(A.marks||[]).map(m=>m.i).filter(i=>i>a&&i<b&&!marks.some(q=>q.i===i))); /* Dec 17 2026: he moved past a line without saying it. One take from the first line to the last would claim that line too, so each line he said is its own */
+  const seen0={};for(const m of marks)seen0[m.i]=(seen0[m.i]||0)+1;const waited=mode==='run'&&a!=null&&rm==='run'&&!picRec&&!onPlaces()&&!staysPut(R_s)?waitsIn(marks):[]; /* Dec 17 2026: he waited for the card, or lost his place. A wait isn't a pause of his, so it comes out, and the lines are separate takes */
+  const split0=a!=null&&(passed.size>0||waited.length>0||marks.some(m=>seen0[m.i]>1));
   setSaved('Saving take…');const ok=split0?true:await saveTake(id,data,sr);
   const s=R_s,tid=A.recTrack,same=s.clips.filter(c=>c.trackId===tid&&!c.imported&&(c.mode||'line')===mode&&c.cue===a),k=Math.max(0,...same.map(c=>c.takeNo||0))+1;
   const R_lay=S.story===R_story?layPairs(s):{};pushUndo();
   const dur=data.length/sr,base={trackId:tid,takeId:id,muted:false,at:Date.now(),mode,takeNo:k,dub:rm==='dub'||undefined,local:!!ok,...micNote(data,sr)};
   const seen={};for(const m of marks)seen[m.i]=(seen[m.i]||0)+1;
-  const split=a!=null&&marks.some(m=>seen[m.i]>1),scriptPlace=a!=null&&rm!=='dub';
+  const split=split0,scriptPlace=a!=null&&rm!=='dub';
   const peakOf=(x,y)=>{let p=0;const i0=Math.max(0,Math.floor(x*sr)),i1=Math.min(data.length,Math.ceil(y*sr));for(let i=i0;i<i1;i++){const v=Math.abs(data[i]);if(v>p)p=v}return p};
   const grpName=a!=null?clipLabel({cue:a,cueEnd:b,mode,takeNo:k}):null;
   let parts;
@@ -464,7 +466,7 @@ async function stopRec(){
       const c={...base,id:uid(),grp:id,grpName,_g:j?Math.max(0,from-Math.max(cuts[j-1]+0.05,ends[j-1])):0,start:0,in:from,out:to,cue:m.i,cueEnd:m.i,muted:lastJ[m.i]!==j,peak:peakOf(from,to),tryNo:tryNo[m.i],tries:seen[m.i]};
       {const base0=Math.max(0,...s.clips.filter(x=>x.trackId===tid&&!x.imported&&(x.mode||'line')===mode&&x.cue===m.i).map(x=>x.takeNo||0));c.takeNo=base0+tryNo[m.i];c.name=(mode==='run'?'Run · ':'')+'Line '+(m.i+1)+' · take '+c.takeNo}return c}).filter(c=>!c.muted||c.out-c.in>0.1);
     let pj_=0;for(const c of parts){c.at=(c.at||Date.now())+(pj_++);const from0=c.in,d=sliceTake(data,sr,c.in,c.out),nid=uid();addTake(nid,d,sr);c.local=!!(await saveTake(nid,d,sr));c.takeId=nid;c._o=from0;c.out=d.length/sr;c.in=Math.min(onsetOf(d,sr),Math.max(0,c.out-0.3))}
-    T.delete(id);
+    T.delete(id);if(rm==='run'&&!picRec){const g=waitsOut(parts.slice(1).map(c=>c._g));parts.slice(1).forEach((c,k)=>{c._g=g[k]})}
   }else{
     const clip={...base,id:uid(),start,in:(scriptPlace||picRec)?Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3)):inPt,out:(picRec||rm==='line'||rm==='dub')&&marks.length<2?Math.min(dur,Math.max(Math.min(Math.max(inPt,onset),Math.max(0,dur-0.3))+0.3,voiceEndOf(data,sr))):(rm==='run'||rm==='scratch')?Math.max(Math.min(dur,Math.max(inPt,onset)+0.3),readEnd(data,sr)):dur,peak:pk,cue:a,cueEnd:b,marks:marks.length>1?marks:undefined};
     if(picRec&&!scriptPlace)clip.start=Math.max(0,r3(start+clip.in-inPt));if(picRec&&picS0!=null&&prefs.tpSnap!==false)clip.start=r3(picS0);if(picRec)clip.toPic=true;
@@ -476,12 +478,13 @@ async function stopRec(){
      (same character: that line of the read is set aside; another character: the read opens up for the line) */
   const before0=new Set(s.clips);
   /* Dec 16 2026: the same when part of a straight read is read straight through again: the first read keeps only the lines the new one doesn't have. Both used to stay in use, on top of each other */
-  if((mode==='line'||mode==='run')&&a!=null&&rm!=='dub'&&rm!=='scratch')for(const x of s.clips.slice()){if(parts.includes(x)||x.muted||!x.marks||x.cue==null||isScr(s,x)||(mode==='run'&&x.trackId!==tid))continue;const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(xb<a||x.cue>b)continue;if(carveRun(s,x,a,b,x.trackId===tid)||x.trackId!==tid)continue;
+  const spans=[];if(a!=null)for(let i=a;i<=b;i++){if(passed.has(i))continue;const z=spans[spans.length-1];if(z&&z[1]===i-1)z[1]=i;else spans.push([i,i])} /* a line he passed over keeps the take it has */
+  if((mode==='line'||mode==='run')&&a!=null&&rm!=='dub'&&rm!=='scratch')for(const [a,b] of spans)for(const x of s.clips.slice()){if(parts.includes(x)||x.muted||!x.marks||x.cue==null||isScr(s,x)||(mode==='run'&&x.trackId!==tid))continue;const xb=x.cueEnd!=null?x.cueEnd:x.cue;if(xb<a||x.cue>b)continue;if(carveRun(s,x,a,b,x.trackId===tid)||x.trackId!==tid)continue;
     const L=marksOf(x,R_si).filter(m=>m.t<x.out-0.05).map(m=>m.i);if(L.length&&L.every(i=>i>=a&&i<=b)){x.cue=Math.min(...L);x.cueEnd=Math.max(...L)}} /* every line it really has was read again: it's labelled with those, and set aside below */
   /* what these lines had in use until now: one take, or the first and last of several */
   const fresh=c=>!before0.has(c)&&c.muted,useA=scriptPlace&&rm!=='scratch'&&!onPlaces()?s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue===a&&(!c.muted||fresh(c))&&!isScr(s,c)&&endCue(c)<=b):null,useB=useA&&(endCue(useA)===b?useA:s.clips.find(c=>c.trackId===tid&&!c.dub&&!c.imported&&c.cue!=null&&endCue(c)===b&&c.cue>=a&&(!c.muted||fresh(c))&&!isScr(s,c)));
   let dropped=0;const timeRule=rm==='dub'||a==null;
-  {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b))){c.muted=true;dropped++}
+  {const cs0=start,ce0=start+dur-inPt;for(const c of s.clips)if(c.trackId===tid&&!c.muted&&((timeRule&&c.start>=cs0-0.05&&c.start+c.out-c.in<=ce0+0.05)||(a!=null&&c.cue!=null&&c.cue>=a&&(c.cueEnd!=null?c.cueEnd:c.cue)<=b&&!(passed.size&&saidLines(c,s.tracks.find(x=>x.id===tid)).every(i=>passed.has(i)))))){c.muted=true;dropped++}
     if(scriptPlace&&rm!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>saidLines(c,tr_)));for(const c of s.clips)if(c.trackId===tid&&!c.muted&&!c.dub&&!c.imported&&c.cue!=null&&saidLines(c,tr_).some(i=>mine.has(i))){c.muted=true;dropped++}}} /* and whatever else still has one of these lines: no line is in use twice */
   if(!scriptPlace){if(split)for(const c of parts)c.start=start+((c._o!=null?c._o+c.in:c.in)-inPt)}
   else{let p0;if(rm==='scratch')p0=scriptPos(s,a,null);else if(useA&&useB&&kept.length){const f=kept[0];p0=Math.max(0,useA.start+voiceIn(useA).on-voiceIn(f).on)}else{const tmp={cue:a,cueEnd:b,in:0,out:keptLen};placeInScript(s,tmp);p0=tmp.start}
@@ -501,6 +504,7 @@ async function stopRec(){
   const lineTakes=(mode==='line'||mode==='dub')&&a!=null?s.clips.filter(c=>c.trackId===tid&&coversLine(c,a)).length:0;
   if((mode==='line'||mode==='dub')&&lineTakes>0){}
   else if(flubs.length){const ls=[...new Set(flubs.map(c=>c.cue+1))];msgs.push('Kept your last try of line'+(ls.length>1?'s ':' ')+ls.join(', ')+'. The earlier '+(flubs.length>1?'tries are':'try is')+' set aside; Use in Takes brings '+(flubs.length>1?'them':'it')+' back.')}
+  if(waited.length)msgs.push('The '+waited.map(w=>Math.round(w.air)+'-second wait after line '+(w.i+1)).join(', the ')+(waited.length>1?' are':' is')+' out. Set the gaps in Line timing, on Mix.');
   if(dropped&&mode!=='line'&&lineTakes<2)msgs.push('Your earlier take'+(dropped>1?'s':'')+' of '+(a===b?'this line':'these lines')+' '+(dropped>1?'are':'is')+' set aside as dropped. Press Use in Takes to bring '+(dropped>1?'them':'it')+' back.');
   if(mode!=='line'&&marks.length<2&&dur>20)msgs.push(vfUsed?'The booth couldn\'t follow your voice this time, so the take is filed under line '+(a+1)+' only. If it happens again, press ↓ as you start each new line.':'You didn\'t press ↓ during the take, so it\'s filed under line '+(a+1)+' only. Next time press ↓ as you start each new line, or turn on Follow my voice.');
   {const tr=s.tracks.find(x=>x.id===tid),mine=new Set(kept.flatMap(c=>clipLines(c,tr))),also=s.clips.filter(c=>!parts.includes(c)&&c.trackId===tid&&!c.muted&&clipLines(c,tr).some(i=>mine.has(i)));if(also.length)msgs.push((mine.size>1?'Some of these lines are':'This line is')+' also in '+also.map(c=>'“'+c.name+'”').join(', ')+', still in use. Drop one before you export, or the line goes in twice.')}
@@ -1626,29 +1630,41 @@ function vfOn(){return prefs.voiceFollow!==false&&vfAvail()}
 function vfBtn(){if(!vfAvail())return'';const on=vfOn();return'<button data-l="vf" aria-pressed="'+on+'" title="The booth listens and moves to the next line as you finish each one">'+(on?'✓ ':'')+'Follow my voice</button>'}
 function vfToks(t){return String(t||'').replace(/\[[^\]]*\]|\([^)]*\)/g,' ').toLowerCase().replace(/[’']/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean).map(w=>VF_NUM[w]||w)}
 function vfEq(a,b){if(a===b)return true;if(a.length<4||b.length<4)return false;if(a.length>=6&&b.length>=6&&a.slice(0,5)===b.slice(0,5))return true;if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return d+(a.length-i)+(b.length-j)<=1}
-function vfBuild(from,tr,mode){const ls=scenes()[S.scene].lines,w=[];for(let i=from;i!=null&&i<ls.length;i=findLine(i+1,1,tr,mode)){const l=ls[i];if(l.sfx)continue;const t=vfToks(l.text);t.forEach((x,k)=>w.push({w:x,line:i,first:k===0,last:k===t.length-1}))}return w}
+/* Dec 17 2026: a line of one word wasn't recognised, twice running, and the card stayed there while he waited. What a word sounds like: its consonants, the way they're said */
+function vfSnd(w){const v=/^[aeiou]/.test(w)?'a':'';return v+w.replace(/^kn/,'n').replace(/^wr/,'r').replace(/ph/g,'f').replace(/gh/g,'').replace(/tch|ch|sh/g,'j').replace(/c(?=[eiy])/g,'s').replace(/ck|c|q/g,'k').replace(/x/g,'ks').replace(/z/g,'s').replace(/[aeiouyhw]/g,'').replace(/(.)\1+/g,'$1')}
+function vfSounds(a,b){const x=vfSnd(a),y=vfSnd(b);return b.length>=4&&y.length>=3&&(x===y||x===y+'s'||x+'s'===y)}
+function vfBuild(from,tr,mode){const ls=scenes()[S.scene].lines,w=[];for(let i=from;i!=null&&i<ls.length;i=findLine(i+1,1,tr,mode)){const l=ls[i];if(l.sfx)continue;const t=vfToks(l.text);t.forEach((x,k)=>w.push({w:x,line:i,first:k===0,last:k===t.length-1,k}))}return w}
 function vfScore(T,W,e){const lo=Math.max(0,e-11),S_=W.slice(lo,e),m=T.length,n=S_.length;const dp=[];for(let i=0;i<=m;i++){dp.push(new Array(n+1).fill(0))}
   for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)dp[i][j]=vfEq(T[i-1].w,S_[j-1].w)?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);
   let best=null;for(let k=Math.max(0,m-4);k<m;k++)if(vfEq(T[k].w,W[e].w)){const sc_=dp[k][n]+1;if(!best||sc_>=best.s)best={s:sc_,g:T[k].g}}return best}
 function vfTrack(){if(!VF.want||!A.recording||A.ctx.currentTime<A.recT0)return;const W=VF.words;if(!W.length||VF.cur>=W.length-1)return;
-  const G=VF.heard.map((w,k)=>({w,g:VF.base+k})).concat(VF.interim.map((w,k)=>({w,g:VF.base+VF.heard.length+k})));const T=G.slice(-8);if(!T.length||T[T.length-1].g<=VF.hAt)return;
+  const G=VF.heard.map((w,k)=>({w,g:VF.base+k})).concat(VF.interim.map((w,k)=>({w,g:VF.base+VF.heard.length+k})));
+  /* Chrome changes its mind about what it heard, and a word fewer moves every word after it up: the last word it counted is found again, or the next one would look like one it already had */
+  if(VF.hW!=null){const at=g=>G.find(x=>x.g===g),x=at(VF.hAt);if(!x||!vfEq(x.w,VF.hW))for(let d=1;d<=3;d++){const y=at(VF.hAt-d);if(y&&vfEq(y.w,VF.hW)){VF.hAt-=d;break}}}
+  const T=G.slice(-8);if(!T.length||T[T.length-1].g<=VF.hAt)return;
   let best=-1,bs=null;const hi=Math.min(W.length-1,VF.cur+30);
   for(let e=VF.cur+1;e<=hi;e++){const r=vfScore(T,W,e);if(r&&r.g>VF.hAt&&(!bs||r.s>bs.s)){bs=r;best=e}}
-  if(best<0)return;const jump=best-VF.cur;
-  if(!(bs.s>=4||(bs.s>=3&&jump<=12)||(bs.s>=2&&jump<=4)||(bs.s>=1&&jump<=2)))return;
-  VF.cur=best;VF.hAt=bs.g;vfMove()}
+  const jump=best-VF.cur;
+  if(best<0||!(bs.s>=4||(bs.s>=3&&jump<=12)||(bs.s>=2&&jump<=4)||(bs.s>=1&&jump<=2))){
+    /* not the word itself. On the last word of a line the card would stay put, so there it's enough that it sounds like it (in one word or two), or, after the rest of a longer line, that he said something */
+    const n=W[VF.cur+1],N=T.filter(x=>x.g>VF.hAt);if(!n.last)return;let g=null;
+    for(let k=0;k<N.length&&g==null;k++){if(vfSounds(N[k].w,n.w))g=N[k].g;else if(N[k+1]&&vfSounds(N[k].w+N[k+1].w,n.w))g=N[k+1].g}
+    if(g==null&&n.k>=2&&VF.hW!=null&&vfEq(VF.hW,W[VF.cur].w))g=N[0].g;
+    if(g==null)return;best=VF.cur+1;bs={g}}
+  VF.cur=best;VF.hAt=bs.g;VF.hW=(T.find(x=>x.g===bs.g)||{}).w;vfMove()}
 function vfMove(){const W=VF.words,c=VF.cur,done=c>=W.length-1,target=done?W[c].line:W[c+1].line;
   if(A.recCue==null||target<=A.recCue){if(done&&W[c].last&&!VF.warned){VF.warned=true;toast('That\'s the last line of this run. Press R to stop.',4000)}return}
   const lines=[...new Set(W.filter(x=>x.line>A.recCue&&x.line<=target).map(x=>x.line))];VF.moved=true;for(const i of lines)markAt(i,true)}
-function vfJump(i){if(!VF.want)return;const W=VF.words,k=W.findIndex(x=>x.line===i);if(k<0)return;VF.cur=k-1;VF.hAt=VF.base+VF.heard.length+VF.interim.length-1;VF.warned=false}
-function vfStart(cue,tr,mode){vfStop();const SR=vfSR();if(!SR)return;VF.words=vfBuild(cue,tr,mode);VF.cur=-1;VF.hAt=-1;VF.heard=[];VF.base=0;VF.interim=[];VF.fails=0;VF.warned=false;if(!VF.words.length)return;VF.want=true;VF.used=true;
+function vfJump(i){if(!VF.want)return;const W=VF.words,k=W.findIndex(x=>x.line===i);if(k<0)return;VF.cur=k-1;VF.hAt=VF.base+VF.heard.length+VF.interim.length-1;VF.hW=null;VF.warned=false}
+function vfStart(cue,tr,mode){vfStop();const SR=vfSR();if(!SR)return;VF.words=vfBuild(cue,tr,mode);VF.cur=-1;VF.hAt=-1;VF.hW=null;VF.heard=[];VF.base=0;VF.interim=[];VF.fails=0;VF.warned=false;if(!VF.words.length)return;VF.want=true;VF.used=true;
   vfOpen();
   setTimeout(()=>{if(VF.want)VF.hAt=Math.max(VF.hAt,VF.base+VF.heard.length+VF.interim.length-1)},Math.max(0,(A.recT0-A.ctx.currentTime)*1000))}
 function vfOpen(){const SR=vfSR();if(!SR||!VF.want)return;let r;try{r=new SR()}catch(e){VF.want=false;return}
-  r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+  r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=5; /* its other guesses too: the one with his words in it wins */
+  const pick=res=>{const n=res.length||1;if(n<2)return res[0].transcript;const E=VF.words.slice(Math.max(0,VF.cur-11),VF.cur+9).map(x=>x.w);let t=res[0].transcript,s=-1;for(let k=0;k<n;k++){const q=vfToks(res[k].transcript).filter(w=>E.some(e=>vfEq(w,e))).length;if(q>s){s=q;t=res[k].transcript}}return t};
   VF.finN=0;
-  r.onresult=e=>{if(VF.rec!==r)return;for(let k=VF.finN;k<e.results.length;k++){if(!e.results[k].isFinal)break;VF.heard.push(...vfToks(e.results[k][0].transcript));VF.finN=k+1}
-    const it=[];for(let k=VF.finN;k<e.results.length;k++)if(!e.results[k].isFinal)it.push(...vfToks(e.results[k][0].transcript));VF.interim=it;
+  r.onresult=e=>{if(VF.rec!==r)return;for(let k=VF.finN;k<e.results.length;k++){if(!e.results[k].isFinal)break;VF.heard.push(...vfToks(pick(e.results[k])));VF.finN=k+1}
+    const it=[];for(let k=VF.finN;k<e.results.length;k++)if(!e.results[k].isFinal)it.push(...vfToks(pick(e.results[k])));VF.interim=it;
     if(VF.heard.length>300){VF.base+=150;VF.heard=VF.heard.slice(150)}VF.fails=0;vfTrack()};
   r.onerror=e=>{if(VF.rec!==r)return;const er=e.error||'';if(er==='not-allowed'||er==='service-not-allowed'||er==='language-not-supported'||er==='audio-capture'){VF.want=false;toast('The booth can\'t follow your voice here (Chrome said: '+er+'). Keep reading and press ↓ as you start each line.',8000);ui()}
     else if(er==='network'){if(++VF.fails>2){VF.want=false;toast('Following your voice needs the internet on this computer, and it dropped. Press ↓ as you start each line.',8000);ui()}}};
