@@ -11,7 +11,7 @@ const KEYS=[
   [['1','_to','9'],'Hear take 1 to 9 of this line'],[['←','→'],'Step through this line\'s takes'],[['K'],'Keep the take you just heard'],[['F'],'Flag this line for a retake'],
   [['P'],'Record a pick-up'],[['L'],'All lines: type a number, Enter to go there'],[['V'],'Focus mode'],[['Home','_/','End'],'Start or end of the scene']]],
  ['recording','While you record',[
-  [['R'],'Stop'],[['Enter','_or','N'],'Full run: on to the next line'],[['Enter'],'Line by line: take it again'],[['⌫'],'Start this line again'],[['↑','↓'],'Back or ahead a line']]],
+  [['R'],'Stop'],[['Enter','_or','N'],'Full run: on to the next line'],[['Enter'],'Line by line: take it again'],[['⌫'],'Start this line again, or at the end, the whole read'],[['↑','↓'],'Back or ahead a line']]],
  ['picker','The take picker',[
   [['1','_to','9'],'Hear that take'],[['↑','↓','←','→'],'Step through the takes'],[['Space'],'Play or pause (K too, and click the picture on Mix)'],[[',','.'],'Mix: one frame back or forward while paused'],[['Enter'],'Use it'],[['R'],'Record it again'],[['Esc'],'Close']]],
  ['tracks','Tracks',[

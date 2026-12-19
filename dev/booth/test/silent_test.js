@@ -30,6 +30,9 @@ ok('and the others have the new ones',[1,2,3].every(l=>inUse(r,l).length===1&&pe
 // 3. two presses in a row with nothing said, and a press before the first word
 await fresh();await read([[0,0],[0,0],[0,1.1],[1,1.2],[1,0],[1,0],[1,1.25],[2,1.3]]);r=await look();
 ok('several empty presses in a row leave nothing behind',per(r,0).length===1&&per(r,1).length===2&&per(r,2).length===1&&r.every(c=>c.voice>0.8),r.map(c=>[c.name,c.voice]));
+// 3b. Dec 18: R started on the last line, so he clicked line 1 and read from there. When line 1 is short, what he said was saved under the line he'd left
+for(const [w,v] of [['a short line',0.45],['one word',0.3],['a longer one',1.1]]){await fresh();await read([[3,0],[0,v],[1,1.2],[2,1.3]]);r=await look();ok('begun on the wrong line, then moved to line 1, '+w+': nothing is saved under the line he left',per(r,3).length===0&&[0,1,2].every(l=>inUse(r,l).length===1),r);
+ await fresh();await read([[0,0],[2,v],[3,1.4],[2,v],[3,1.5]]);r=await look();ok('the same further down, read twice, '+w,per(r,0).length===0&&per(r,1).length===0&&per(r,2).length===2&&per(r,3).length===2,r.map(c=>[c.name,c.voice]))}
 // 4. line by line, with Enter for another take
 await fresh();await read([[1,1.2],[1,0],[1,1.3],[1,0]],'line');r=await look();
 ok('line by line: an empty try isn\'t a take either',per(r,1).length===2&&r.every(c=>c.voice>0.8)&&inUse(r,1).length===1&&inUse(r,1)[0].voice>1.1,r.map(c=>[c.name,c.use,c.voice]));

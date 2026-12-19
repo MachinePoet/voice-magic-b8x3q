@@ -633,3 +633,4 @@ details.fold-sec>summary h2{margin:0}
 .crumb .refresh:hover{border-color:var(--accent,currentColor)}
 
 .mx-inch{min-width:52px;font-variant-numeric:tabular-nums;font-size:14px;padding:0 10px}
+#light:not(.rdone) .kTop,#light.rdone .kLine{visibility:hidden}

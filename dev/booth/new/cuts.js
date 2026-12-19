@@ -34,11 +34,14 @@ function readCuts(d,sr,ev,textOf,a,b){
   /* two lines said with no air between them: the quietest moment near the hint is the last resort */
   const quiet=(x,y)=>{let best=null;const k0=Math.max(1,Math.round((x-V.t0)/0.01)),k1=Math.min(V.fr.length-2,Math.round((y-V.t0)/0.01));for(let k=k0;k<=k1;k++){const q=(V.fr[k-1]+V.fr[k]+V.fr[k+1])/3;if(!best||q<best.q)best={q,t:V.t0+k*0.01+0.005}}return best};
   for(const m of ev.slice(1)){if(m.none)continue;const q=m.old?quiet(m.at-0.4,m.at+1.6):m.v?quiet(m.at-1.3,m.at+0.1):quiet(m.at-0.4,m.at+0.3);if(q&&!C.some(g=>q.t>g.s-0.03&&q.t<g.e+0.03))C.push({s:q.t,e:q.t,w:0.05,soft:true})}
-  if(!C.length)return null;C.sort((x,y)=>x.s-y.s);
+  /* Dec 18 2026: he pressed R on the wrong line and moved to the right one before he said a word. The first line has nothing in it, so the first cut can be the quiet before his voice.
+     There was no such cut, and when the line he moved to was short, what he said was saved under the line he'd left */
+  const wrong=k=>!ev[k].v&&!ev[k].old&&!ev[k].none,lead=wrong(0)&&wrong(1)&&said(ev[1].at)<0.15;if(lead)C.push({s:V.t0,e:G[0].s,w:G[0].s-V.t0,lead:true});
+  if(!C.length)return null;C.sort((x,y)=>x.s-y.s||(x.lead?-1:y.lead?1:0));
   const W=C.map(g=>said((g.s+g.e)/2));
-  const w=ev.map(m=>Math.max(1,syllables(textOf(m.i)))+0.6+1.5*innerStops(textOf(m.i))),rate=all/w.reduce((x,y)=>x+y,0);
+  const w=ev.map(m=>Math.max(1,syllables(textOf(m.i)))+0.6+1.5*innerStops(textOf(m.i))),rate=all/w.slice(lead?1:0).reduce((x,y)=>x+y,0);
   /* a line with nothing said in it: only when he pressed ↓ twice with no voice between (he skipped a card) */
-  const none=k=>k>0&&k+1<n&&!ev[k].v&&!ev[k].old&&!ev[k].none&&said(ev[k+1].at)-said(ev[k].at)<0.15?1:CUT.CAP+3;
+  const none=k=>(k>0||lead)&&k+1<n&&!ev[k].v&&!ev[k].old&&!ev[k].none&&said(ev[k+1].at)-said(ev[k].at)<0.15?1:CUT.CAP+3;
   const sayCost=(k,v)=>{if(v<0.05)return none(k);let r=Math.log(v/(w[k]*rate))/CUT.SAY;if(r<0&&k+1<n&&ev[k+1].i===ev[k].i)r*=0.3;return Math.min(CUT.CAP,r*r/2)};
   const whenCost=(k,g)=>{const m=ev[k];if(m.none)return 0;let x,c=0;
     if(m.old){const off=g.e-0.08-m.at;if(Math.abs(off)<0.06)return 0;x=off<0?-off*1.3:off>1.8?off-1.8:0;c=CUT.NEAR}
@@ -46,7 +49,7 @@ function readCuts(d,sr,ev,textOf,a,b){
       lump=k+1<n&&ev[k+1].v&&ev[k+1].at-m.at<0.15;x=late<0?-late*1.6:late>1.5&&!lump?(late-1.5)*0.7:0} /* two lines heard in one go: only the last says when */
     else x=m.at<g.s-0.15?g.s-0.15-m.at:m.at>g.e+0.35?m.at-g.e-0.35:0;
     x/=CUT.WHEN;return Math.min(40,c+x*x/2)};
-  const pauseCost=g=>-CUT.PAUSE*Math.log(Math.min(1.2,g.w)/0.4);
+  const pauseCost=g=>g.lead?0:-CUT.PAUSE*Math.log(Math.min(1.2,g.w)/0.4);
   let prev=C.map((g,j)=>({c:sayCost(0,W[j])+pauseCost(g)+whenCost(1,g),p:-1}));const back=[prev];
   for(let k=2;k<n;k++){const cur=C.map((g,j)=>{let best=null;for(let h=0;h<=j;h++){const c=prev[h].c+(h===j?none(k-1):sayCost(k-1,W[j]-W[h])+pauseCost(g));if(!best||c<best.c)best={c,p:h}}return{c:best.c+whenCost(k,g),p:best.p}});back.push(cur);prev=cur}
   let best=0,bc=1e9;prev.forEach((x,j)=>{const c=x.c+sayCost(n-1,all-W[j]);if(c<bc){bc=c;best=j}});

@@ -425,10 +425,22 @@ function markAt(i,v){
   if(now<A.recT0)A.marks=[{i,at:A.recT0}];else A.marks.push(v?{i,at:now,v:1}:{i,at:now});
   A.recCue=i;S.cue=i;renderLines();scrollCue();if(!v)vfJump(i);
 }
+/* Dec 18 2026: "I hit do it again, it doesn't move me back to 1." Again went to the line he was on, and at the end of a read that's the last one.
+   At the end of a straight read, again means the whole read: back to the first line he read. A line he only clicked through on the way isn't where it began */
+function readTop(){
+  if(!A.recording||A.recCue==null||!(A.recMode==='run'||A.recMode==='scratch')||TP.run)return null;const tr=sc().tracks.find(t=>t.id===A.recTrack);if(findLine(A.recCue+1,1,tr,A.recMode)!=null)return null;
+  const M=A.marks||[],on=M.filter((m,k)=>k+1>=M.length||M[k+1].v||M[k+1].at-m.at>=0.5),top=Math.min(...on.map(m=>m.i));return top<A.recCue?top:null}
+/* has he read the last line through? The last word was heard, or he has been on it as long as it takes him to say it: measured on 690 of his lines, he never reads a long one faster than a quarter of a second a word.
+   When the booth follows his voice and has heard only a part of it, he's given longer */
+function readDone(){
+  const M=A.marks||[],m=M[M.length-1];if(!m)return false;const l=scenes()[S.scene].lines[A.recCue],n=Math.max(1,vfToks(l&&l.text).length),t=A.ctx.currentTime-m.at;let part=null;
+  if(VF.want&&VF.words.length){const at=VF.words.findIndex(w=>w.line===A.recCue);if(at>=0)part=Math.max(0,VF.cur-at+1)/n}
+  return part>=1||t>=Math.max(0.35,n*(part==null?0.25:part>=0.6?0.2:0.35))}
+function topRec(){const i=readTop();if(i==null)return againRec();if(A.ctx.currentTime<A.recT0)return;markAt(i);toast('From line '+(i+1)+' again. The booth keeps the read you just did.',2500)}
 function stepRec(d){
   if(!A.recording)return;if(A.recMode==='line'||A.recMode==='dub'){toast('One line at a time: press R to stop this take.',3000);return}const tr=sc().tracks.find(t=>t.id===A.recTrack);
   const i=findLine((A.recCue!=null?A.recCue:S.cue)+d,d,tr,A.recMode);
-  if(i==null){toast(d>0?'That was the last line for this take in the scene. Press R to stop.':'Already at the first line.');return}
+  if(i==null){const top=d>0?readTop():null;toast(d>0?'That was the last line for this take in the scene. Press R to stop'+(top!=null?', or ⌫ to read it again from line '+(top+1):'')+'.':'Already at the first line.');return}
   markAt(i);
 }
 async function stopRec(){
@@ -497,7 +509,7 @@ async function stopRec(){
   if(mode!=='scratch'){const tr_=s.tracks.find(x=>x.id===tid);clearPickupLines(R_si,new Set(kept.flatMap(c=>clipLines(c,tr_))))}
   const lead=kept[0]||parts[0];
   S.selClip=lead.id;S.selTrack=tid;S.lastTake=lead.id;S.playhead=Math.max(...parts.map(c=>c.start+c.out-c.in))+0.5;
-  if(b!=null&&picRec){S.cue=a}else if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:b}
+  if(b!=null&&picRec){S.cue=a}else if(b!=null){const tr=s.tracks.find(x=>x.id===tid);let nx;if(mode==='line'&&!$('#follow').checked){nx=nextSpoken(b+1);if(nx!=null)armFor(nx)}else nx=findLine(b+1,1,tr,mode);S.cue=nx!=null?nx:mode==='line'?b:a} /* the read reached the end: the next one starts where it did */
   markDirty();saveState();ui();renderLines();scrollCue(); /* a take goes into the saved session at once, not after the usual wait: if Chrome dies now, it's there */
   if(FS.state==='ok'){let w=false;for(const c of files)if(await fsWriteTake(R_story,R_si,c))w=true;if(w)markDirty()}
   const msgs=[],flubs=parts.filter(c=>c.muted);
@@ -514,6 +526,7 @@ async function stopRec(){
   if(!picRec&&prefs.pickAsk!==false&&(mode==='line'||mode==='dub')&&a!=null&&document.body.classList.contains('read')&&lineTakeList(a).filter(c=>c.trackId===tid).length>1)openPick(a,tid);
   }finally{A.saving=false;L.lastAct=performance.now();renderTakes()}
 }
+function againKey(){if(readTop()!=null&&readDone())topRec();else againRec()}
 function againRec(){if(!A.recording||A.recCue==null||A.ctx.currentTime<A.recT0)return;if(TP.run)return toast('Recording to picture: press R to stop, then R again for another take.',3000);if(A.recMode==='punch')return toast('Recording a pick-up. Press R to stop.',2500);markAt(A.recCue);if(A.recMode==='line'||A.recMode==='dub')toast('Take '+rollNo()+' rolling.',1500);else toast('Say it again. The booth keeps your last read.',2500)}
 function rollNo(){const i=A.recCue;if(i==null)return 1;const md=A.recMode==='dub'?'line':A.recMode;return sc().clips.filter(c=>c.trackId===A.recTrack&&!c.imported&&c.cue===i&&(c.mode||'line')===md).length+(A.marks||[]).filter(m=>m.i===i).length}
 
@@ -1007,7 +1020,7 @@ addEventListener('keydown',e=>{
   else if(k==='r'||k==='R'){e.preventDefault();if(e.repeat)return;A.recording?stopRec():startRec()}
   else if(k==='s'||k==='S'){e.preventDefault();if(!A.recording)split()}
   else if(k==='m'||k==='M'){if(!A.recording)toggleUse()}
-  else if(k==='Delete'||k==='Backspace'){e.preventDefault();if(A.recording)againRec();else if(document.body.classList.contains('read'))toast('Nothing removed. ⌫ only works while you record: it starts the line again.',3500);else delClip()}
+  else if(k==='Delete'||k==='Backspace'){e.preventDefault();if(A.recording)againKey();else if(document.body.classList.contains('read'))toast('Nothing removed. ⌫ only works while you record: it starts the line again, or at the end, the whole read.',3500);else delClip()}
   else if((k==='ArrowLeft'||k==='ArrowRight')&&document.body.classList.contains('read')&&!A.recording){e.preventDefault();takeStep(k==='ArrowLeft'?-1:1)}
   else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();if(A.recording)return;const d=(k==='ArrowLeft'?-1:1)*(e.shiftKey?0.1:0.01);if(selClip())nudge(d);else seek(S.playhead+d*100)}
   else if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();if(A.recording)stepRec(k==='ArrowUp'?-1:1);else moveCue(k==='ArrowUp'?-1:1)}
@@ -1082,12 +1095,12 @@ function lightState(){
   if(A.recording&&A.ctx){
     const cd=A.recT0-A.ctx.currentTime,who=esc(A.recName||''),ln=A.recCue,md=A.recMode||'line',nl=A.marks?new Set(A.marks.map(m=>m.i)).size:0;
     const what=md==='run'?'Run · '+who:md==='scratch'?'Scratch read':md==='dub'?(TP.run&&TP.run.rec?'To picture · ':'Overdub · ')+who:who;
-    const nextB=(md==='run'||md==='scratch'?'<button data-l="nextline">Next line <kbd>↓</kbd></button>':'');const againB=(md==='line'||md==='dub')?'<button data-l="again" title="Read the line again without stopping. Every take is kept.">↺ Another take <kbd>Enter</kbd></button>':'<button data-l="again" title="Flubbed it? Read the line again without stopping.">↺ Again <kbd>⌫</kbd></button>';const tries=A.marks&&ln!=null?A.marks.filter(m=>m.i===ln).length:0;
+    const top=readTop(),nextB=top!=null?'':(md==='run'||md==='scratch'?'<button data-l="nextline">Next line <kbd>↓</kbd></button>':'');const againB=(md==='line'||md==='dub')?'<button data-l="again" title="Read the line again without stopping. Every take is kept.">↺ Another take <kbd>Enter</kbd></button>':top!=null?'<button data-l="top" title="Read it all again without stopping. Every read is kept.">↺ Again from line '+(top+1)+' <kbd class="kTop">⌫</kbd></button><button data-l="again" title="Flubbed it? Read this line again without stopping.">↺ This line <kbd class="kLine">⌫</kbd></button>':'<button data-l="again" title="Flubbed it? Read the line again without stopping.">↺ Again <kbd>⌫</kbd></button>';const tries=A.marks&&ln!=null?A.marks.filter(m=>m.i===ln).length:0;
     if(md==='punch'){if(cd>0)return{cls:'count',l1:'Pick-up: listen… <span class="lbig">'+Math.ceil(cd)+'</span>',l2:'Come in when the light turns red, right where it stops. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Listen · Voice Magic',icon:'count'};return{cls:'rec',l1:'RECORDING&nbsp; Pick-up · '+who+(ln!=null?' · line '+(ln+1):'')+'<span class="ltime" id="lTime"></span>',l2:'Read on to the end of the line, then press R.',acts:'<button data-l="stop" class="stopbtn">■ Stop <kbd>R</kbd></button>',meter:1,title:'● REC pick-up · Voice Magic',icon:'rec',timer:1}}
     if(cd>0&&A.playIn!=null){const pl=scenes()[S.scene].lines[A.playIn];return{cls:'count',l1:'Listen: line '+(A.playIn+1)+' · '+esc(pl?pl.speakers.join(' & '):'')+' <span class="lbig">'+Math.ceil(cd)+'</span>',l2:'Then you: '+who+(ln!=null?' · line '+(ln+1):'')+'. Start when the light turns red. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Listen · Voice Magic',icon:'count'}}
     if(cd>0&&TP.run&&TP.run.rec){const n=Math.ceil(Math.max(0,TP.run.Ts-A.ctx.currentTime));return{cls:'count',l1:'Watch the picture… <span class="lbig">'+n+'</span>',l2:(prefs.tpBeeps!==false?'Three beeps, then read ':'Read ')+who+(ln!=null?' · line '+(ln+1):'')+(prefs.tpBeeps!==false?' where the fourth would be. ':' when the streamer reaches the edge. ')+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Watch the picture · Voice Magic',icon:'count'}}
     if(cd>0)return{cls:'count',l1:'Get ready… <span class="lbig">'+Math.ceil(cd)+'</span>',l2:(md==='run'?'Running '+who+' from line '+(ln+1):md==='scratch'?'Scratch read from line '+(ln+1):'Recording '+who+(ln!=null?' · line '+(ln+1):''))+'. It starts at zero. '+(ln!=null?lineBit(ln,90):''),acts:'<button data-l="stop">Cancel</button>',meter:1,title:'Get ready · Voice Magic',icon:'count'};
-    return{cls:'rec',l1:'RECORDING&nbsp; '+what+(ln!=null?' · line '+(ln+1):'')+((md==='run'||md==='scratch')&&nl>1?' · '+nl+' lines so far':'')+((md==='line'||md==='dub')&&ln!=null?' · take '+rollNo():(tries>1?' · try '+tries:''))+'<span class="ltime" id="lTime"></span>',l2:(ln!=null?lineBit(ln,170):'No line picked: reading freely.')+' <span style="opacity:.8">· '+(md==='run'||md==='scratch'?(VF.rec?'<b>following your voice</b> · ↓ moves it yourself · ':'↓ next line · '):'')+((md==='line'||md==='dub')?'Slipped? Press Enter and read it again. The booth keeps rolling.':'flubbed it? Backspace and read it again')+'</span>',acts:againB+nextB+'<button data-l="stop" class="stopbtn">■ Stop <kbd>R</kbd></button>',meter:1,title:'● REC '+(A.recName||'')+' · Voice Magic',icon:'rec',timer:1};
+    return{cls:'rec',l1:'RECORDING&nbsp; '+what+(ln!=null?' · line '+(ln+1):'')+((md==='run'||md==='scratch')&&nl>1?' · '+nl+' lines so far':'')+((md==='line'||md==='dub')&&ln!=null?' · take '+rollNo():(tries>1?' · try '+tries:''))+'<span class="ltime" id="lTime"></span>',l2:(ln!=null?lineBit(ln,170):'No line picked: reading freely.')+' <span style="opacity:.8">· '+(md==='run'||md==='scratch'?(VF.rec?'<b>following your voice</b> · '+(top!=null?'':'↓ moves it yourself · '):top!=null?'':'↓ next line · '):'')+((md==='line'||md==='dub')?'Slipped? Press Enter and read it again. The booth keeps rolling.':top!=null?'at the end, Backspace goes back to line '+(top+1):'flubbed it? Backspace and read it again')+'</span>',acts:againB+nextB+'<button data-l="stop" class="stopbtn">■ Stop <kbd>R</kbd></button>',meter:1,title:'● REC '+(A.recName||'')+' · Voice Magic',icon:'rec',timer:1};
   }
   if(A.saving)return{cls:'busy',l1:'Saving the take…',l2:'One moment.',acts:'',meter:0,title:'Saving · Voice Magic',icon:'busy'};
   if(L.msg&&now<L.msgUntil)return{cls:L.msg.cls,l1:L.msg.l1,l2:L.msg.l2,acts:on?'<button data-l="micoff">Turn mic off</button>':'',meter:on,title:on?'Mic on, not recording · Voice Magic':'Lazarus Voice Magic',icon:on?'on':'off'};
@@ -1128,6 +1141,7 @@ function light(){
   if(!S.story||!st())return;
   const s=lightState(),key=s.cls+'\u0001'+s.l1+'\u0001'+(s.l2||'')+'\u0001'+(s.l3||'')+'\u0001'+s.acts;
   if(key!==L.key){L.key=key;$('#light').className='light '+s.cls;$('#lCap').textContent=s.cls==='rec'?'REC':s.cls==='count'?(s.title==='Listen · Voice Magic'?'LISTEN':'READY'):s.cls==='busy'?'SAVING':s.cls==='play'?'PLAYING':A.stream?'MIC ON':'MIC OFF';$('#l1').innerHTML=s.l1;$('#l2').innerHTML=s.l2||'';$('#l2').hidden=!s.l2;$('#l3').innerHTML=s.l3||'';$('#l3').hidden=!s.l3;$('#lActs').innerHTML=s.acts;v10Chrome(s)}
+  if(A.recording)$('#light').classList.toggle('rdone',readDone()); /* which of the two buttons the key is for. Not redrawn: he may be pressing one */
   $('#lMeter').hidden=!(s.meter&&(A.recording||A.capture));
   if(s.timer){const x=$('#lTime');if(x)x.textContent=fmt(Math.max(0,S.playhead-A.recPos))}
   if(s.title!==L.title){L.title=s.title;document.title=s.title}
@@ -1135,7 +1149,7 @@ function light(){
 }
 $('#light').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b)return;const a=b.dataset.l;
   if(a==='stop')stopRec();else if(a==='stopplay'){stopTake();stopPlay();renderTakes()}else if(a==='rec')startRec();else if(a==='nextline')stepRec(1);else if(a==='vf'){prefs.voiceFollow=!vfOn();savePrefs();const cb=$('#vfCb');if(cb)cb.checked=prefs.voiceFollow;ui()}else if(a==='micon')connectMic();else if(a==='micoff')micOff();
-  else if(a==='playlast'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c&&c.grp)playGroup(c.grp);else if(c)playTake(c.id)}else if(a==='again')againRec();else if(a==='redo'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c)redoTake(c)}else if(a==='promote'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c)promoteScratch(c)}
+  else if(a==='playlast'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c&&c.grp)playGroup(c.grp);else if(c)playTake(c.id)}else if(a==='again')againRec();else if(a==='top')topRec();else if(a==='redo'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c)redoTake(c)}else if(a==='promote'){const c=sc().clips.find(x=>x.id===S.lastTake);if(c)promoteScratch(c)}
   else if(a==='pick')$('#bPick').click();else if(a==='allow')$('#bFolder').click();
   else if(a==='playin'){prefs.playIn=prefs.playIn===false;savePrefs();$('#playIn').checked=prefs.playIn;L.key='';light()}
   else if(a==='hearprev')hearPrev();
@@ -1670,9 +1684,10 @@ function vfTrack(){if(!VF.want||!A.recording||A.ctx.currentTime<A.recT0)return;c
     if(g==null)return;best=VF.cur+1;bs={g}}
   VF.cur=best;VF.hAt=bs.g;VF.hW=(T.find(x=>x.g===bs.g)||{}).w;vfMove()}
 function vfMove(){const W=VF.words,c=VF.cur,done=c>=W.length-1,target=done?W[c].line:W[c+1].line;
-  if(A.recCue==null||target<=A.recCue){if(done&&W[c].last&&!VF.warned){VF.warned=true;toast('That\'s the last line of this run. Press R to stop.',4000)}return}
+  if(A.recCue==null||target<=A.recCue){if(done&&W[c].last&&!VF.warned){VF.warned=true;const top=readTop();toast('That\'s the last line of this run. Press R to stop'+(top!=null?', or ⌫ to read it again from line '+(top+1):'')+'.',4000)}return}
   const lines=[...new Set(W.filter(x=>x.line>A.recCue&&x.line<=target).map(x=>x.line))];VF.moved=true;for(const i of lines)markAt(i,true)}
-function vfJump(i){if(!VF.want)return;const W=VF.words,k=W.findIndex(x=>x.line===i);if(k<0)return;VF.cur=k-1;VF.hAt=VF.base+VF.heard.length+VF.interim.length-1;VF.hW=null;VF.warned=false}
+function vfJump(i){if(!VF.want)return;let k=VF.words.findIndex(x=>x.line===i);if(k<0&&VF.words.length&&i<VF.words[0].line){VF.words=vfBuild(i,sc().tracks.find(t=>t.id===A.recTrack),A.recMode);k=VF.words.findIndex(x=>x.line===i)} /* a line above the one he began on: the booth listens for it too */
+  if(k<0)return;VF.cur=k-1;VF.hAt=VF.base+VF.heard.length+VF.interim.length-1;VF.hW=null;VF.warned=false}
 function vfStart(cue,tr,mode){vfStop();const SR=vfSR();if(!SR)return;VF.words=vfBuild(cue,tr,mode);VF.cur=-1;VF.hAt=-1;VF.hW=null;VF.heard=[];VF.base=0;VF.interim=[];VF.fails=0;VF.warned=false;if(!VF.words.length)return;VF.want=true;VF.used=true;
   vfOpen();
   setTimeout(()=>{if(VF.want)VF.hAt=Math.max(VF.hAt,VF.base+VF.heard.length+VF.interim.length-1)},Math.max(0,(A.recT0-A.ctx.currentTime)*1000))}
