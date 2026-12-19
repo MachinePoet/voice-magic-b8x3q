@@ -14,7 +14,7 @@ head='''<!doctype html>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Bangers&family=Caveat:wght@500;700&family=Patrick+Hand&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
 '''
 # the shared engine comes from Eye Magic: the same timing, the same camera, the same depth
-shared='\n'.join(r('js/'+f,BR) for f in ['core.js','safe.js','data.js','board.js','layers.js'])
+shared='\n'.join(r('js/'+f,BR) for f in ['core.js','safe.js','words.js','data.js','board.js','layers.js'])
 shared+='\nfunction frameAt(x,t){return keyedFrame(x,t)}\n'
 own='\n'.join(r('js/'+f) for f in ['model.js','life.js','engine.js','sound.js','check.js','render.js','handoff.js','propose.js','ui.js','app.js'])+"\nconst EMBED_APP='slice';\n"+r('js/embed.js',BR)
 out=head+'<style>\n'+r('base.css')+'\n'+r('safe.css',BR)+'\n'+r('style.css')+'\n</style>\n</head>\n'+r('body.html').rstrip()+'\n<script>\n'+shared+'\n'+own+'\n</script>\n</body>\n</html>\n'

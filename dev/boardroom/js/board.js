@@ -33,8 +33,9 @@ const shotName=s=>s.autoName===false&&s.name?s.name:moveName(s);
 
 /* time: every shot starts on its word; it ends where the next starts */
 function cueTime(c){
-  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:false};
+  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:!!c.gone};
   const L=lineOf(c&&c.line);if(!L)return{t:0,miss:true};
+  if(c.gone)return{t:c.gone.first?0:r3(L.end+0.02),miss:true}; // its line left the script: it waits after the line before (words.js)
   let base=L.start,miss=false;if(c.word){const w=L.words[c.word-1];if(w)base=w.at;else miss=true}
   return{t:Math.max(0,base+(c.offset||0)),miss};
 }
@@ -43,11 +44,12 @@ function timed(si){
   ss.sort((a,b)=>a.t-b.t);
   return ss.map((x,i)=>{const at=i===0?0:x.t,end=i<ss.length-1?ss[i+1].t:TM.end;return{s:x.s,n:i+1,at:r3(at),end:r3(end),len:r3(Math.max(0,end-at)),miss:x.miss}});
 }
-function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push('its word is gone from the line');
+const goneSays=c=>c&&c.gone?'its line is gone from the script: "'+c.gone.text.slice(0,60)+'"':'its word is gone from the line';
+function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push(goneSays(s.cue));
   const held=s.start&&s.end&&sameFrame(s.start,s.end);if(held&&!s.hold)f.push(x.len>1?'holds still for '+fmtLen(x.len):'doesn\'t move');
   if(x.len<0.4&&x.len>=0)f.push('shorter than half a second');return f}
 /* picture leads: the lines' places on the picture, frozen from the timing as it stands */
-function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start))})));return true}
+function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start)),text:l.note?undefined:l.text})));return true}
 const placesHere=()=>BD.doc&&Array.isArray(BD.doc.place)?BD.doc.place.filter(p=>(p.scene||1)===SH.si+1):[];
 function placeOf(n){return placesHere().find(p=>p.line===n)}
 function anchorAt(t,free){
@@ -75,7 +77,7 @@ function change(fn,soft){HAND.done();if(!BD.doc||BD.opening)return;BD.undo.push(
 function touched(soft){if(!BD.doc||BD.opening)return;BD.seq++;BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
 /* what has been made from a version (its animatic, its hand-off) is a record, not a change: it doesn't start a new version, and Undo leaves it */
 function stamp(fn){HAND.done();if(!BD.doc||BD.opening)return;fn();touched(true)}
-function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(o,BD.doc)}
+function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(todays(o),BD.doc)}
 const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
 function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
 function undo(){HAND.done();if(BD.opening)return;if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=stamped(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
@@ -85,7 +87,7 @@ function fileObj(){
   const d=JSON.parse(snap());
   for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}
   d.shots.sort((a,b)=>(a.scene||1)-(b.scene||1)||(a.at||0)-(b.at||0));
-  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined}));
+  const many=(SH.scenes||[]).length>1;d.lines=(Array.isArray(BD.doc.lines)?BD.doc.lines:[]).filter(l=>l.scene!=null&&l.scene!==SH.si+1).concat(TM.lines.filter(l=>!l.note).map(l=>({scene:many?SH.si+1:undefined,line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined})));
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
@@ -122,7 +124,7 @@ async function loadBoard(){
 }
 /* someone else saves this board while it's open (safe.js) */
 /* a board as a list of separate things, each under its own name, so two versions can be held against each other and merged thing by thing */
-const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
+const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|placesGone|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
 const inOrder=o=>Array.isArray(o)?o.map(inOrder):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,inOrder(o[k])])):o;
 function boardParts(d){const m=new Map(),put=(k,v)=>m.set(k,JSON.stringify(inOrder(v)));
   for(const s of d.shots||[]){const c={...s};for(const k of WORKED_OUT)delete c[k];put('shot:'+s.id,c)}for(const p of d.place||[])if(p)put('place:'+(p.scene||1)+':'+p.line,p);for(const x of d.notes||[])if(x)put('note:'+x.id,x);
@@ -133,7 +135,7 @@ function boardMerge(mine,theirs,names){const d=JSON.parse(JSON.stringify(mine)),
   for(const name of names){const kind=name.slice(0,name.indexOf(':')),key=name.slice(kind.length+1);if(kind==='also'){if(key in o)d[key]=o[key];else delete d[key];continue}
     const L=d[at[kind]]||(d[at[kind]]=[]),t=(o[at[kind]]||[]).find(x=>String(id[kind](x))===key),i=L.findIndex(x=>String(id[kind](x))===key);if(t){if(i<0)L.push(t);else L[i]=t}else if(i>=0)L.splice(i,1)}
   return d}
-const BD_HANDS={busy:()=>PL.on,read:o=>o,snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
+const BD_HANDS={busy:()=>PL.on,read:o=>todays(o),snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
 /* line places someone wrote by hand for the booth: a first board starts from them, so saving it doesn't move any line */
 function handPlaces(o){const n=v=>v!=null&&isFinite(+v),pl=(Array.isArray(o.place)?o.place:[]).filter(p=>p&&n(p.line)&&n(p.start)&&n(p.end)).map(p=>({...p,scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end)}));return pl.length?pl:null}
 async function writeGuide(){if(!BD.dir||BD.guided===BD.dir)return;try{const fh=await BD.dir.getFileHandle('BOARD-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(BOARD_GUIDE);await w.close();BD.guided=BD.dir}catch(e){}}
@@ -183,9 +185,9 @@ This folder holds the board for one short: every shot, where the camera starts a
 
 **status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
-**place** is where each line is meant to sit on the picture: [{scene, line, start, end}] in seconds. Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
+**place** is where each line is meant to sit on the picture: [{scene, line, start, end, text}] in seconds (text: the line's words, so Voice Magic knows which line it is). Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
 
-**lines** lists the lines: place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
+**lines** lists the lines, and it says what every line number in this file means. When the script changes, Eye Magic matches this list to the new script by its words and moves every number along. So in a proposal, keep **lines** as you found it and use its numbers, even if the script has changed since. If you write a board from scratch, put the script's lines in: [{line, who, text}]. A cue with **gone** sat on a line that has left the script. In **lines**, place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
 
 ## The camera
 

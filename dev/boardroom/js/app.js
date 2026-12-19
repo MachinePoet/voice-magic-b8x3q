@@ -119,7 +119,7 @@ async function checkProposals(){
   if(!BD.dir||!BD.doc||BD.opening)return;const at=OPENING.n,pre=SH.def.titleId+'_board.from-';let best=null;
   try{for(const [name,h] of await listFolder(BD.dir)){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
   if(at!==OPENING.n)return;const key=best&&best.name+'@'+best.f.lastModified,done=BD.doc.proposals||{};if(!best||done[key]||PROP.seen[key])return checkWaiting(at);
-  let txt;try{txt=await best.f.text()}catch(e){return}if(at!==OPENING.n)return;let o;try{o=JSON.parse(txt)}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
+  let txt;try{txt=await best.f.text()}catch(e){return}if(at!==OPENING.n)return;let o;try{o=todays(JSON.parse(txt))}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
   const shots=normShots(o.shots);if(!shots.length){PROP.seen[key]=1;return}
   // a shot of his that it says nothing about the layers of keeps the ones it has, on the same painting
   for(const s of shots){const was=BD.doc.shots.find(x=>x.id===s.id);if(was&&was.painting===s.painting)for(const k of['layers','plate'])if(!(k in s)&&k in was)s[k]=JSON.parse(JSON.stringify(was[k]))}
@@ -129,10 +129,10 @@ async function checkProposals(){
 /* a version somebody else saved while he was working on his (safe.js): it waits in the same bar */
 async function checkWaiting(at){let t;try{t=await waitingFor(BD,BD.dir,'board')}catch(e){return}if(at!==OPENING.n||!BD.doc)return;
   if(!t){if(PROP.cur&&PROP.cur.theirs){PROP.cur=null;showProposal()}return}
-  if(PROP.cur&&PROP.cur.key===t.key)return;const shots=normShots(t.o.shots);if(shots.length){PROP.cur={key:t.key,name:t.name,o:t.o,shots,who:whoSaved(t.o),theirs:true,what:t.what};showProposal()}}
+  if(PROP.cur&&PROP.cur.key===t.key)return;todays(t.o);const shots=normShots(t.o.shots);if(shots.length){PROP.cur={key:t.key,name:t.name,o:t.o,shots,who:whoSaved(t.o),theirs:true,what:t.what};showProposal()}}
 function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
   return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{},more={...s};for(const k of WORKED_OUT)delete more[k]; // its layers, its plate, and whatever else it carries
-    if('layers' in more)more.layers=(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&typeof l.file==='string').map(l=>({...l,file:l.file.replace(/\\/g,'/')}));if('plate' in more)more.plate=typeof s.plate==='string'?s.plate.replace(/\\/g,'/'):null;return{...more,id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+    if('layers' in more)more.layers=(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&typeof l.file==='string').map(l=>({...l,file:l.file.replace(/\\/g,'/')}));if('plate' in more)more.plate=typeof s.plate==='string'?s.plate.replace(/\\/g,'/'):null;return{...more,id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{},c.gone&&typeof c.gone.text==='string'?{gone:c.gone}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>'+(p.theirs?esc(cap1(p.who))+' saved this board too, while you were working on it.</b> Yours is the one on the page. '+theirWords(p):'A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots')+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+(p.theirs?'':sinceWords(p))+'</span><span class="grow"></span><button id="pKeep" class="primary" title="'+(p.theirs?'Bring in what they changed (K). What you changed yourself stays. Ctrl+Z takes it back out.':'Use it (K). Ctrl+Z puts yours back.')+'">'+(p.theirs?'Bring theirs in':'Keep it')+'</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
@@ -147,7 +147,7 @@ function keepTheirs(p){const w=p.what,names=w?w.real:boardDiffer(BD.doc,p.o);
   BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Theirs is in: '+names.length+' change'+(names.length===1?'':'s')+'. What you changed yourself is still there. Ctrl+Z takes it back out.',6000)}
 function keepProposal(){const p=PROP.cur;if(!p)return;if(p.theirs)return keepTheirs(p);change(()=>{BD.doc.shots=boardMerge(BD.doc,{shots:p.shots},p.what.real.filter(k=>k.startsWith('shot:'))).shots;if(TM.picture)for(const s of BD.doc.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
     if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};
-    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}settle(BD.doc,p.key,'kept')});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end)),text:typeof x.text==='string'?x.text:undefined})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}settle(BD.doc,p.key,'kept')});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{settle(BD.doc,p.key,'thrown out')},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -173,16 +173,17 @@ async function openShortNow(id,scene){
   showProposal();showLock(BD.lock);if(BD.lock||!def)return renderAll();
   const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
   if(had&&BD.frozen&&BD.doc.status!=='approved')touched(); // an approved file is never rewritten by opening it: the places it's shown with are saved with his next version
-  checkProposals();TL.fit=true;renderAll();
+  const told=had&&toldOf(BD.told,'board');checkProposals();TL.fit=true;renderAll();
   if(BD.artIn)toast('The art is here: every shot is on '+BD.artIn+' for now. Pick a painting per shot above, or on the Art page.',8000);
   else if(BD.handIn)toast('The line places in '+BD.handIn+' are newer than this board, so they\'re the ones shown. That file stays as it is.',8000);
+  else if(told)toast(told,12000);
   else if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
 }
 /* the board is read: its art, its times, and its first shots if it has none */
 async function layOut(had){
   const def=SH.def;BD.artIn='';BD.frozen=BD.unplaced=false;
   if(!had&&BD.hand){BD.doc=newDoc(def);BD.doc.place=BD.hand}
-  await scanArt(true);await loadTiming();
+  await scanArt(true);await loadTiming();BD.told=TM.told;
   if(!had){if(!BD.doc)BD.doc=newDoc(def);await seedShots()}
   else if(BD.doc.shots.length&&BD.doc.shots.every(s=>!s.painting)&&ART.items.some(i=>i.kind==='painting')){ // the art has landed since the first board
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await want(picBitmap(paint.path)),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
@@ -203,8 +204,8 @@ async function poll(){
     await othersSaved(BD,'board',BD_HANDS);if(OPENING.busy||!BD.doc)return;checkProposals();if(ART.cant&&!(await want(findArt(SH.def))).cant){await scanArt(true);renderAll(true)}if(!F.recOk)return;
     let pf,rf;try{pf=await want(fileIfAny(F.rec,planPath(SH.si)));rf=await want(fileIfAny(F.rec,readPath(SH.si)))}catch(e){return} // can't look right now: what's on the page stays
     const pm=pf&&pf.size?pf.lastModified:0,rm=rf&&rf.size?rf.lastModified:0;if(pm===TM.planMod&&rm===TM.readMod)return;
-    const before=TM.src;await loadTiming();if(BD.unplaced&&!TM.cant){BD.unplaced=false;if(!placesHere().length&&freezePlace())await loadTiming()}
-    renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000);
+    const before=TM.src;await loadTiming();const told0=TM.told;if(BD.unplaced&&!TM.cant){BD.unplaced=false;if(!placesHere().length&&freezePlace())await loadTiming()}
+    renderAll(curPage()!=='board');const told=toldOf(told0,'board');if(told)toast(told,12000);else if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000);
   }catch(e){if(!(e instanceof NewerPick))throw e}
 }
 async function boot(){

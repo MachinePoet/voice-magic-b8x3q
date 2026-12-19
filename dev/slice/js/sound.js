@@ -86,6 +86,8 @@ const beatsOf=()=>CUT.doc&&CUT.doc.beats&&CUT.doc.beats.beats.length?CUT.doc.bea
 /* ---------- lyrics: for a music video with no read, the song's words become the timeline's words ----------
    <short>_lyrics.json in the short's folder: Suno's lyric alignment ([{word, start_s, end_s, success}]) or
    {lines:[{text, start, end, words:[{word, at, end}]}]}. Captions then run karaoke-style on the song. */
+/* the timing read again: a song's words come from its lyrics, so they're read again with it */
+async function retime(){await loadTiming();await loadLyrics()}
 async function loadLyrics(){if(TM.src!=='none')return false;const td=await want(titleDir(SH.def));if(!td)return false;let o=null;
   for(const p of [SH.def.titleId+'_lyrics.json','sound/'+SH.def.titleId+'_lyrics.json']){try{o=JSON.parse(await want(fileAt(td,p).then(f=>f.text())));break}catch(e){if(e instanceof NewerPick)throw e}}if(!o)return false;
   const raw=Array.isArray(o)?o:Array.isArray(o.aligned_words)?o.aligned_words:Array.isArray(o.words)?o.words:null;let lines=[];

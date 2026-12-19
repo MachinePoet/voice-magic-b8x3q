@@ -12,18 +12,18 @@ function openShort(id,si){SH.asked=id;return openInTurn(()=>openShortNow(id,si))
 async function openShortNow(id,si){
   AB.end();stopPlay();CHAND.done();if(CUT.dirty)saveCut(); // its keeper sees that through, whatever opens next
   const def=SH.list.find(d=>d.id===id)||(SH.cant?null:SH.list[0]);
-  CUT.opening=true;document.body.classList.add('opening');CUT.doc=null;CUT.board=null;let first=false;
+  CUT.opening=true;document.body.classList.add('opening');CUT.doc=null;CUT.board=null;CUT.told=null;let first=false,had0=false;
   try{
     if(def){
       SH.def=def;SH.scenes=parseScript(def.body);SH.si=clamp(+si||0,0,Math.max(0,SH.scenes.length-1));sceneUi();LS.set('short',def.id);$('#shortSel').value=def.id;$('#pgSub').textContent=def.title;
       PL.t=0;BBOX.clear();VID.clear();PROP.cur=null;showProposal();
       await scanArt(true);VIDLIST=ART.items.filter(i=>isVid(i.path));await scanVids();
       const hasBoard=await loadBoard(),boardLock=BD.lock;BD.lock=null;CUT.board=hasBoard?BD.doc:null;CUT.boardFile=BD.file;CUT.boardVer=BD.ver;
-      await loadTiming();await loadLyrics();
-      const had=await loadCut();
+      await retime();
+      const had=had0=await loadCut();
       if(!had&&!CUT.lock&&boardLock)CUT.lock=boardLock; // no cut yet, and the board it would start from can't be read
       if(!CUT.lock){
-        if(had&&!hasBoard){BD.doc=CUT.doc;await loadTiming();await loadLyrics()} // no board to go by: the cut has the line places too
+        if(had&&!hasBoard){BD.doc=CUT.doc;await retime()} // no board to go by: the cut has the line places too
         if(!had&&hasBoard){CUT.doc=normCut(newCut(def,CUT.board));first=true}
         BD.doc=CUT.doc;await loadSound();
       }
@@ -31,6 +31,7 @@ async function openShortNow(id,si){
   }catch(e){if(e instanceof NewerPick)throw e;console.error(e);CUT.lock={what:'cut',why:'broke',name:e.message||String(e)}}
   CUT.opening=false;document.body.classList.remove('opening');CUT.rev++;
   if(CUT.lock)CUT.doc=BD.doc=null;showLock(CUT.lock);if(CUT.lock||!def){renderCut();cutSavedUi(CUT.lock?'Nothing is being saved.':'');return}
+  const told=had0&&toldOf(CUT.told,'cut');if(told&&(!EMBED||CUT.told.gone))toast(told,12000); // in Eye Magic the Board's half says it, unless something here lost its line
   if(first)toast((EMBED?'The finish starts from the board (v':'The cut starts from the board (v')+CUT.boardVer+'): '+CUT.doc.shots.length+' shots. Nothing is saved until you change something.',6000);
   cutSavedUi();runQC();tlFit();renderCut();boardNewer()}
 function sceneUi(){const el=$('#sceneSel'),box=$('#sceneBox');if(!el)return;const n=SH.scenes.length;box.hidden=n<2;el.innerHTML=SH.scenes.map((sc,i)=>'<option value="'+i+'"'+(i===SH.si?' selected':'')+'>Scene '+(i+1)+(sc.title?': '+esc(sc.title):'')+'</option>').join('')}
@@ -41,14 +42,15 @@ async function startFromPaintings(){const def=SH.def;if(!def||CUT.lock||CUT.open
 function boardNewer(){const el=$('#boardBar');if(!el)return;const b=CUT.board,d=CUT.doc,from=d&&d.from&&d.from.board;
   const newer=b&&d&&(!from||CUT.boardVer>from.version||(b.updatedAt&&from.updatedAt&&b.updatedAt>from.updatedAt));el.hidden=!newer;if(newer&&EMBED&&d.status!=='approved'){el.hidden=true;syncBoard();return} // an approved cut stays as it is until he says
   if(newer)el.innerHTML='<span class="grow">The board has moved on: <b>v'+CUT.boardVer+'</b>'+(b.status==='approved'?' (approved)':'')+'. The cut was made from v'+(from?from.version:'?')+'.</span><button id="bbIn" class="primary">Bring it in</button><button id="bbNo">Not now</button>',$('#bbIn').onclick=syncBoard,$('#bbNo').onclick=()=>{el.hidden=true}}
-function syncBoard(){const b=CUT.board;if(!b)return;cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));if(Array.isArray(b.place))d.place=JSON.parse(JSON.stringify(b.place));
+/* the script may have changed along with the board: the cut goes to today's lines first, then the board's shots come in on the same lines */
+async function syncBoard(){const raw=CUT.board,here=onThis();if(!raw||!CUT.doc)return;BD.doc=CUT.doc;try{await retime()}catch(e){if(e instanceof NewerPick)return;throw e}if(!here()||CUT.board!==raw||!CUT.doc||CUT.opening)return;CUT.rev++;const b=todays(JSON.parse(JSON.stringify(raw)));cutChange(()=>{const d=CUT.doc,old=new Map(d.shots.map(s=>[s.id,s]));if(Array.isArray(b.place))d.place=JSON.parse(JSON.stringify(b.place));
   // the board owns the picture (painting, frames, ease, timing, plate, which layers); the cut keeps what it added on top
   const BOARD_OWNS=['id','scene','painting','start','end','ease','cue','plate','hold','name','autoName','note'];
   d.shots=b.shots.filter(s=>(s.scene||1)===SH.si+1).map(s=>{const bs=JSON.parse(JSON.stringify(s));for(const k of ['n','at','length','move','cueText','flags'])delete bs[k];const o=old.get(s.id);
     const n=o?JSON.parse(JSON.stringify(o)):{trans:'cut'};for(const k of BOARD_OWNS)if(k in bs)n[k]=bs[k];else delete n[k];if(!n.trans)n.trans='cut';
     n.layers=(bs.layers||[]).filter(l=>!isLifePart(l.file)).map(l=>{const ol=o&&(o.layers||[]).find(z=>z.file===l.file);if(ol){const m=JSON.parse(JSON.stringify(ol));for(const k of ['file','depth','move'])if(k in l)m[k]=l[k];if(!('life' in ol)&&'life' in l)m.life=l.life;return lifeParts(m)}return lifeParts(l)});return n});
   const ids=new Set(d.shots.map(s=>s.id));d.texts=d.texts.filter(x=>x.place!=='painting'||ids.has(x.shot));d.fx.forEach(f=>{if(f.shot&&!ids.has(f.shot))f.shot=null});
-  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;loadTiming().then(()=>{CUT.rev++;runQC();renderCut()});toast(EMBED?'The board\'s latest is in. Everything added here stayed.':'Brought in board v'+CUT.boardVer+'. Effects, lettering, keys and life stayed.',EMBED?2500:5000)}
+  d.from={board:{file:CUT.boardFile,version:CUT.boardVer,status:b.status||'draft',updatedAt:b.updatedAt}}});$('#boardBar').hidden=true;retime().then(()=>{CUT.rev++;runQC();renderCut()});toast(EMBED?'The board\'s latest is in. Everything added here stayed.':'Brought in board v'+CUT.boardVer+'. Effects, lettering, keys and life stayed.',EMBED?2500:5000)}
 
 /* review: approve, render, notes, versions */
 const RV={msg:'',bad:false};

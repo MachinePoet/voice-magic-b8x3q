@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Eye Magic</title>
 <meta name="theme-color" content="#16171a">
-<script>window.__LVM_BUILD='6cb78e5c8c62';if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
+<script>window.__LVM_BUILD='272e886d1f61';if(/[?&]embed=1/.test(location.search)&&window.parent!==window)document.documentElement.classList.add('embed')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -707,7 +707,7 @@ function waits(M,h,list){
   return add.length}
 /* Which of his versions did they start from? The one theirs is nearest to; of two as near, the later. Then:
    real: what they changed. his: what he has changed since. both: what's in the two lists. make(a): theirs, to hold against his version a */
-function whatsTheirs(M,h,make){const had=[...new Set([...M.undo,h.snap()])].map(s=>JSON.parse(s)),now=had[had.length-1];let from=now,real=null;
+function whatsTheirs(M,h,make){const had=[...new Set([...M.undo,h.snap()])].map(s=>todays(JSON.parse(s))),now=had[had.length-1];let from=now,real=null;
   for(const a of had){const k=h.differ(a,make(a));if(!real||k.length<=real.length){real=k;from=a}}
   const his=h.differ(from,now);return{real,his,both:real.filter(x=>his.includes(x))}}
 const print32=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(36)};
@@ -796,6 +796,91 @@ async function lockRetry(click){
   }finally{LOCK.trying=false}
 }
 
+/* ---------- everything follows its words ----------
+   A board and a cut point at lines of the script by number: where a shot starts, an effect, lettering, a camera move, a pose, a line's place on the picture,
+   the lines left out of the captions. Add a line to the script and every number after it means something else.
+   So each file says what its numbers meant when it was saved (its own list of lines), and whatever reads one, his or anybody's, first brings it to today's lines
+   (todays, below). It's the only place in Eye Magic that changes a line's number. It happens in memory: nothing is written until he changes something.
+     a line with the same words           everything on it goes along, wherever it is now
+     reworded, split or joined           each thing goes to its own word, or the nearest word that's left
+     gone from the script                a shot timed by its words stays after the line before it and says its line is gone (cue.gone). It goes back if the line does.
+                                         One timed by the picture stays where it is on the picture
+   Voice Magic has the same rule for takes. lineMap is its routine, word for word: change the two together (words_test holds them against each other). */
+function lineMap(O,N,exact,out,in_){const n=O.length,m=N.length,to=Array(n).fill(null),same=Array(n).fill(false),used=new Set(in_||[]),who=l=>(l.speakers||[]).join('&'),w0=(a,b)=>a.text!==b.text?0:who(a)===who(b)?1:0.9,w=(i,j)=>out&&out.has(i)||in_&&in_.has(j)?0:w0(O[i],N[j]);
+  const D=Array.from({length:n+1},()=>new Float64Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){const x=w(i,j);D[i][j]=Math.max(D[i+1][j],D[i][j+1],x?x+D[i+1][j+1]:0)}
+  for(let i=0,j=0;i<n&&j<m;){const x=w(i,j);if(x&&D[i][j]===x+D[i+1][j+1]){to[i]=j;same[i]=true;used.add(j);i++;j++}else if(D[i+1][j]>=D[i][j+1])i++;else j++}
+  for(let i=0;i<n;i++)if(to[i]==null&&!(out&&out.has(i))){let b=-1;for(let j=0;j<m;j++)if(!used.has(j)&&N[j].text===O[i].text&&(b<0||Math.abs(j-i)<Math.abs(b-i)))b=j;if(b>=0){to[i]=b;same[i]=true;used.add(b)}}
+  if(!exact)for(let i=0;i<n;i++)if(to[i]==null){let k=i;while(k<n&&to[k]==null)k++;const a=i?to[i-1]:-1,z=k<n?to[k]:m,free=[],mine=[];for(let j=a+1;j<z;j++)if(!used.has(j))free.push(j);for(let q=i;q<k;q++)if(!(out&&out.has(q)))mine.push(q);if(free.length===mine.length)mine.forEach((q,x)=>{to[q]=free[x];used.add(to[q])});i=k}
+  return{to,same}}
+const bare=w=>String(w).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const wordList=l=>Array.isArray(l.words)&&l.words.length?l.words.map(w=>typeof w==='string'?w:w.word||''):splitWords(l.text);
+/* {now(line), word(line, word), gone(line), fresh}: from the lines as they were to the lines as they are. now: the lines an old line has become */
+function followLines(was,is){
+  const asL=l=>({text:l.text,speakers:l.who?String(l.who).split(' & '):[]}),{to}=lineMap(was.map(asL),is.map(asL),true),n=was.length,used=new Set(to.filter(j=>j!=null)),W=was.map(wordList),N=is.map(wordList),lines=to.map(j=>j==null?[]:[j]),at=was.map(()=>null),none=!used.size;
+  // lines whose words changed sit between ones that didn't: the old ones there against the new ones there, word by word
+  for(let i=0;i<n;i++){if(to[i]!=null)continue;let k=i;while(k<n&&to[k]==null)k++;const a=i?to[i-1]:-1,z=k<n?to[k]:is.length,free=[];
+    for(let j=a+1;j<is.length&&!used.has(j);j++)free.push(j);for(let j=z-1;j>a&&!used.has(j)&&!free.includes(j);j--)free.unshift(j);free.sort((x,y)=>x-y);
+    const O=[],M=[];for(let q=i;q<k;q++)W[q].forEach((w,x)=>O.push({q,x,w:bare(w)}));for(const j of free)N[j].forEach((w,x)=>M.push({j,x,w:bare(w)}));
+    const D=Array.from({length:O.length+1},()=>new Uint16Array(M.length+1));for(let x=O.length-1;x>=0;x--)for(let y=M.length-1;y>=0;y--)D[x][y]=O[x].w===M[y].w?D[x+1][y+1]+1:Math.max(D[x+1][y],D[x][y+1]);
+    const hit=new Map(),score=new Map();for(let x=0,y=0;x<O.length&&y<M.length;){if(O[x].w===M[y].w&&D[x][y]===D[x+1][y+1]+1){hit.set(O[x].q+':'+O[x].x,M[y]);const s=O[x].q+':'+M[y].j;score.set(s,(score.get(s)||0)+1);x++;y++}else if(D[x+1][y]>=D[x][y+1])x++;else y++}
+    for(let q=i;q<k;q++)lines[q]=free.filter(j=>(score.get(q+':'+j)||0)>=0.4*Math.min(W[q].length,N[j].length)&&score.has(q+':'+j));
+    const left=[];for(let q=i;q<k;q++)if(!lines[q].length)left.push(q);const spare=free.filter(j=>!lines.slice(i,k).some(L=>L.includes(j)));if(left.length===spare.length)left.forEach((q,x)=>lines[q]=[spare[x]]);
+    for(let q=i;q<k;q++){at[q]=W[q].map((w,x)=>{const h=hit.get(q+':'+x);return h&&lines[q].includes(h.j)?{j:h.j,x:h.x}:null});for(const j of lines[q])used.add(j)}i=k}
+  const by=new Map(was.map((l,i)=>[l.line,i])),fresh=is.filter((l,j)=>!used.has(j));
+  return{none,fresh,now:ln=>{const i=by.get(ln);return i==null?null:lines[i].map(j=>is[j].line)},text:ln=>{const i=by.get(ln);return i==null?null:was[i]},
+    /* the last line before it that's still there, and the first after */
+    before:ln=>{for(let i=by.get(ln)-1;i>=0;i--)if(lines[i].length)return is[lines[i][lines[i].length-1]].line;return null},
+    word:(ln,w)=>{const i=by.get(ln);if(i==null||!lines[i].length)return null;const x=Math.max(0,(w||1)-1),A=at[i];if(!A)return{line:is[lines[i][0]].line,word:w};
+      if(A[x])return{line:is[A[x].j].line,word:w?A[x].x+1:w};
+      if(!x&&!lines.some((L,q)=>q<i&&L.includes(lines[i][0])))return{line:is[lines[i][0]].line,word:w?1:w}; // the first word changed: still where the line starts
+      for(let d=1;d<A.length;d++){const p=A[x-d],q=A[x+d];if(p){const v=Math.min(p.x+d,N[p.j].length-1);return{line:is[p.j].line,word:(q&&q.j===p.j?Math.min(v,q.x):v)+1}}if(q)return{line:is[q.j].line,word:Math.max(0,q.x-d)+1}}
+      const j=lines[i][0];return{line:is[j].line,word:w?Math.min(w,Math.max(1,N[j].length)):w}}}}
+
+const whoIs=l=>l.who||'',spoken=ls=>ls.filter(l=>l&&!l.note&&typeof l.text==='string'&&isFinite(+l.line));
+const isSong=ls=>ls.length>0&&ls.every(l=>l.who==='SONG'); // a song's words come from its lyrics, not the script: the two are never matched
+/* files saved before Dec 18, 2026 don't say which scene their list of lines is of. A cut holds one scene; a board's list is the scene it has most lines of */
+function sayScene(o,sc){const L=Array.isArray(o.lines)?o.lines.filter(l=>l&&l.scene==null):[];if(!L.length)return;let at=sc;
+  if((SH.scenes||[]).length>1&&o.format!=='lazarus-cut/1'){const n=SH.scenes.map(s=>{const t=new Set(s.lines.map(l=>l.text));return L.filter(l=>t.has(l.text)).length}),m=Math.max(...n);at=m?n.indexOf(m)+1:0}
+  o.lines=o.lines.filter(l=>l&&(l.scene!=null||at)).map(l=>l.scene==null?{...l,scene:at}:l)}
+/* the lines a file's numbers meant, for one scene */
+function linesThen(o,sc){const own=spoken(Array.isArray(o.lines)?o.lines:[]).filter(l=>l.scene===sc);if(own.length)return own;
+  return(Array.isArray(o.place)?o.place:[]).filter(p=>p&&(+p.scene||1)===sc&&typeof p.text==='string'&&p.text.trim()&&+p.line>0).map(p=>({line:+p.line,text:p.text,who:p.who})).sort((a,b)=>a.line-b.line)} // no list, but its places carry their words
+/* every {line, word} in a shot, an effect or lettering, at any depth */
+function eachCue(x,fn){if(Array.isArray(x)){for(const y of x)eachCue(y,fn);return}if(!x||typeof x!=='object')return;for(const k of Object.keys(x)){const v=x[k];if((k==='cue'||k==='until')&&v&&typeof v==='object'&&'line' in v)fn(v);else if(v&&typeof v==='object')eachCue(v,fn)}}
+/* brings a board, a cut or a proposal to today's lines, and leaves today's list in it. Returns what it was given. told: {moved, gone, fresh}, what changed, if anything did */
+function todays(o,lines,told){
+  if(!o||typeof o!=='object')return o;const sc=SH.si+1,is=spoken(lines||TM.lines);if(!is.length)return o;sayScene(o,sc);const was=linesThen(o,sc);if(was.length&&isSong(was)!==isSong(is))return o;const cut=o.format==='lazarus-cut/1',mine=x=>cut||!x||(+x.scene||1)===sc;
+  const P=Array.isArray(o.place)?o.place:null,many=(SH.scenes||[]).length>1,nowIs=new Map(is.map(l=>[l.line,l]));
+  if(was.length&&!(was.length===is.length&&was.every((l,i)=>+l.line===is[i].line&&l.text===is[i].text&&(l.who==null||whoIs(l)===whoIs(is[i]))))){
+    const F=followLines(was.map(l=>({...l,line:+l.line})),is);
+    if(!F.none||was.length===is.length){
+      const note=n=>{const b=F.before(n);return b==null?n:b+(n-Math.max(...was.filter(l=>+l.line<n).map(l=>+l.line)))},back=(text,who)=>F.fresh.find(l=>l.text===text&&(!who||whoIs(l)===who))||F.fresh.find(l=>l.text===text);let gone=0,moved=0;
+      const cue=c=>{if(c.gone){const l=back(c.gone.text,c.gone.who);if(l){c.line=l.line;c.word=c.gone.word;c.offset=c.gone.offset;delete c.gone;delete c.t;/* on its word again, not where it waited */return}}
+        const n=+c.line,L=F.text(n);if(!L)return;const t=F.word(n,c.word);if(t){if(t.line!==n)moved++;c.line=t.line;c.word=t.word;return}
+        const b=F.before(n);if(c.t==null&&!c.gone){c.gone={text:L.text,who:whoIs(L)||undefined,word:c.word,offset:c.offset||0};gone++}if(c.gone)c.gone.first=b==null||undefined;c.line=b==null?is[0].line:b;c.word=1;if(c.t==null)c.offset=0};
+      for(const k of['shots','fx','texts'])if(Array.isArray(o[k]))for(const x of o[k])if(k!=='shots'||mine(x))eachCue(x,cue);
+      if(o.captions&&Array.isArray(o.captions.skip))o.captions.skip=[...new Set(o.captions.skip.flatMap(n=>F.now(+n)||[]))].sort((a,b)=>a-b);
+      if(o.read&&Array.isArray(o.read.lines))o.read.lines=o.read.lines.map(l=>{const n=F.now(+l.line);return n&&n.length?{...l,line:n[0]}:n?null:l}).filter(Boolean);
+      if(P)o.place=followPlaces(o,P,F,sc,was,is,back,note);
+      if(told&&(moved||gone||F.fresh.length))Object.assign(told,{moved,gone,fresh:F.fresh.map(l=>l.line)})}}
+  if(Array.isArray(o.place))for(const p of o.place)if(p&&(+p.scene||1)===sc){const l=nowIs.get(+p.line);if(l)p.text=l.text}
+  o.lines=(Array.isArray(o.lines)?o.lines:[]).filter(l=>l&&l.scene!=null&&l.scene!==sc).concat(is.map(l=>({scene:many?sc:undefined,line:l.line,who:l.who||undefined,text:l.text})));
+  return o}
+/* each line's place on the picture. Split in two, its lines share the place; joined, the line has both. Out of the script, it's put by (placesGone) until the line is back */
+function followPlaces(o,P,F,sc,was,is,back,note){
+  const here=P.filter(p=>p&&(+p.scene||1)===sc),out=new Map(),by=new Map(is.map(l=>[l.line,l])),put=(line,p,start,end)=>{const q=out.get(line);if(q){q.start=r3(Math.min(q.start,start));q.end=r3(Math.max(q.end,end))}else out.set(line,{...p,line,start:r3(start),end:r3(end)})},said=new Map(was.map(l=>[+l.line,l.text]));let aside=(Array.isArray(o.placesGone)?o.placesGone:[]).slice();
+  for(const p of here){const n=+p.line,own=typeof p.text==='string'&&p.text&&said.has(n)&&p.text!==said.get(n)&&is.filter(l=>l.text===p.text);if(own&&own.length===1){put(own[0].line,p,+p.start,+p.end);continue} // written by hand from another script: its own words count
+    const to=F.now(n);if(!to){put(note(n),p,+p.start,+p.end);continue}
+    if(!to.length){aside.push({...p,text:said.get(n)});continue}
+    const size=to.map(l=>by.get(l).text.length+1),all=size.reduce((a,b)=>a+b,0);let t=+p.start;to.forEach((l,i)=>{const e=i===to.length-1?+p.end:t+(p.end-p.start)*size[i]/all;put(l,p,t,e);t=e})}
+  aside=aside.filter(p=>{if((+p.scene||1)!==sc)return true;const l=back(p.text);if(l&&!out.has(l.line)){put(l.line,p,+p.start,+p.end);return false}return true});
+  if(aside.length)o.placesGone=aside;else delete o.placesGone;
+  return P.filter(p=>p&&(+p.scene||1)!==sc).concat([...out.values()].sort((a,b)=>a.line-b.line))}
+/* what he's told when a board or cut opens on a script that has changed since */
+function toldOf(t,thing){if(!t||!t.fresh)return'';const a=t.fresh,one=a.length===1,L=one?'Line '+a[0]:'Lines '+a.slice(0,-1).join(', ')+' and '+a[a.length-1],bits=['The script has changed since this '+thing+' was saved. Everything stayed with its words.'];
+  if(t.gone)bits.push((t.gone===1?'One thing was':t.gone+' things were')+' on a line that\'s gone: '+(thing==='cut'?'see Check.':'look for the flag on the shot.'));
+  if(a.length)bits.push(L+(one?' is':' are')+' new'+(TM.picture&&thing==='board'?': drag '+(one?'its':'their')+' dashed line to where it belongs on the picture.':'.'));return bits.join(' ')}
+
 /* ---------- shorts and scripts (the same files Voice Magic reads) ---------- */
 function parseScript(text){ // identical to the booth's, so line numbers match the mix plans
   const scenes=[];let cur=null;
@@ -867,6 +952,7 @@ async function loadTiming(quiet){
   TM.src=src;TM.readName=name;
   // the lines: the plan's when the booth has one (same numbering), else the script's
   const src_lines=plan&&Array.isArray(plan.lines)&&plan.lines.length?plan.lines:P.lines.map((l,i)=>({line:i+1,who:l.speakers.join(' & '),text:l.text,sfx:!!l.sfx,note:!!l.note,start:null,end:null}));
+  TM.told={};if(BD.doc)todays(BD.doc,src_lines,TM.told); // the board's numbers mean these lines from here on (words.js)
   const sttLines=src!=='booth'&&ext&&Array.isArray(ext.lines)?ext.lines:null;
   const out=[];let t=0.5,anyEst=false;
   for(const l0 of src_lines){
@@ -888,7 +974,11 @@ async function loadTiming(quiet){
   // picture leads: the board places each line on the picture (its slot). Shots sit at fixed picture times, so a read never
   // moves them. A line with no read fills its slot by estimate; a real read stays where it was spoken, and a miss is flagged.
   const PL_=BD.doc&&Array.isArray(BD.doc.place)&&BD.doc.place.some(p=>(p.scene||1)===si+1)?BD.doc.place.filter(p=>(p.scene||1)===si+1):null;TM.picture=!!PL_;
-  if(PL_){let e=0;for(const L of out){const p=PL_.find(x=>x.line===L.line);if(!p)continue;L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
+  if(PL_){let e=0;for(let i=0;i<out.length;i++){const L=out[i],p=PL_.find(x=>x.line===L.line);
+      if(!p){ // a line with no place yet, and no read: it waits in the gap after the line before it
+        if(L.est&&!L.sfx&&!L.note){const nx=out.slice(i+1).map(z=>PL_.find(x=>x.line===z.line)).find(Boolean),os=L.start,len=(L.end-L.start)||1,st=e?e+0.05:0,to=nx?Math.min(st+len,Math.max(st+0.2,nx.start-0.05)):st+len,k=(to-st)/len;L.start=r3(st);L.end=r3(to);e=Math.max(e,L.end);
+          for(const w of L.words){w.at=r3(st+(w.at-os)*k);w.end=r3(st+((w.end!=null?w.end:w.at)-os)*k)}}continue}
+      L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
       if(L.est||src==='none'){const os=L.start,len=(L.end-L.start)||1,k=(L.slot.end-L.slot.start)/len;L.start=L.slot.start;L.end=L.slot.end;
         for(const w of L.words){w.at=r3(L.slot.start+(w.at-os)*k);w.end=r3(L.slot.start+((w.end!=null?w.end:w.at)-os)*k)}}
       else if(!L.sfx&&!L.note){L.off=r3(L.start-L.slot.start);L.over=r3(L.end-L.slot.end);e=Math.max(e,L.end)}}
@@ -986,8 +1076,9 @@ const shotName=s=>s.autoName===false&&s.name?s.name:moveName(s);
 
 /* time: every shot starts on its word; it ends where the next starts */
 function cueTime(c){
-  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:false};
+  if(c&&c.t!=null&&isFinite(+c.t))return{t:Math.max(0,+c.t),miss:!!c.gone};
   const L=lineOf(c&&c.line);if(!L)return{t:0,miss:true};
+  if(c.gone)return{t:c.gone.first?0:r3(L.end+0.02),miss:true}; // its line left the script: it waits after the line before (words.js)
   let base=L.start,miss=false;if(c.word){const w=L.words[c.word-1];if(w)base=w.at;else miss=true}
   return{t:Math.max(0,base+(c.offset||0)),miss};
 }
@@ -996,11 +1087,12 @@ function timed(si){
   ss.sort((a,b)=>a.t-b.t);
   return ss.map((x,i)=>{const at=i===0?0:x.t,end=i<ss.length-1?ss[i+1].t:TM.end;return{s:x.s,n:i+1,at:r3(at),end:r3(end),len:r3(Math.max(0,end-at)),miss:x.miss}});
 }
-function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push('its word is gone from the line');
+const goneSays=c=>c&&c.gone?'its line is gone from the script: "'+c.gone.text.slice(0,60)+'"':'its word is gone from the line';
+function flagsOf(x){const f=[],s=x.s;if(!s.painting)f.push('no painting');if(x.miss)f.push(goneSays(s.cue));
   const held=s.start&&s.end&&sameFrame(s.start,s.end);if(held&&!s.hold)f.push(x.len>1?'holds still for '+fmtLen(x.len):'doesn\'t move');
   if(x.len<0.4&&x.len>=0)f.push('shorter than half a second');return f}
 /* picture leads: the lines' places on the picture, frozen from the timing as it stands */
-function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start))})));return true}
+function freezePlace(){if(!BD.doc||!TM.lines.length)return false;const sc=SH.si+1;for(const s of shotsOf(SH.si))if(s.cue&&s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);BD.doc.place=(BD.doc.place||[]).filter(p=>(p.scene||1)!==sc).concat(TM.lines.map(l=>({scene:sc,line:l.line,start:r3(l.start),end:r3(Math.max(l.end,l.start)),text:l.note?undefined:l.text})));return true}
 const placesHere=()=>BD.doc&&Array.isArray(BD.doc.place)?BD.doc.place.filter(p=>(p.scene||1)===SH.si+1):[];
 function placeOf(n){return placesHere().find(p=>p.line===n)}
 function anchorAt(t,free){
@@ -1028,7 +1120,7 @@ function change(fn,soft){HAND.done();if(!BD.doc||BD.opening)return;BD.undo.push(
 function touched(soft){if(!BD.doc||BD.opening)return;BD.seq++;BD.doc.updatedAt=new Date().toISOString();BD.doc.updatedBy='board';BD.dirty=true;savedUi();verChip();clearTimeout(BD.wt);BD.wt=setTimeout(saveBoard,1200);if(!soft)renderAll();else{ED.draw();CAM.draw();renderInsp(true);renderStrip();renderTlShots();if(!LV.drag&&!document.activeElement.closest('#layers'))renderLayers()}}
 /* what has been made from a version (its animatic, its hand-off) is a record, not a change: it doesn't start a new version, and Undo leaves it */
 function stamp(fn){HAND.done();if(!BD.doc||BD.opening)return;fn();touched(true)}
-function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(o,BD.doc)}
+function stamped(s){const o=JSON.parse(s);for(const k of ['animatic','handoff'])if(BD.doc&&BD.doc[k])o[k]=BD.doc[k];return stillWaiting(todays(o),BD.doc)}
 const placeSig=()=>JSON.stringify(BD.doc&&BD.doc.place||null);
 function afterRestore(pl){touched();if(placeSig()!==pl)loadTiming().then(()=>renderAll())}
 function undo(){HAND.done();if(BD.opening)return;if(!BD.undo.length)return toast('Nothing to undo.');const pl=placeSig();BD.redo.push(snap());BD.doc=stamped(BD.undo.pop());afterRestore(pl);toast('Undone.',1500)}
@@ -1038,7 +1130,7 @@ function fileObj(){
   const d=JSON.parse(snap());
   for(let si=0;si<(SH.scenes||[]).length;si++){const T=si===SH.si?timed(si):null;for(const x of T||[]){const s=d.shots.find(z=>z.id===x.s.id);if(s){s.n=x.n;s.at=x.at;s.length=x.len;s.move=moveName(x.s);s.cueText=cueLabel(x.s.cue);const f=flagsOf(x);if(f.length)s.flags=f;else delete s.flags}}}
   d.shots.sort((a,b)=>(a.scene||1)-(b.scene||1)||(a.at||0)-(b.at||0));
-  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined}));
+  const many=(SH.scenes||[]).length>1;d.lines=(Array.isArray(BD.doc.lines)?BD.doc.lines:[]).filter(l=>l.scene!=null&&l.scene!==SH.si+1).concat(TM.lines.filter(l=>!l.note).map(l=>({scene:many?SH.si+1:undefined,line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),place:l.slot?{start:r3(l.slot.start),end:r3(l.slot.end)}:undefined,misses:lineMiss(l)||undefined,estimated:l.est||undefined})));
   d.timing={source:TM.src==='booth'?'Voice Magic read ('+readPath(SH.si)+')':TM.src==='file'?'picked read ('+TM.readName+')':'estimated from the script',sceneLength:TM.end};
   return d;
 }
@@ -1075,7 +1167,7 @@ async function loadBoard(){
 }
 /* someone else saves this board while it's open (safe.js) */
 /* a board as a list of separate things, each under its own name, so two versions can be held against each other and merged thing by thing */
-const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
+const WORKED_OUT=['n','at','length','move','cueText','flags'],NOT_WORK=/^(format|help|placesGone|version|status|approved|updatedAt|updatedBy|history|proposals|theirs|animatic|handoff|lines|timing|size|short|shortId|titleId|shots|place|notes)$/;
 const inOrder=o=>Array.isArray(o)?o.map(inOrder):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,inOrder(o[k])])):o;
 function boardParts(d){const m=new Map(),put=(k,v)=>m.set(k,JSON.stringify(inOrder(v)));
   for(const s of d.shots||[]){const c={...s};for(const k of WORKED_OUT)delete c[k];put('shot:'+s.id,c)}for(const p of d.place||[])if(p)put('place:'+(p.scene||1)+':'+p.line,p);for(const x of d.notes||[])if(x)put('note:'+x.id,x);
@@ -1086,7 +1178,7 @@ function boardMerge(mine,theirs,names){const d=JSON.parse(JSON.stringify(mine)),
   for(const name of names){const kind=name.slice(0,name.indexOf(':')),key=name.slice(kind.length+1);if(kind==='also'){if(key in o)d[key]=o[key];else delete d[key];continue}
     const L=d[at[kind]]||(d[at[kind]]=[]),t=(o[at[kind]]||[]).find(x=>String(id[kind](x))===key),i=L.findIndex(x=>String(id[kind](x))===key);if(t){if(i<0)L.push(t);else L[i]=t}else if(i>=0)L.splice(i,1)}
   return d}
-const BD_HANDS={busy:()=>PL.on,read:o=>o,snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
+const BD_HANDS={busy:()=>PL.on,read:o=>todays(o),snap,stamp,differ:boardDiffer,shown(){BD.sel=0;BD.dirty=false;savedUi();verChip();renderAll();loadTiming().then(()=>renderAll())}};
 /* line places someone wrote by hand for the booth: a first board starts from them, so saving it doesn't move any line */
 function handPlaces(o){const n=v=>v!=null&&isFinite(+v),pl=(Array.isArray(o.place)?o.place:[]).filter(p=>p&&n(p.line)&&n(p.start)&&n(p.end)).map(p=>({...p,scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end)}));return pl.length?pl:null}
 async function writeGuide(){if(!BD.dir||BD.guided===BD.dir)return;try{const fh=await BD.dir.getFileHandle('BOARD-GUIDE.md',{create:true}),w=await fh.createWritable();await w.write(BOARD_GUIDE);await w.close();BD.guided=BD.dir}catch(e){}}
@@ -1136,9 +1228,9 @@ This folder holds the board for one short: every shot, where the camera starts a
 
 **status** is draft, for-author or approved; **approved** records when, and the author's words. An approved version never changes: the next edit saves as the next version. **notes** are the author's notes, each pinned to a shot (**shot** id) and a moment (**at**), with **text**, an **audio** file under notes/, **done**, and **reply**/**replyBy** for whoever answers it. To answer a note, put the same note (same id) with your reply and done in a proposal.
 
-**place** is where each line is meant to sit on the picture: [{scene, line, start, end}] in seconds. Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
+**place** is where each line is meant to sit on the picture: [{scene, line, start, end, text}] in seconds (text: the line's words, so Voice Magic knows which line it is). Picture leads: the author records his read while watching the picture in Voice Magic, with these places shown, so a read never moves the board. A shot whose **cue** has **t** starts at that picture time, whatever the read does; line and word beside it are only a label. To move a line, change its place; to move a shot, change its t.
 
-**lines** lists the lines: place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
+**lines** lists the lines, and it says what every line number in this file means. When the script changes, Eye Magic matches this list to the new script by its words and moves every number along. So in a proposal, keep **lines** as you found it and use its numbers, even if the script has changed since. If you write a board from scratch, put the script's lines in: [{line, who, text}]. A cue with **gone** sat on a line that has left the script. In **lines**, place is the slot on the picture, start and end are where the read actually is (or the estimate, before a read). **timing** says where the read came from: the Voice Magic read, a picked read, or none yet.
 
 ## The camera
 
@@ -1523,7 +1615,7 @@ const TL={pps:80,fit:true,drag:null,
     $('#tlHint').textContent='Line '+D.line+': '+fmt(D.s)+' to '+fmt(D.e)+' ('+fmtLen(D.e-D.s)+')'+(D.free?'':' · snaps to frames, Alt places it freely')},
   async dropLine(D){if(D.s==null||(D.s===D.s0&&D.e===D.e0))return;const sc=SH.si+1;
     if(TM.cant&&!placesHere().length){renderAll();return toast('Voice Magic\'s timing can\'t be read right now, so the lines can\'t be placed yet. Try again when the read is back.',6000)}
-    change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line};all.push(p)}p.start=D.s;p.end=D.e},true);
+    change(()=>{if(!placesHere().length)freezePlace();const all=BD.doc.place||(BD.doc.place=[]);let p=all.find(x=>(x.scene||1)===sc&&x.line===D.line);if(!p){p={scene:sc,line:D.line,text:(lineOf(D.line)||{}).text};all.push(p)}p.start=D.s;p.end=D.e},true);
     await loadTiming();renderAll();toast('Line '+D.line+' now has '+fmt(D.s)+' to '+fmt(D.e)+' on the picture. The shots stayed put.',2400)},
 
   wave(){const cv=$('#tlWave'),W=Math.min(32000,Math.ceil(TM.end*this.pps)),H=54,d=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*d);cv.height=Math.round(H*d);const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
@@ -1766,7 +1858,7 @@ async function checkProposals(){
   if(!BD.dir||!BD.doc||BD.opening)return;const at=OPENING.n,pre=SH.def.titleId+'_board.from-';let best=null;
   try{for(const [name,h] of await listFolder(BD.dir)){if(h.kind!=='file'||!name.startsWith(pre)||!/\.json$/i.test(name))continue;const f=await h.getFile();if(!best||f.lastModified>best.f.lastModified)best={name,f}}}catch(e){return}
   if(at!==OPENING.n)return;const key=best&&best.name+'@'+best.f.lastModified,done=BD.doc.proposals||{};if(!best||done[key]||PROP.seen[key])return checkWaiting(at);
-  let txt;try{txt=await best.f.text()}catch(e){return}if(at!==OPENING.n)return;let o;try{o=JSON.parse(txt)}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
+  let txt;try{txt=await best.f.text()}catch(e){return}if(at!==OPENING.n)return;let o;try{o=todays(JSON.parse(txt))}catch(e){PROP.seen[key]=1;toast(best.name+' isn\'t valid JSON, so the board left it alone.',7000);return}
   const shots=normShots(o.shots);if(!shots.length){PROP.seen[key]=1;return}
   // a shot of his that it says nothing about the layers of keeps the ones it has, on the same painting
   for(const s of shots){const was=BD.doc.shots.find(x=>x.id===s.id);if(was&&was.painting===s.painting)for(const k of['layers','plate'])if(!(k in s)&&k in was)s[k]=JSON.parse(JSON.stringify(was[k]))}
@@ -1776,10 +1868,10 @@ async function checkProposals(){
 /* a version somebody else saved while he was working on his (safe.js): it waits in the same bar */
 async function checkWaiting(at){let t;try{t=await waitingFor(BD,BD.dir,'board')}catch(e){return}if(at!==OPENING.n||!BD.doc)return;
   if(!t){if(PROP.cur&&PROP.cur.theirs){PROP.cur=null;showProposal()}return}
-  if(PROP.cur&&PROP.cur.key===t.key)return;const shots=normShots(t.o.shots);if(shots.length){PROP.cur={key:t.key,name:t.name,o:t.o,shots,who:whoSaved(t.o),theirs:true,what:t.what};showProposal()}}
+  if(PROP.cur&&PROP.cur.key===t.key)return;todays(t.o);const shots=normShots(t.o.shots);if(shots.length){PROP.cur={key:t.key,name:t.name,o:t.o,shots,who:whoSaved(t.o),theirs:true,what:t.what};showProposal()}}
 function normShots(arr){if(!Array.isArray(arr))return[];const num=v=>isFinite(+v)?+v:null,fr=f=>f&&num(f.x)!=null&&num(f.y)!=null&&num(f.w)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:null;
   return arr.filter(s=>s&&typeof s==='object').map(s=>{const st=fr(s.start),en=fr(s.end)||st;const c=s.cue||{},more={...s};for(const k of WORKED_OUT)delete more[k]; // its layers, its plate, and whatever else it carries
-    if('layers' in more)more.layers=(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&typeof l.file==='string').map(l=>({...l,file:l.file.replace(/\\/g,'/')}));if('plate' in more)more.plate=typeof s.plate==='string'?s.plate.replace(/\\/g,'/'):null;return{...more,id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
+    if('layers' in more)more.layers=(Array.isArray(s.layers)?s.layers:[]).filter(l=>l&&typeof l.file==='string').map(l=>({...l,file:l.file.replace(/\\/g,'/')}));if('plate' in more)more.plate=typeof s.plate==='string'?s.plate.replace(/\\/g,'/'):null;return{...more,id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||SH.si+1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:['smooth','in','out','linear'].includes(s.ease)?s.ease:'smooth',cue:Object.assign({line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset)||0},c.t!=null&&isFinite(+c.t)&&+c.t>=0?{t:r3(+c.t)}:{},c.gone&&typeof c.gone.text==='string'?{gone:c.gone}:{}),autoName:!(typeof s.name==='string'&&s.name&&s.autoName===false),name:typeof s.name==='string'?s.name.slice(0,60):'',hold:!!s.hold,note:typeof s.note==='string'?s.note.slice(0,600):''}}).filter(s=>s.start)}
 function showProposal(){const p=PROP.cur,el=$('#prop');if(!p){el.hidden=true;return}el.hidden=false;
   el.innerHTML='<span><b>'+(p.theirs?esc(cap1(p.who))+' saved this board too, while you were working on it.</b> Yours is the one on the page. '+theirWords(p):'A board from '+esc(p.who)+'</b> · '+esc(p.name)+' · '+p.shots.length+' shots')+(p.o.note?' · '+esc(String(p.o.note).slice(0,160)):'')+(p.theirs?'':sinceWords(p))+'</span><span class="grow"></span><button id="pKeep" class="primary" title="'+(p.theirs?'Bring in what they changed (K). What you changed yourself stays. Ctrl+Z takes it back out.':'Use it (K). Ctrl+Z puts yours back.')+'">'+(p.theirs?'Bring theirs in':'Keep it')+'</button><button id="pDrop">Throw it out</button>';
   $('#pKeep').onclick=keepProposal;$('#pDrop').onclick=dropProposal}
@@ -1794,7 +1886,7 @@ function keepTheirs(p){const w=p.what,names=w?w.real:boardDiffer(BD.doc,p.o);
   BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Theirs is in: '+names.length+' change'+(names.length===1?'':'s')+'. What you changed yourself is still there. Ctrl+Z takes it back out.',6000)}
 function keepProposal(){const p=PROP.cur;if(!p)return;if(p.theirs)return keepTheirs(p);change(()=>{BD.doc.shots=boardMerge(BD.doc,{shots:p.shots},p.what.real.filter(k=>k.startsWith('shot:'))).shots;if(TM.picture)for(const s of BD.doc.shots)if(s.cue.t==null)s.cue.t=r3(cueTime(s.cue).t);
     if(Array.isArray(p.o.notes))for(const x of p.o.notes){const n=(BD.doc.notes||[]).find(m=>m&&x&&m.id===x.id);if(n){if(typeof x.reply==='string')n.reply=x.reply.slice(0,800),n.replyBy=typeof x.replyBy==='string'?x.replyBy.slice(0,40):p.who;if(typeof x.done==='boolean')n.done=x.done}}if(p.o.kinds&&typeof p.o.kinds==='object')BD.doc.kinds={...(BD.doc.kinds||{}),...p.o.kinds};
-    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end))})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}settle(BD.doc,p.key,'kept')});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
+    {const pl=Array.isArray(p.o.place)?p.o.place.filter(x=>x&&isFinite(+x.line)&&isFinite(+x.start)&&isFinite(+x.end)&&(+x.scene||1)===SH.si+1).map(x=>({scene:SH.si+1,line:+x.line,start:r3(+x.start),end:r3(Math.max(+x.start,+x.end)),text:typeof x.text==='string'?x.text:undefined})):[];if(pl.length)BD.doc.place=(BD.doc.place||[]).filter(x=>(x.scene||1)!==SH.si+1).concat(pl)}settle(BD.doc,p.key,'kept')});BD.sel=0;PROP.cur=null;showProposal();renderAll();loadTiming().then(()=>renderAll());toast('Kept the board from '+p.who+'. Ctrl+Z puts yours back.',6000)}
 function dropProposal(){const p=PROP.cur;if(!p)return;change(()=>{settle(BD.doc,p.key,'thrown out')},true);PROP.cur=null;showProposal();toast('Threw out '+p.name+'. The file stays in the folder.',4000)}
 
 /* ---------- the Lazarus switcher ---------- */
@@ -1820,16 +1912,17 @@ async function openShortNow(id,scene){
   showProposal();showLock(BD.lock);if(BD.lock||!def)return renderAll();
   const ss=$('#sceneSel');ss.hidden=SH.scenes.length<2;ss.innerHTML=SH.scenes.map((p,i)=>'<option value="'+(i+1)+'"'+(i===SH.si?' selected':'')+'>'+esc(p.title)+'</option>').join('');
   if(had&&BD.frozen&&BD.doc.status!=='approved')touched(); // an approved file is never rewritten by opening it: the places it's shown with are saved with his next version
-  checkProposals();TL.fit=true;renderAll();
+  const told=had&&toldOf(BD.told,'board');checkProposals();TL.fit=true;renderAll();
   if(BD.artIn)toast('The art is here: every shot is on '+BD.artIn+' for now. Pick a painting per shot above, or on the Art page.',8000);
   else if(BD.handIn)toast('The line places in '+BD.handIn+' are newer than this board, so they\'re the ones shown. That file stays as it is.',8000);
+  else if(told)toast(told,12000);
   else if(!had)toast(ART.items.length?'A first board: one shot per line on the newest painting, each a gentle push in. Change anything; it saves as you go.':'A first board, one shot per line. There\'s no art for '+def.title+' in 20 Titles yet: the shots get paintings when GPT\'s land.',8000);
 }
 /* the board is read: its art, its times, and its first shots if it has none */
 async function layOut(had){
   const def=SH.def;BD.artIn='';BD.frozen=BD.unplaced=false;
   if(!had&&BD.hand){BD.doc=newDoc(def);BD.doc.place=BD.hand}
-  await scanArt(true);await loadTiming();
+  await scanArt(true);await loadTiming();BD.told=TM.told;
   if(!had){if(!BD.doc)BD.doc=newDoc(def);await seedShots()}
   else if(BD.doc.shots.length&&BD.doc.shots.every(s=>!s.painting)&&ART.items.some(i=>i.kind==='painting')){ // the art has landed since the first board
     const paint=ART.items.find(i=>i.kind==='painting'),bm=await want(picBitmap(paint.path)),pw=bm?bm.width:1080,ph=bm?bm.height:1920;
@@ -1850,8 +1943,8 @@ async function poll(){
     await othersSaved(BD,'board',BD_HANDS);if(OPENING.busy||!BD.doc)return;checkProposals();if(ART.cant&&!(await want(findArt(SH.def))).cant){await scanArt(true);renderAll(true)}if(!F.recOk)return;
     let pf,rf;try{pf=await want(fileIfAny(F.rec,planPath(SH.si)));rf=await want(fileIfAny(F.rec,readPath(SH.si)))}catch(e){return} // can't look right now: what's on the page stays
     const pm=pf&&pf.size?pf.lastModified:0,rm=rf&&rf.size?rf.lastModified:0;if(pm===TM.planMod&&rm===TM.readMod)return;
-    const before=TM.src;await loadTiming();if(BD.unplaced&&!TM.cant){BD.unplaced=false;if(!placesHere().length&&freezePlace())await loadTiming()}
-    renderAll(curPage()!=='board');if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000);
+    const before=TM.src;await loadTiming();const told0=TM.told;if(BD.unplaced&&!TM.cant){BD.unplaced=false;if(!placesHere().length&&freezePlace())await loadTiming()}
+    renderAll(curPage()!=='board');const told=toldOf(told0,'board');if(told)toast(told,12000);else if(TM.src==='booth')toast(TM.picture?(before==='booth'?'The read changed in Voice Magic. The shots stay on the picture. A line in red missed its place.':'The read from Voice Magic is here. The shots stay on the picture; a line in red missed its place.'):(before==='booth'?'The read changed in Voice Magic. Every shot stayed on its word.':'The read from Voice Magic is here. The shots moved onto its words.'),6000);
   }catch(e){if(!(e instanceof NewerPick))throw e}
 }
 async function boot(){

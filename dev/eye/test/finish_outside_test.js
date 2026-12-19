@@ -14,7 +14,7 @@ test(async()=>{const mine=x=>x.ev(()=>LZS.cutChange(()=>{const s=LZS.CUT.doc.sho
   const z=await open('slice',{files:await x.dump()}),p=await z.json(CUT);p.captions.y=0.7;p.notes=[{id:'h1',at:1,text:'from the Hub',done:false}];await z.ev(([k,t])=>{LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.4});__OUT(k,t)},[CUT,JSON.stringify(p)]);await z.wait(7000);const q=await z.json(CUT),q2=await z.json(CUT.replace('_v1.','_v2.'));
   ok('his own unsaved edit wins, in a version of his own',!!q2&&q2.finish.grain===0.4);ok('and the outside change isn\'t silently lost under it',q.notes.some(n=>n.id==='h1')&&q.captions.y===0.7);
   // words on the places survive the trip through the cut
-  const v=await open('slice',{files:files({b:{words:true}})});known('places keep their words in the cut',await v.ev(()=>(LZS.CUT.doc.place||[]).length===8&&LZS.CUT.doc.place.every(p=>p.text)));
+  const v=await open('slice',{files:files({b:{words:true}})});ok('places keep their words in the cut',await v.ev(()=>(LZS.CUT.doc.place||[]).length===8&&LZS.CUT.doc.place.every(p=>p.text)));
   // slow Drive
   const says=()=>v.ev(()=>document.getElementById('saved').textContent);await v.ev(()=>{__SLOW=3000;LZS.cutChange(()=>{LZS.CUT.doc.finish.grain=0.5})});await v.wait(1700);await v.ev(()=>LZS.cutChange(()=>{LZS.CUT.doc.finish.vignette=0.9}));await v.wait(7000);await v.ev(()=>{__SLOW=0});const w=await v.json(CUT);
   ok('the edit before a slow save is in the file',w.finish.grain===0.5);known('an edit made while a slow save is running gets saved too (it says Saved and the file doesn\'t have it)',w.finish.vignette===0.9||!/^Saved/.test(await says()));

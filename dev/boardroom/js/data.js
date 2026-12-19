@@ -69,6 +69,7 @@ async function loadTiming(quiet){
   TM.src=src;TM.readName=name;
   // the lines: the plan's when the booth has one (same numbering), else the script's
   const src_lines=plan&&Array.isArray(plan.lines)&&plan.lines.length?plan.lines:P.lines.map((l,i)=>({line:i+1,who:l.speakers.join(' & '),text:l.text,sfx:!!l.sfx,note:!!l.note,start:null,end:null}));
+  TM.told={};if(BD.doc)todays(BD.doc,src_lines,TM.told); // the board's numbers mean these lines from here on (words.js)
   const sttLines=src!=='booth'&&ext&&Array.isArray(ext.lines)?ext.lines:null;
   const out=[];let t=0.5,anyEst=false;
   for(const l0 of src_lines){
@@ -90,7 +91,11 @@ async function loadTiming(quiet){
   // picture leads: the board places each line on the picture (its slot). Shots sit at fixed picture times, so a read never
   // moves them. A line with no read fills its slot by estimate; a real read stays where it was spoken, and a miss is flagged.
   const PL_=BD.doc&&Array.isArray(BD.doc.place)&&BD.doc.place.some(p=>(p.scene||1)===si+1)?BD.doc.place.filter(p=>(p.scene||1)===si+1):null;TM.picture=!!PL_;
-  if(PL_){let e=0;for(const L of out){const p=PL_.find(x=>x.line===L.line);if(!p)continue;L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
+  if(PL_){let e=0;for(let i=0;i<out.length;i++){const L=out[i],p=PL_.find(x=>x.line===L.line);
+      if(!p){ // a line with no place yet, and no read: it waits in the gap after the line before it
+        if(L.est&&!L.sfx&&!L.note){const nx=out.slice(i+1).map(z=>PL_.find(x=>x.line===z.line)).find(Boolean),os=L.start,len=(L.end-L.start)||1,st=e?e+0.05:0,to=nx?Math.min(st+len,Math.max(st+0.2,nx.start-0.05)):st+len,k=(to-st)/len;L.start=r3(st);L.end=r3(to);e=Math.max(e,L.end);
+          for(const w of L.words){w.at=r3(st+(w.at-os)*k);w.end=r3(st+((w.end!=null?w.end:w.at)-os)*k)}}continue}
+      L.slot={start:p.start,end:Math.max(p.start,p.end)};L.placed=true;e=Math.max(e,L.slot.end);
       if(L.est||src==='none'){const os=L.start,len=(L.end-L.start)||1,k=(L.slot.end-L.slot.start)/len;L.start=L.slot.start;L.end=L.slot.end;
         for(const w of L.words){w.at=r3(L.slot.start+(w.at-os)*k);w.end=r3(L.slot.start+((w.end!=null?w.end:w.at)-os)*k)}}
       else if(!L.sfx&&!L.note){L.off=r3(L.start-L.slot.start);L.over=r3(L.end-L.slot.end);e=Math.max(e,L.end)}}

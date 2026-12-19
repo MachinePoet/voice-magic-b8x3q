@@ -12,7 +12,7 @@ head='''<!doctype html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 '''
-js='\n'.join(r('js/'+f) for f in ['core.js','safe.js','data.js','board.js','layers.js','review.js','ui.js','app.js'])+"\nconst EMBED_APP='board';\n"+r('js/embed.js')
+js='\n'.join(r('js/'+f) for f in ['core.js','safe.js','words.js','data.js','board.js','layers.js','review.js','ui.js','app.js'])+"\nconst EMBED_APP='board';\n"+r('js/embed.js')
 out=head+'<style>\n'+r('base.css')+'\n'+r('safe.css')+'\n'+r('style.css')+'\n</style>\n</head>\n'+r('body.html').rstrip()+'\n<script>\n'+js+'\n</script>\n</body>\n</html>\n'
 os.makedirs(os.path.join(B,'out'),exist_ok=True)
 import sys

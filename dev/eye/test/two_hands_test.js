@@ -53,5 +53,5 @@ test(async()=>{
     for(const z of[a,b,c,d,e,g,h,q,w])await z.b.close().catch(()=>{})}
   // things in a cut that this version doesn't know
   const J=JSON.parse(Buffer.from(FS.slice[HALF.slice.f(1)],'base64'));J.marks=[{frame:101}];J.shots[0].stage={x:1};J.finish.glow=0.2;const m=await open('slice',{files:{...FS.slice,[HALF.slice.f(1)]:b64(JSON.stringify(J))}});await HALF.slice.edit(m,'his');await m.wait(2500);const k=await m.json(HALF.slice.f(1));
-  ok('Finish: what this version doesn\'t know in a cut is still there after he saves',same(k.marks,J.marks)&&k.shots.some(s=>s.stage&&s.stage.x===1)&&k.finish.glow===0.2,[k.marks,k.finish]);ok('Finish: and what it works out itself isn\'t kept twice',!('n' in await m.ev(()=>LZS.CUT.doc.shots[0]))&&!('lines' in await m.ev(()=>LZS.CUT.doc)));
+  ok('Finish: what this version doesn\'t know in a cut is still there after he saves',same(k.marks,J.marks)&&k.shots.some(s=>s.stage&&s.stage.x===1)&&k.finish.glow===0.2,[k.marks,k.finish]);ok('Finish: and what it works out itself isn\'t kept twice',!('n' in await m.ev(()=>LZS.CUT.doc.shots[0]))&&await m.ev(()=>LZS.CUT.doc.lines.length===8&&LZS.CUT.doc.lines.every(l=>l.text&&!('start' in l)&&!('words' in l))));
 });

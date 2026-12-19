@@ -9,7 +9,7 @@ function runQC(){
     if(!s.painting)add('fix',x.at,nm+' has no painting.',{k:'shot',id:s.id});
     else if(ART.items.length&&!ART.byPath.has(s.painting))add('fix',x.at,nm+': can\'t find '+s.painting.split('/').pop()+' in the short\'s folder.',{k:'shot',id:s.id});
     for(const l of s.layers||[])if(ART.items.length&&!ART.byPath.has(l.file))add('fix',x.at,nm+': the layer '+l.file.split('/').pop()+' is missing.',{k:'shot',id:s.id});
-    if(x.miss)add('fix',x.at,nm+'\'s word is gone from its line. Pick its word again.',{k:'shot',id:s.id});
+    if(x.miss)add('fix',x.at,nm+': '+goneSays(s.cue)+'. Pick its word again.',{k:'shot',id:s.id});
     if(x.len<0.5&&s.trans!=='flash')add('look',x.at,nm+' runs '+fmtLen(x.len)+', under half a second.',{k:'shot',id:s.id});}
   // nothing holds still for more than a second: the camera's movement, frame by frame, in output pixels
   const fps=24,end=cutEnd();let still=0,from=0;
@@ -26,6 +26,10 @@ function runQC(){
     else{const sh=T.find(y=>y.s.id===x.shot);if(r.end<=sh.at||r.at>=sh.end)add('look',r.at,'"'+x.text.slice(0,30)+'" never shows: its time is outside its shot.',{k:'text',id:x.id})}
     if(r.dur<0.6)add('look',r.at,'"'+x.text.slice(0,30)+'" is up for only '+fmtLen(r.dur)+'.',{k:'text',id:x.id})}
   for(const f of d.fx){const r=fxTime(f);if(f.type==='overlay'&&!f.file)add('fix',r.at,'An overlay has no picture or video.',{k:'fx',id:f.id});if(r.at>=end)add('look',r.at,'A '+f.type+' starts after the end of the cut.',{k:'fx',id:f.id})}
+  // what sat on a line that has left the script
+  for(const f of d.fx)if(f.cue&&f.cue.gone)add('fix',fxTime(f).at,'A '+f.type+': '+goneSays(f.cue)+'. Pick its word again, or take it out.',{k:'fx',id:f.id});
+  for(const x of d.texts)if(x.cue&&x.cue.gone)add('fix',textTime(x).at,'"'+x.text.slice(0,30)+'": '+goneSays(x.cue)+'. Pick its word again, or take it out.',{k:'text',id:x.id});
+  for(const x of T){let g=null;eachCue([x.s.keys,x.s.layers],c=>{if(c.gone)g=g||c});if(g)add('fix',x.at,'Shot '+x.n+' has a move or a pose: '+goneSays(g)+'.',{k:'shot',id:x.s.id})}
   // the read and the sound
   if(TM.src==='none')add('look',null,'No read yet: the timing is estimated from the script. Record it in Voice Magic and everything moves onto the words.',null);
   if(!SND.buf)add('fix',null,'No sound. Hand the mix off from Voice Magic (Mix page, Hand off).',{k:'look'});

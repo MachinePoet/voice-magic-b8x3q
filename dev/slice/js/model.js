@@ -67,10 +67,10 @@ function cutTouched(soft){if(!CUT.doc||CUT.opening)return;CUT.rev++;CUT.seq++;CU
 /* someone else saves this cut while it's open (safe.js) */
 const CUT_HANDS={busy:()=>PL.on||REND.on||!!AB.mine,read:o=>{try{const d=ownCut(o);return d&&d.shots.length?d:null}catch(e){return null}},snap:()=>cutSnap(),stamp(fn){CHAND.done();if(!CUT.doc||CUT.opening)return;fn();cutTouched(true)},
   differ:(a,b)=>diffCut(normCut(a)||a,normCut(b)||b).map(c=>c.key),
-  shown(){BD.doc=CUT.doc;CUT.dirty=false;CUT.rev++;if(CUT.sel.k!=='shot')CUT.sel={k:'shot',id:null};loadTiming().then(()=>{CUT.rev++;renderCut()});soundFollows();topUi();cutSavedUi();renderCut();runQC()}};
+  shown(){BD.doc=CUT.doc;CUT.dirty=false;CUT.rev++;if(CUT.sel.k!=='shot')CUT.sel={k:'shot',id:null};retime().then(()=>{CUT.rev++;renderCut()});soundFollows();topUi();cutSavedUi();renderCut();runQC()}};
 /* the films made from a version are a record, not a change: they don't start a new version, and Undo leaves them */
 function cutStamp(r){CHAND.done();if(!CUT.doc||CUT.opening)return;(CUT.doc.renders||(CUT.doc.renders=[])).push(r);cutTouched(true)}
-function cutStamped(s){const o=JSON.parse(s);if(CUT.doc&&CUT.doc.renders)o.renders=CUT.doc.renders;return stillWaiting(o,CUT.doc)}
+function cutStamped(s){const o=JSON.parse(s);if(CUT.doc&&CUT.doc.renders)o.renders=CUT.doc.renders;return stillWaiting(todays(o),CUT.doc)}
 function cutUndo(){CHAND.done();if(CUT.opening||CUT.held())return;if(!CUT.undo.length)return toast('Nothing to undo.');CUT.redo.push(cutSnap());CUT.doc=cutStamped(CUT.undo.pop());cutTouched();soundFollows();toast('Undone.',1500)}
 function cutRedo(){CHAND.done();if(CUT.opening||CUT.held()||!CUT.redo.length)return;CUT.undo.push(cutSnap());CUT.doc=cutStamped(CUT.redo.pop());cutTouched();soundFollows();toast('Redone.',1500)}
 function cutBumpIfApproved(){if(CUT.doc&&CUT.doc.status==='approved'){CUT.ver++;CUT.doc.version=CUT.ver;CUT.doc.status='draft';CUT.doc.approved=null;CUT.file='';toast('The approved cut stays as it was. This edit starts v'+CUT.ver+'.',5000)}}
@@ -83,7 +83,7 @@ function cutFileObj(){
   d.shots.sort((a,b)=>(a.at||0)-(b.at||0));
   for(const f of d.fx){const t=fxTime(f);f.from=r3(t.at);f.to=r3(t.end)}
   for(const f of d.texts){const t=textTime(f);f.from=r3(t.at);f.to=r3(t.end)}
-  d.lines=TM.lines.filter(l=>!l.note).map(l=>({line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),words:l.words.map((w,i)=>({n:i+1,word:w.word,at:r3(w.at)})),estimated:l.est||undefined}));
+  d.lines=TM.lines.filter(l=>!l.note).map(l=>({scene:(SH.scenes||[]).length>1?SH.si+1:undefined,line:l.line,who:l.who||undefined,text:l.text,start:r3(l.start),end:r3(l.end),words:l.words.map((w,i)=>({n:i+1,word:w.word,at:r3(w.at)})),estimated:l.est||undefined}));
   d.timing={source:TM.src==='booth'?'Voice Magic read':TM.src==='file'?'picked read':'estimated from the script',length:cutEnd()};
   if(QC.last)d.qc={at:QC.last.at,problems:QC.last.items.filter(i=>i.level==='fix').length,warnings:QC.last.items.filter(i=>i.level==='look').length};
   return d}
@@ -107,7 +107,7 @@ async function loadCut(){
   const r=await want(readNewest(path,stem,'cut'));
   if(r.state==='cant')return lock(r.why,r.name);
   CUT.dir=r.dir||null;CUT.keep=keeper(path,stem,'cut',r.dir,r.state==='open'&&!r.above?r:null);
-  if(r.state==='open'){try{CUT.doc=ownCut(r.o)}catch(e){}if(!CUT.doc)return lock('damaged',r.name);CUT.ver=r.ver;CUT.file=r.name;CUT.known=r.mod;return true}
+  if(r.state==='open'){CUT.told={};try{todays(r.o,null,CUT.told);CUT.doc=ownCut(r.o)}catch(e){}if(!CUT.doc)return lock('damaged',r.name);CUT.ver=r.ver;CUT.file=r.name;CUT.known=r.mod;return true}
   const saved=await want(idbGet('meta','cut:'+def.id+(SH.si?':'+SH.si:'')));if(saved){try{CUT.doc=ownCut(JSON.parse(saved))}catch(e){}}
   return!!CUT.doc}
 /* his own cut, from his file: what this version doesn't know stays in it, so a later version, the Hub or GPT doesn't lose its work when he saves.
@@ -117,13 +117,14 @@ function keepUnknown(o,d){if(o&&d&&typeof o==='object'&&typeof d==='object')for(
 function ownCut(o){const d=normCut(o);if(!d)return d;keepUnknown(o,d);keepUnknown(o.finish,d.finish);keepUnknown(o.captions,d.captions);
   for(const a of['shots','fx','texts']){const was=new Map((Array.isArray(o[a])?o[a]:[]).filter(x=>x&&typeof x.id==='string').map(x=>[x.id.slice(0,40),x]));for(const x of d[a])keepUnknown(was.get(x.id),x)}return d}
 /* reading a cut from anyone (an agent's proposal included): unknown fields go, bad values fall back, and every problem is reported */
-function normCut(o,errs){errs=errs||[];if(!o||o.format!=='lazarus-cut/1'){errs.push({path:'format',code:'bad_format',msg:'format must be "lazarus-cut/1"'});return null}
-  const num=(v,d)=>isFinite(+v)&&v!==null&&v!==''?+v:d,cue=(c,p)=>{if(!c)return null;if(typeof c!=='object'){errs.push({path:p,code:'bad_cue',msg:'cue must be {line, word, offset}'});return null}const L=lineOf(+c.line);if(!L)errs.push({path:p+'.line',code:'no_line',msg:'there is no line '+c.line+' in the read'});else if(c.word&&!L.words[c.word-1])errs.push({path:p+'.word',code:'no_word',msg:'line '+c.line+' has '+L.words.length+' words, not '+c.word});const o={line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset,0)};if(c.t!=null&&isFinite(+c.t)&&+c.t>=0)o.t=r3(+c.t);return o};
+function normCut(o,errs){errs=errs||[];todays(o);if(!o||o.format!=='lazarus-cut/1'){errs.push({path:'format',code:'bad_format',msg:'format must be "lazarus-cut/1"'});return null}
+  const num=(v,d)=>isFinite(+v)&&v!==null&&v!==''?+v:d,cue=(c,p)=>{if(!c)return null;if(typeof c!=='object'){errs.push({path:p,code:'bad_cue',msg:'cue must be {line, word, offset}'});return null}const L=lineOf(+c.line);if(!L)errs.push({path:p+'.line',code:'no_line',msg:'there is no line '+c.line+' in the read'});else if(c.word&&!L.words[c.word-1])errs.push({path:p+'.word',code:'no_word',msg:'line '+c.line+' has '+L.words.length+' words, not '+c.word});const o={line:Math.max(1,Math.round(+c.line||1)),word:+c.word>0?Math.round(+c.word):1,offset:num(c.offset,0)};if(c.t!=null&&isFinite(+c.t)&&+c.t>=0)o.t=r3(+c.t);if(c.gone&&typeof c.gone.text==='string')o.gone=c.gone;return o};
   const fr=(f,p)=>f&&num(f.x,null)!=null&&num(f.y,null)!=null&&num(f.w,0)>0?{x:r3(+f.x),y:r3(+f.y),w:r3(+f.w),h:r3(+f.w/AR)}:(errs.push({path:p,code:'bad_frame',msg:'a frame needs x, y and w (h follows from 9:16)'}),null);
   const d={format:'lazarus-cut/1',help:o.help||'',short:o.short||(SH.def&&SH.def.title)||'',shortId:o.shortId||(SH.def&&SH.def.id)||'',titleId:o.titleId||(SH.def&&SH.def.titleId)||'',version:num(o.version,1),status:['draft','for-author','approved'].includes(o.status)?o.status:'draft',approved:o.approved||null,
     size:{w:OUT.w,h:OUT.h,fps:OUT.fps},from:o.from||{},sound:o.sound&&typeof o.sound==='object'&&o.sound.file?{file:String(o.sound.file),startsAt:num(o.sound.startsAt,0),gain:num(o.sound.gain,0),target:LOUD.some(l=>l[0]===+o.sound.target)?+o.sound.target:-14}:null,length:num(o.length,null)>0?num(o.length):null,
     shots:[],fx:[],texts:[],captions:{on:true,style:'bold',y:0.70,words:3,size:68,upper:false,skip:[]},finish:{exposure:0,contrast:0,saturation:0,warmth:0,grain:0.22,vignette:0.25},notes:Array.isArray(o.notes)?o.notes.filter(n=>n&&typeof n==='object'):[],
-    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},beats:o.beats&&Array.isArray(o.beats.beats)?normBeats(o.beats,o.beats.src||'file'):null,place:Array.isArray(o.place)?o.place.filter(p=>p&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end)})):undefined,updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
+    renders:Array.isArray(o.renders)?o.renders.slice(-20):[],proposals:o.proposals&&typeof o.proposals==='object'?o.proposals:{},beats:o.beats&&Array.isArray(o.beats.beats)?normBeats(o.beats,o.beats.src||'file'):null,place:Array.isArray(o.place)?o.place.filter(p=>p&&isFinite(+p.line)&&isFinite(+p.start)&&isFinite(+p.end)).map(p=>({scene:+p.scene||1,line:+p.line,start:r3(+p.start),end:r3(+p.end),text:typeof p.text==='string'?p.text:undefined})):undefined,
+    lines:Array.isArray(o.lines)?o.lines.map(l=>({scene:l.scene,line:l.line,who:l.who,text:l.text})):undefined,updatedAt:o.updatedAt||new Date().toISOString(),updatedBy:o.updatedBy||'slice'};
   (Array.isArray(o.shots)?o.shots:[]).forEach((s,i)=>{const p='shots['+i+']';if(!s||typeof s!=='object')return;const st=fr(s.start,p+'.start');if(!st)return;const en=s.end?fr(s.end,p+'.end')||st:st;
     if(s.painting&&ART.items.length&&!ART.byPath.has(String(s.painting).replace(/\\/g,'/')))errs.push({path:p+'.painting',code:'no_file',msg:'no picture at '+s.painting+' in the short\'s folder'});
     d.shots.push({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),scene:+s.scene||1,painting:typeof s.painting==='string'?s.painting.replace(/\\/g,'/'):null,start:st,end:en,ease:EASE[s.ease]?s.ease:'smooth',cue:cue(s.cue||{line:1,word:1},p+'.cue')||{line:1,word:1,offset:0},
@@ -157,7 +158,7 @@ This folder holds the cut of one short: the board's shots plus effects, letterin
 
 \`<short>_cut_vN.cut.json\`, format \`lazarus-cut/1\`. An approved version never changes; the next edit saves as the next version.
 
-Everything that happens at a moment of the read is anchored to a word: **cue** is {line, word, offset}: the script's line number, the word in that line (1 is the first), and seconds after that word starts. Never write absolute seconds where a cue will do: when the read is re-recorded, cues follow the words. When the board says picture leads (it has **place**: where each line sits on the picture), a cue may carry **t**, seconds on the picture: then t decides and a new read never moves it.
+Everything that happens at a moment of the read is anchored to a word: **cue** is {line, word, offset}: the script's line number, the word in that line (1 is the first), and seconds after that word starts. Never write absolute seconds where a cue will do: when the read is re-recorded, cues follow the words. When the board says picture leads (it has **place**: where each line sits on the picture), a cue may carry **t**, seconds on the picture: then t decides and a new read never moves it. **lines** says what every line number in this file means: when the script changes, Eye Magic matches it to the new script by its words and moves every number along. Keep **lines** as you found it in a proposal, and use its numbers. A cue with **gone** sat on a line that has left the script.
 
 - **shots**: the board's shots (same fields as the board: painting, start and end frames in painting pixels, 9:16, ease, cue, plate, layers). A shot runs until the next one starts.
   - **trans**: how the shot comes in: cut, flash (a white flash on the cut), dip (through black) or whip (a fast blur pan).

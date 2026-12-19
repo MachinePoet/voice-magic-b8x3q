@@ -177,7 +177,7 @@ function waits(M,h,list){
   return add.length}
 /* Which of his versions did they start from? The one theirs is nearest to; of two as near, the later. Then:
    real: what they changed. his: what he has changed since. both: what's in the two lists. make(a): theirs, to hold against his version a */
-function whatsTheirs(M,h,make){const had=[...new Set([...M.undo,h.snap()])].map(s=>JSON.parse(s)),now=had[had.length-1];let from=now,real=null;
+function whatsTheirs(M,h,make){const had=[...new Set([...M.undo,h.snap()])].map(s=>todays(JSON.parse(s))),now=had[had.length-1];let from=now,real=null;
   for(const a of had){const k=h.differ(a,make(a));if(!real||k.length<=real.length){real=k;from=a}}
   const his=h.differ(from,now);return{real,his,both:real.filter(x=>his.includes(x))}}
 const print32=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(36)};
