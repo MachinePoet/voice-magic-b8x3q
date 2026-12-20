@@ -193,12 +193,14 @@ function capJoin(){const n=A.bufs.reduce((a,b)=>a+b.length,0),o=new Float32Array
    with no pick, a Bluetooth / hands-free mic is never chosen while any other mic is plugged in. */
 const BT_MIC=/hands-?free|bluetooth|airpods|\bbuds\b|wh-1000|bose|jabra|beats/i;
 function isBtDev(l){return BT_MIC.test(l||'')}
-function devName(l){return(l||'').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,'').trim()}
+function devName(l){return(l||'').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,'').replace(/(^|\()\d+- /,'$1').trim()} /* in another USB socket Windows calls it "2- Sennheiser Profile": the same mic */
 function bestMic(devs){const real=devs.filter(d=>d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications');
   if(prefs.micDev||prefs.micLabel){const a=real.find(d=>d.deviceId===prefs.micDev)||real.find(d=>prefs.micLabel&&devName(d.label)===devName(prefs.micLabel));if(a)return a}
   return real.find(d=>/sennheiser/i.test(d.label)&&!isBtDev(d.label))||real.find(d=>!isBtDev(d.label))||real[0]||null}
 async function openMic(id){if(A.stream)A.stream.getTracks().forEach(t=>t.stop());A.stream=null;
-  A.stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:{ideal:1},echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  /* just plugged in, Windows can take a second or two before it lets anyone open it */
+  for(let k=0;;k++)try{A.stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:{ideal:1},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});return}
+   catch(e){if(k<3&&id&&/NotReadable|Abort/.test(e&&e.name||'')&&performance.now()-(A.plugAt||-1e9)<8000){await new Promise(r=>setTimeout(r,500));continue}throw e}}
 /* Dec 15 2026: one at a time. Two presses on the mic button while it was waking up crossed over and broke it */
 let micP=null;
 async function connectMic(){if(micP){try{await micP}catch(e){}if(A.stream&&A.src&&!micMissing())return true;return connectMic()}
@@ -209,6 +211,7 @@ async function connectMic_(){
   try{try{await openMic(id)}catch(e0){if(id&&/NotFound|Overconstrained/.test(e0&&e0.name||'')){id='';await openMic('')}else throw e0}
     try{const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');const best=bestMic(devs);const now=A.stream.getAudioTracks()[0].getSettings().deviceId;
       if(best&&best.deviceId!==now)await openMic(best.deviceId);
+      if(best&&!prefs.micLabel&&/sennheiser/i.test(best.label)&&!isBtDev(best.label)){prefs.micDev=best.deviceId;prefs.micLabel=devName(best.label);savePrefs()} /* his mic, though he never picked it in the list: without this nothing told him when it was missing */
       if(best&&prefs.micDev!==best.deviceId&&devName(best.label)===devName(prefs.micLabel)){prefs.micDev=best.deviceId;savePrefs()}}catch(e1){if(!A.stream)throw e1}}
   catch(e){const n=e&&e.name;if(FRAMED){showFramed();return false}
     toast(n==='NotAllowedError'||n==='SecurityError'?'Chrome blocked the mic. Click the mic icon at the right of the address bar, choose Allow, then press Connect mic again. If it still fails: Windows Settings, Privacy, Microphone, and turn on access for desktop apps.':n==='NotFoundError'||n==='OverconstrainedError'?'No microphone found. Plug it in, or pick another one in the mic list (Setup).':n==='NotReadableError'?'The mic is busy or blocked by Windows. Close other apps using it (dictation, Zoom, Teams), or check Windows Settings, Privacy, Microphone.':"Couldn't open the mic ("+(n||'unknown error')+').',11000);return false}
@@ -226,12 +229,12 @@ async function connectMic_(){
   const label=tr.label||'Microphone';
   $('#micInfo').textContent=label+' · '+A.ctx.sampleRate/1000+' kHz'+(A.mode==='sp'?' · basic capture':'');
   $('#bMic').textContent='Turn mic off';$('#bMic').classList.remove('primary');L.offNote='';L.lastAct=performance.now();
-  const strm=A.stream;tr.onended=()=>{if(A.stream!==strm)return;if(A.recording)stopRec();micOff('Mic off. It disconnected. Plug it back in, then press R or Turn mic on.')};
+  const strm=A.stream;tr.onended=()=>{if(A.stream!==strm)return;if(A.recording)stopRec();micOff('Mic off. It disconnected. Plug it back in and it comes on again by itself.');A.micLost=true};
   if(/bluetooth|airpods|buds|hands-free|headset|wh-1000|bose|jabra/i.test(label)&&!latStored())toast('Bluetooth headset connected. It works: measure its delay once (Setup, Clap test) so overdubs line up. It records at phone quality.',8000);
   showLatency();return true;
 }
 function micOff(note){
-  if(A.recording||A.capture)return;
+  if(A.recording||A.capture)return;A.micLost=false;
   if(A.stream){A.stream.getTracks().forEach(x=>{x.onended=null;x.stop()});A.stream=null}
   if(A.src){try{A.src.disconnect()}catch(e){}A.src=null}
   meterIn(0);L.offNote=note||'';
@@ -254,7 +257,9 @@ $('#clipLight').onclick=$('#clipLight2').onclick=()=>{clipped=false;$('#clipLigh
 $('#zone3').style.left=$('#zone').style.left;$('#zone3').style.width=$('#zone').style.width;$('#zone2').style.left=$('#zone').style.left;$('#zone2').style.width=$('#zone').style.width;$('#zone2').style.background='color-mix(in srgb,var(--ok) 22%,transparent)';
 
 /* latency */
-function latKey(){const tr=A.stream&&A.stream.getAudioTracks()[0];return(tr&&tr.label)||'default'}
+function latKey(){const tr=A.stream&&A.stream.getAudioTracks()[0];return((tr&&tr.label)||'default')+(prefs.outDev&&prefs.outLabel?' → '+devName(prefs.outLabel):'')} /* the delay is the mic's and the headphones' together */
+/* Dec 18 2026: a read follows the card, not a sound, so the headphones' delay has nothing to do with it. Bluetooth ones are a quarter of a second behind, and that much was taken off the front of a take */
+function latRead(){const ms=latMs(),tr=A.stream&&A.stream.getAudioTracks()[0];return isBtDev(tr&&tr.label)?ms:Math.min(ms,60)}
 function latMap(){try{return JSON.parse(localStorage.getItem('mpbooth.latency2')||'{}')||{}}catch(e){return{}}}
 function latStored(){const v=latMap()[latKey()];return v&&isFinite(v.ms)?v:null}
 function latMs(){const v=latStored();if(v)return v.ms;if(!A.ctx)return 0;return Math.round(((A.ctx.baseLatency||0)+(A.ctx.outputLatency||0))*1000+10)}
@@ -402,7 +407,7 @@ function migrateClips(){
     for(const c of legacy){const k=c.trackId+'|'+c.cue;n[k]=(n[k]||0)+1;c.mode='line';c.cueEnd=c.cue;c.takeNo=n[k];c.name=clipLabel(c)}}
 }
 /* the mic is on, it's his, and the sound is running. A second press while it's getting ready is ignored */
-async function micReady(){if(A.arming)return false;A.arming=true;try{if(!A.stream&&!await connectMic())return false;await ensureCtx();if(micTell())return false;return!A.recording&&!A.saving}finally{A.arming=false}}
+async function micReady(){if(A.arming)return false;A.arming=true;try{if(!A.stream&&!await connectMic())return false;if(micMissing()&&await micHere())await connectMic();if(!A.stream)return false;await ensureCtx();if(micTell())return false;micRemind();return!A.recording&&!A.saving}finally{A.arming=false}}
 async function startRec(){
   if(A.recording||A.saving)return;
   const mode=curMode(),tr=recTrackFor(mode);
@@ -451,7 +456,7 @@ async function stopRec(){
   await capStop();A.capture=null;stopSources();A.playing=false;
   const data=capJoin(),sr=A.ctx.sampleRate;
   if(data.length<sr*0.25){S.playhead=A.recPos;A.saving=false;ui();renderLines();flash(early?'Stopped during the count-in.':'Too short to keep.',early?'Nothing was recorded. Press R, wait for the bar to turn red, then read.':'Under a quarter of a second, so nothing was saved.','warn',8000);return}
-  const lat=latMs()/1000,first=A.first??A.recT0;
+  const lat=(rm==='dub'?latMs():latRead())/1000,first=A.first??A.recT0;
   let start=A.recPos+(first-A.recT0)-lat,inPt=0;if(start<0){inPt=-start;start=0}
   let pk=0;for(let i=0;i<data.length;i++){const v=Math.abs(data[i]);if(v>pk)pk=v}
   const onset=onsetOf(data,sr);
@@ -998,9 +1003,9 @@ $('#micSel').onchange=async e=>{const o=e.target.selectedOptions[0];prefs.micDev
   toast('Voice Magic will always use '+(prefs.micLabel||'this mic')+(isBtDev(prefs.micLabel)?'. It\'s Bluetooth, so it records at phone quality.':'. A Bluetooth mic is ignored even when it\'s connected.'),6000);
   if(A.stream&&!A.recording)await connectMic();else fillMics(prefs.micDev)};
 /* a device comes or goes (Bluetooth connects): stay on his mic; if his mic just came back, move to it */
-try{navigator.mediaDevices.addEventListener('devicechange',async()=>{if(!A.stream){fillMics();return}
-  try{const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');const best=bestMic(devs),now=A.stream.getAudioTracks()[0].getSettings().deviceId;
-    if(best&&best.deviceId!==now&&!A.recording){await connectMic();if(!micTell())toast('Back on '+devName(best.label)+'.',4000)}else fillMics(now)}catch(e){}})}catch(e){}
+try{navigator.mediaDevices.addEventListener('devicechange',async()=>{A.plugAt=performance.now();if(!A.stream){fillMics();micSeek();return}
+  try{const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');const best=bestMic(devs),now=A.stream?A.stream.getAudioTracks()[0].getSettings().deviceId:'';
+    if(best&&best.deviceId!==now&&!A.recording&&!A.saving&&!A.arming){await connectMic();if(!micTell())toast('Back on '+devName(best.label)+'.',4000)}else fillMics(now)}catch(e){}})}catch(e){}
 $('#bLat').onclick=()=>measureLatency('loop');$('#bClap').onclick=()=>measureLatency('clap');
 $('#bSplit').onclick=split;$('#bUse').onclick=toggleUse;$('#bDel').onclick=delClip;$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
 $('#zoom').oninput=e=>{const mid=(lanes.scrollLeft+lanes.clientWidth/2)/S.pps;S.pps=+e.target.value;layout();lanes.scrollLeft=mid*S.pps-lanes.clientWidth/2;draw()};
@@ -1890,16 +1895,20 @@ async function fillOutputs(){
   if(!(window.AudioContext&&AudioContext.prototype.setSinkId)){sel.closest('label').hidden=true;return}
   try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId!=='default'&&d.deviceId!=='communications');
     sel.innerHTML='<option value="">Windows default</option>'+ds.map((d,i)=>'<option value="'+esc(d.deviceId)+'">'+esc(d.label||('Output '+(i+1)))+'</option>').join('');
-    {const byId=ds.find(d=>d.deviceId===prefs.outDev),byName=!byId&&prefs.outLabel?ds.find(d=>devName(d.label)===devName(prefs.outLabel)):null;
-     if(byName&&byName.deviceId!==prefs.outDev){prefs.outDev=byName.deviceId;savePrefs();applyOut()}
-     sel.value=(byId||byName)?prefs.outDev:'';}}catch(e){}
+    {const byId=ds.find(d=>d.deviceId===prefs.outDev),byName=!byId&&prefs.outLabel?ds.find(d=>devName(d.label)===devName(prefs.outLabel)):null,here=byId||byName;
+     if(byName&&byName.deviceId!==prefs.outDev){prefs.outDev=byName.deviceId;savePrefs()}
+     sel.value=here?prefs.outDev:'';
+     if(prefs.outDev||prefs.outLabel){if(here){if(A.ctx&&A.ctx.sinkId!==prefs.outDev)await applyOut()}else if(A.ctx&&A.ctx.sinkId){await sinkTo('');toast(shortDev(prefs.outLabel)+' is off, so the sound goes where Windows sends it. It comes back when they do.',6000)}}}
+    hearCheck(ds,await navigator.mediaDevices.enumerateDevices())}catch(e){}
 }
 async function applyOut(){
-  const id=prefs.outDev||'';
+  return sinkTo(prefs.outDev||'');
+}
+async function sinkTo(id){
   /* Dec 15 2026: choosing the speakers that are already chosen, while the sound engine starts, can leave Chrome's engine paused for good: the first Play of a session was silent, with the playhead stuck.
      So: leave them alone if they're right, and wake the engine after a change. */
-  try{if(A.ctx&&A.ctx.setSinkId&&A.ctx.sinkId!==id){A.turning=true;try{await A.ctx.setSinkId(id);if(A.ctx.state!=='running')await A.ctx.resume()}finally{A.turning=false}}}catch(e){toast('Couldn\'t switch to that output. Playing through the Windows default.',6000);prefs.outDev='';savePrefs();const sel=$('#outSel');if(sel)sel.value=''}
-  try{if(XI.audio&&XI.audio.setSinkId)await XI.audio.setSinkId(prefs.outDev||'')}catch(e){}
+  try{if(A.ctx&&A.ctx.setSinkId&&A.ctx.sinkId!==id){A.turning=true;try{await A.ctx.setSinkId(id);if(A.ctx.state!=='running')await A.ctx.resume()}finally{A.turning=false}}}catch(e){const sel=$('#outSel');if(sel)sel.value='';try{if(A.ctx.sinkId)await A.ctx.setSinkId('')}catch(e2){}toast((prefs.outLabel?shortDev(prefs.outLabel)+' isn\'t there':'Couldn\'t switch to that output')+'. Playing through the Windows default.',6000)} /* what he chose is kept: they're only switched off */
+  try{if(XI.audio&&XI.audio.setSinkId)await XI.audio.setSinkId(id)}catch(e){}
 }
 /* ---------- v7: wiring ---------- */
 function v7Init(){

@@ -53,7 +53,7 @@ ho(){const f=j('files:')||[],n=f.map(x=>x[0].split('/').pop()),end=re=>f.find(x=
   ok('he\'s told where it went',has(g('toast:'),/^Handed off: 20 Titles/))},
 keys(){ok('? opens the keys',g('opened')===true);ok('Esc closes them',g('closed')===true);ok('the page he\'s on comes first',has(g('first group on record:'),/^Record/))},
 lz(){const w=j('writes')||{},k=Object.keys(w).find(x=>/scene-01\.read\.wav$/.test(x));
-  ok('the read is written beside the mix, as long as the read plus its tail',!!k&&w[k]===44+Math.ceil((2.5+0.5)*24000)*2);
+  ok('the read is written beside the mix, as long as the read plus its tail',!!k&&w[k]===44+Math.ceil((2.5+0.5)*48000)*2);
   ok('the picture link opens Eye Magic on the Board',has(g('board link'),/^eye\/.*#board$/))},
 pic(){const a=at(0)||{},b=at(1)||{};
   ok('the cut is on the scene, whole, from the top',!!a.pic&&a.pic.name==='cut-12s.webm'&&a.pic.dur===12&&a.pic.offset===0);

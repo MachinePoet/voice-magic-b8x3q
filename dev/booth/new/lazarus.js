@@ -40,7 +40,7 @@ async function lzWriteRead(si,now){
   if(!now){if(LZ.pend!==key+sig){LZ.pend=key+sig;return}} // wait for it to hold still one round
   LZ.busy=true;
   try{const conv=$('#mxConv')?$('#mxConv').checked:true;await loadTakes(s.clips.filter(c=>!c.muted).flatMap(c=>c.conv?[c.takeId,c.conv.takeId]:[c.takeId]));
-    const items=dlgItems(si),end=dlgEnd(items)+0.5,sr=24000,ctx=new OfflineAudioContext(1,Math.ceil(end*sr),sr);
+    const items=dlgItems(si),end=dlgEnd(items)+0.5,sr=48000,ctx=new OfflineAudioContext(1,Math.ceil(end*sr),sr); /* Dec 18 2026: it was half rate, for timing only, and Boss was mixed from it: the top of every voice was missing */
     const {bus}=buildMix(ctx,{from:0,until:end,when:0,conv},si);bus.dlg.connect(ctx.destination);
     const out=(await ctx.startRendering()).getChannelData(0);if(S.story!==story)return;
     let pk=0;for(let i=0;i<out.length;i++)pk=Math.max(pk,Math.abs(out[i]));if(pk>0.98){const k=0.98/pk;for(let i=0;i<out.length;i++)out[i]*=k}

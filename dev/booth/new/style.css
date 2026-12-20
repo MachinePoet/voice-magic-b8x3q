@@ -634,3 +634,6 @@ details.fold-sec>summary h2{margin:0}
 
 .mx-inch{min-width:52px;font-variant-numeric:tabular-nums;font-size:14px;padding:0 10px}
 #light:not(.rdone) .kTop,#light.rdone .kLine{visibility:hidden}
+#hearBar{position:fixed;left:50%;transform:translateX(-50%);bottom:112px;z-index:9998;display:flex;gap:14px;align-items:center;max-width:min(760px,94vw);background:var(--panel,#1e2024);color:inherit;border:1px solid var(--line,#3a3d44);border-radius:12px;padding:14px 20px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#hearBar[hidden]{display:none}
+#hearBar button{white-space:nowrap;padding-left:18px;padding-right:18px}
